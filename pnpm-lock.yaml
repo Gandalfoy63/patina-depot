@@ -200,6 +200,9 @@ importers:
       '@fontsource-variable/inter':
         specifier: ^5.3.2
         version: 5.3.2
+      '@patina/bindings':
+        specifier: workspace:*
+        version: link:../../packages/bindings
       '@patina/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -252,6 +255,8 @@ importers:
       vite:
         specifier: ^8.4.4
         version: 8.4.4(jiti@2.7.0)
+
+  packages/bindings: {}
 
   packages/ui:
     dependencies:

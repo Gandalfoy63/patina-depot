@@ -17,3 +17,6 @@ title.keys
 # Personal agent settings
 CLAUDE.local.md
 .claude/settings.local.json
+
+# Local screenshots of the running app: they show the local library and home paths.
+/screenshots/

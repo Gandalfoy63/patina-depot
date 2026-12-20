@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["apps/**", "packages/**", "*.json", "!**/dist"]
+    "includes": ["apps/**", "packages/**", "*.json", "!**/dist", "!packages/bindings/src"]
   },
   "formatter": {
     "enabled": true,
