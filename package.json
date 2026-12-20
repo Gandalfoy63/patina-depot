@@ -10,7 +10,8 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "biome check . && pnpm -r typecheck",
     "format": "biome format --write .",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "brand:icons": "./scripts/brand-icons.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
