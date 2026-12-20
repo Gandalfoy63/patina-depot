@@ -18,6 +18,7 @@ patina-recommend = { path = "crates/recommend" }
 patina-search = { path = "crates/search" }
 
 anyhow = "1.0.105"
+argon2 = "0.6.0"
 crc32fast = "1.5.6"
 axum = "0.8.9"
 dirs = "7.0.0"
