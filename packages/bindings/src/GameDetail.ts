@@ -4,4 +4,4 @@ import type { GameSummary } from "./GameSummary";
 import type { LaunchOptions } from "./LaunchOptions";
 import type { PlayStats } from "./PlayStats";
 
-export type GameDetail = { summary: GameSummary, description: string | null, developer: string | null, publisher: string | null, tags: Array<string>, logo_path: string | null, header_path: string | null, sources: Array<GameSource>, launch_options: LaunchOptions, stats: PlayStats, is_running: boolean, };
+export type GameDetail = { summary: GameSummary, description: string | null, developer: string | null, publisher: string | null, tags: Array<string>, logo_path: string | null, sources: Array<GameSource>, launch_options: LaunchOptions, stats: PlayStats, is_running: boolean, };

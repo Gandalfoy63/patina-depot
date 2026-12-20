@@ -2,7 +2,11 @@
 import type { Platform } from "./Platform";
 import type { Store } from "./Store";
 
-export type GameSummary = { id: string, title: string, sort_title: string, platform: Platform, stores: Array<Store>, is_installed: boolean, cover_path: string | null, hero_path: string | null, playtime_minutes: number, 
+export type GameSummary = { id: string, title: string, sort_title: string, platform: Platform, stores: Array<Store>, is_installed: boolean, cover_path: string | null, hero_path: string | null, 
+/**
+ * Wide store capsule, used in search results.
+ */
+header_path: string | null, playtime_minutes: number, 
 /**
  * Unix seconds.
  */
