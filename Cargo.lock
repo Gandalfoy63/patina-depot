@@ -3252,6 +3252,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "patina-metadata"
+version = "0.1.0"
+dependencies = [
+ "patina-core",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "patina-provider"
 version = "0.1.0"
 dependencies = [

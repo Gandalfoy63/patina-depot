@@ -13,6 +13,7 @@ publish = false
 patina-core = { path = "crates/core" }
 patina-emulators = { path = "crates/emulators" }
 patina-importers = { path = "crates/importers" }
+patina-metadata = { path = "crates/metadata" }
 patina-search = { path = "crates/search" }
 
 anyhow = "1.0.105"
