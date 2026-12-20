@@ -5,15 +5,15 @@ paths:
 
 # Design: polished, never generated-looking
 
-The bar is Steam's library and store page, Netflix's browse rows, and the calm density of a good desktop app. Learn their rules, not their logos or colours.
+The look is Steam's client (owner's choice, 2026-12-20): navy surfaces, a sky-blue accent, a green Play button, Steam's library layout and search. Netflix's browse rows for Home and Discover. Never Steam's logo, name or artwork.
 
 ## Banned
 
-Decorative gradients (a scrim over cover art is the only gradient). Emojis (use Lucide icons). Bouncing, floating, glowing, hover lift and scale on every card, entrance animations on load. Fake filler content (lorem ipsum, invented stats). All-caps tracked labels over every heading, arrows on every button.
+Decorative gradients. The only gradient is a scrim over game art: cover and hero scrims, and the ambient backdrop of blurred game art behind the shell. Emojis (use Lucide icons). Bouncing, floating, glowing, hover lift and scale on every card, entrance animations on load. Fake filler content (lorem ipsum, invented stats). All-caps tracked labels over every heading, arrows on every button.
 
 ## Tokens (`packages/ui/src/tokens.css`)
 
-- Dark theme first. Cool neutrals, never pure black on large surfaces. One accent (verdigris) reserved for Play, Install, Download, focus rings and the selected state.
+- Dark theme first. Navy neutrals, never pure black on large surfaces. Sky-blue accent for focus rings, the selected state, links and search highlights. Play green (`primary` buttons) only for Play, Install and Download.
 - Semantic success, warning, danger, info, always with an icon or label, never colour alone.
 - Inter, self-hosted. 1.2 type scale, body `text-sm` (14 px). Two weights: regular and semibold. `tabular-nums` for sizes, speeds, playtime.
 - Spacing on a 4 px grid: Tailwind steps 1, 2, 3, 4, 6, 8, 12, 16. Radius `sm`, `md`, `lg`; nested elements take the smaller one.
@@ -21,10 +21,13 @@ Decorative gradients (a scrim over cover art is the only gradient). Emojis (use 
 
 ## Layout
 
-- Shell: left sidebar (Home, Discover, Library, Downloads, Requests when a Depot is linked, Settings), top bar with search (`Ctrl+K`), main region. Sidebar collapses to icons when narrow.
+- Shell: left sidebar (Home, Discover, Library, Downloads, Requests when a Depot is linked, Settings), top bar with search (`Ctrl+K`, Steam-style results with capsule art), main region over the ambient backdrop. Sidebar collapses to icons when narrow.
+- Library and game pages share Steam's library layout: a filterable game list on the left.
+- Settings: a sidebar of sections, each with an icon.
+- Store and platform names show their logo (Simple Icons, monochrome in the text colour); brands without one get a Lucide icon.
 - Home and Discover: horizontal cover rows with a title and **See all**, scrolled by wheel, drag, arrow keys and controller.
 - Library: 2:3 cover grid with filter bar (platform, store, installed, genre, tags, playtime, sort) and a list view. Filters live in the URL.
-- Game page: one component for every entry point. Hero with logo, primary action, badges, then overview, stats, tags, requirements and dependencies, versions, community.
+- Game page: one component for every entry point. Hero with logo, then Steam's action bar (Play, last played, playtime, badges), then overview, stats, tags, requirements and dependencies, versions, community.
 - Downloads: current download with live bandwidth graph, speed, ETA, size, pause, resume, cancel; reorderable queue; completed and failed; speed limit and schedule.
 - Every view has loading (fixed-size skeletons), empty, error and success states.
 
