@@ -9,4 +9,8 @@ export type LibraryStats = { game_count: number, played_count: number, installed
 /**
  * Sessions launched through Patina, oldest month first.
  */
-history: Array<MonthTime>, };
+history: Array<MonthTime>, 
+/**
+ * Days in a row with a session, ending today or yesterday.
+ */
+current_streak_days: number, longest_streak_days: number, };

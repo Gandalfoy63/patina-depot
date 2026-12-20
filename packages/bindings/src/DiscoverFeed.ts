@@ -9,4 +9,8 @@ has_taste: boolean,
 /**
  * False until the first store refresh has finished.
  */
-has_catalog: boolean, };
+has_catalog: boolean, 
+/**
+ * Genres and decades present in the catalog, for the filter menus.
+ */
+genres: Array<string>, eras: Array<string>, };
