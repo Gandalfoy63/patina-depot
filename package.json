@@ -1,0 +1,19 @@
+{
+  "name": "patina",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.28.0",
+  "scripts": {
+    "launcher": "tauri dev",
+    "launcher:build": "tauri build",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "biome check . && pnpm -r typecheck",
+    "format": "biome format --write .",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Blocks a commit that adds a secret.
+# Enable once per clone: git config core.hooksPath .githooks
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks is not installed. Install it from https://github.com/gitleaks/gitleaks and commit again." >&2
+  exit 1
+fi
+
+exec gitleaks git --pre-commit --staged --redact --no-banner

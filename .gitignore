@@ -1,0 +1,19 @@
+# Build output
+/target/
+node_modules/
+dist/
+crates/launcher/gen/
+
+# Secrets: never committed
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+prod.keys
+title.keys
+
+# Personal agent settings
+CLAUDE.local.md
+.claude/settings.local.json

@@ -1,0 +1,29 @@
+[package]
+name = "patina-provider"
+description = "Patina Depot, the self-hosted game collection server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "patina-depot"
+path = "src/main.rs"
+
+[dependencies]
+patina-core.workspace = true
+
+anyhow.workspace = true
+axum.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true
