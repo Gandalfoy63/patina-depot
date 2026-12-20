@@ -3498,6 +3498,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "patina-recommend"
+version = "0.1.0"
+dependencies = [
+ "patina-core",
+ "serde",
+ "ts-rs",
+]
+
+[[package]]
 name = "patina-search"
 version = "0.1.0"
 dependencies = [
