@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT state_hash FROM discord_logins\n         WHERE state_hash = ? AND created_at >= ? AND code_hash IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "state_hash",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "discord_logins",
+            "name": "state_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a96d6c265ce9ad1bdaf21d75ee4c20d090343e3853f995256e1ffb4f5eb6440b"
+}

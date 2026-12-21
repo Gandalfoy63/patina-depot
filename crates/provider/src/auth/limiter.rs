@@ -31,6 +31,13 @@ pub const CLIENT_KEYS_PRIVATE: Policy = Policy {
     lockout: Duration::from_secs(60),
 };
 
+/// Discord sign-ins started, and codes that did not trade, per address.
+pub const DISCORD_LOGIN: Policy = Policy {
+    max_failures: 20,
+    window: Duration::from_secs(15 * 60),
+    lockout: Duration::from_secs(15 * 60),
+};
+
 /// Above this many tracked addresses, stale entries are dropped.
 const PRUNE_ABOVE: usize = 10_000;
 

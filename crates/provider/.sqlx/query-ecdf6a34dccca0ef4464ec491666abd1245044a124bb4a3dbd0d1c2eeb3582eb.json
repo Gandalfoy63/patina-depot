@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM discord_logins WHERE state_hash = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "ecdf6a34dccca0ef4464ec491666abd1245044a124bb4a3dbd0d1c2eeb3582eb"
+}

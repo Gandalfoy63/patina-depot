@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO discord_logins (state_hash, challenge, label, created_at) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "7fd1b55ea22d2c31cb901c8b249572bfe011d38240fa7b9fbbd7112fc2eda261"
+}

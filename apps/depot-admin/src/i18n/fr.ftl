@@ -386,3 +386,19 @@ action-mute-hours = { $hours ->
 }
 action-turn-chat-off = Désactiver la discussion
 action-turn-chat-on = Activer la discussion
+
+# Connexion Discord
+nav-discord = Discord
+discord-description = Les gens peuvent lier un launcher en se connectant avec Discord. Un compte Discord que vous n'avez pas encore accepté attend ici.
+discord-error = Impossible de charger la connexion Discord.
+discord-setup = Configuration
+discord-configured = La connexion Discord est active. Dans le portail des développeurs Discord, ceci doit être la redirection OAuth2 de l'application :
+discord-not-configured = La connexion Discord est désactivée. Définissez PATINA_DEPOT_DISCORD_CLIENT_ID, PATINA_DEPOT_DISCORD_CLIENT_SECRET et PATINA_DEPOT_PUBLIC_URL, puis redémarrez le Depot.
+discord-requests-empty = Aucun compte Discord n'attend.
+discord-request-date = Connexion le { $date }
+discord-link-to = Personne
+discord-new-person = Nouvelle personne
+action-let-in = Accepter
+user-discord = Discord
+user-discord-linked = Se connecte en tant que { $name }. Ses clés restent si vous déliez le compte.
+action-unlink-discord = Délier Discord

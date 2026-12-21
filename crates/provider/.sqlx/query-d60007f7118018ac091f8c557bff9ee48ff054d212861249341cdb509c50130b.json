@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET discord_id = ?, discord_name = ? WHERE id = ? AND discord_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "d60007f7118018ac091f8c557bff9ee48ff054d212861249341cdb509c50130b"
+}

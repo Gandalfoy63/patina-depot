@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM discord_logins WHERE code_hash = ?\n           RETURNING challenge, label, user_id AS \"user_id!\", signed_in_at AS \"signed_in_at!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "challenge",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "discord_logins",
+            "name": "challenge"
+          }
+        }
+      },
+      {
+        "name": "label",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "discord_logins",
+            "name": "label"
+          }
+        }
+      },
+      {
+        "name": "user_id!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "discord_logins",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "signed_in_at!",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "discord_logins",
+            "name": "signed_in_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "14c76aa4f697cc59f2fec1e0cd31dcd3472c0b5ff6f8a942d9ac38de6110ce11"
+}

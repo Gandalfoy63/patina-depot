@@ -42,12 +42,14 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::feed::router())
         .merge(routes::chat::client_router())
         .merge(routes::invites::router())
+        .merge(routes::discord::client_router())
         .nest(
             "/admin",
             routes::admin::router()
                 .merge(routes::library::router())
                 .merge(routes::requests::admin_router())
-                .merge(routes::chat::admin_router()),
+                .merge(routes::chat::admin_router())
+                .merge(routes::discord::admin_router()),
         )
         .layer(RequestBodyLimitLayer::new(MAX_JSON_BODY_BYTES));
     // Save uploads stream to disk under their own cap.

@@ -37,6 +37,14 @@ impl Depot {
     }
 
     async fn with_storage(mode: AccessMode, storage_paths: Vec<std::path::PathBuf>) -> Self {
+        Self::build(mode, storage_paths, None).await
+    }
+
+    async fn build(
+        mode: AccessMode,
+        storage_paths: Vec<std::path::PathBuf>,
+        discord: Option<crate::config::DiscordConfig>,
+    ) -> Self {
         let pool = db::test_pool().await;
         let data = tempfile::tempdir().unwrap();
         let config = Config {
@@ -50,6 +58,7 @@ impl Depot {
             backup: None,
             import: None,
             acquisition: None,
+            discord,
         };
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
@@ -3281,5 +3290,195 @@ mod social {
             assert_eq!(response.status(), StatusCode::NO_CONTENT);
             assert!(waiting(&depot, &alex.secret).await.is_empty());
         }
+    }
+}
+
+mod discord {
+    use axum::routing::{get, post};
+    use patina_core::discord::{DiscordAdmin, DiscordKey, DiscordLoginInfo};
+
+    use super::*;
+    use crate::auth::secrets::sha256_hex;
+    use crate::config::{DiscordConfig, Secret};
+
+    const DISCORD_ID: &str = "80351110224678912";
+
+    /// Discord's token and account endpoints, answering for one account.
+    async fn fake_discord() -> String {
+        let app = Router::new()
+            .route(
+                "/oauth2/token",
+                post(|| async {
+                    axum::Json(json!({ "access_token": "fake-token", "token_type": "Bearer" }))
+                }),
+            )
+            .route(
+                "/users/@me",
+                get(|| async {
+                    axum::Json(
+                        json!({ "id": DISCORD_ID, "username": "sam", "global_name": "Sam D" }),
+                    )
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        format!("http://{address}")
+    }
+
+    async fn depot() -> Depot {
+        let mut config =
+            DiscordConfig::new("1234567890".to_owned(), Secret::new("fake-secret"));
+        config.api_url = fake_discord().await;
+        Depot::build(AccessMode::Lan, Vec::new(), Some(config))
+            .await
+            .with_owner()
+            .await
+    }
+
+    fn location(response: &Response<Body>) -> String {
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        response.headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    fn query_value(url: &str, name: &str) -> Option<String> {
+        url.split_once('?')?
+            .1
+            .split('&')
+            .find_map(|pair| pair.strip_prefix(&format!("{name}=")))
+            .map(str::to_owned)
+    }
+
+    fn get_request(uri: &str) -> Request<Body> {
+        Request::get(uri).body(Body::empty()).unwrap()
+    }
+
+    /// Starts a sign-in and comes back from Discord; returns the launcher link.
+    async fn sign_in(depot: &Depot, verifier: &str) -> (String, String) {
+        let start = format!(
+            "/api/v1/auth/discord/start?challenge={}&label=Steam%20Deck",
+            sha256_hex(verifier)
+        );
+        let to_discord = location(&depot.send(get_request(&start)).await);
+        assert!(to_discord.starts_with("https://discord.com/oauth2/authorize?"));
+        assert!(!to_discord.contains(verifier));
+        let login_state = query_value(&to_discord, "state").unwrap();
+        let callback =
+            format!("/api/v1/auth/discord/callback?state={login_state}&code=from-discord");
+        (
+            location(&depot.send(get_request(&callback)).await),
+            callback,
+        )
+    }
+
+    async fn trade(depot: &Depot, code: &str, verifier: &str) -> Response<Body> {
+        depot
+            .send(json_request(
+                Method::POST,
+                "/api/v1/auth/discord/exchange",
+                &json!({ "code": code, "verifier": verifier }),
+            ))
+            .await
+    }
+
+    #[tokio::test]
+    async fn a_discord_account_the_owner_let_in_gets_a_key() {
+        let depot = depot().await;
+        let session = depot.sign_in().await;
+        let info: DiscordLoginInfo =
+            body(depot.send(get_request("/api/v1/auth/discord")).await).await;
+        assert!(info.is_available);
+
+        let verifier = "a1".repeat(32);
+        let (back, _) = sign_in(&depot, &verifier).await;
+        assert!(back.starts_with(
+            "patina://depot/login?url=https%3A%2F%2Fdepot.test%3A8787&status=pending"
+        ));
+        let admin: DiscordAdmin = body(
+            depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/discord",
+                    &session,
+                    None,
+                ))
+                .await,
+        )
+        .await;
+        assert_eq!(admin.requests.len(), 1);
+        assert_eq!(admin.requests[0].discord_name, "Sam D");
+        let response = depot
+            .send(admin_request(
+                Method::POST,
+                &format!(
+                    "/api/v1/admin/discord/requests/{}/approve",
+                    admin.requests[0].id
+                ),
+                &session,
+                Some(&json!({ "user_id": null, "username": "sam-d" })),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+        let (back, callback) = sign_in(&depot, &verifier).await;
+        assert_eq!(query_value(&back, "status").as_deref(), Some("signed_in"));
+        let code = query_value(&back, "code").unwrap();
+        let replay = location(&depot.send(get_request(&callback)).await);
+        assert_eq!(query_value(&replay, "status").as_deref(), Some("expired"));
+
+        let wrong = trade(&depot, &code, &"b2".repeat(32)).await;
+        assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+        let after_wrong = trade(&depot, &code, &verifier).await;
+        assert_eq!(
+            after_wrong.status(),
+            StatusCode::UNAUTHORIZED,
+            "one try per code"
+        );
+
+        let (back, _) = sign_in(&depot, &verifier).await;
+        let code = query_value(&back, "code").unwrap();
+        let response = trade(&depot, &code, &verifier).await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let key: DiscordKey = body(response).await;
+        let me: MeResponse = body(depot.send(client_request("/api/v1/me", &key.key)).await).await;
+        assert_eq!(me.username, "sam-d");
+        assert_eq!(
+            trade(&depot, &code, &verifier).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+
+        let users: Vec<DepotUser> = body(
+            depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/users",
+                    &session,
+                    None,
+                ))
+                .await,
+        )
+        .await;
+        let sam = users.iter().find(|user| user.username == "sam-d").unwrap();
+        assert_eq!(sam.discord_name.as_deref(), Some("Sam D"));
+        assert_eq!(sam.keys[0].label, "Steam Deck");
+    }
+
+    #[tokio::test]
+    async fn a_depot_without_discord_offers_no_sign_in() {
+        let depot = Depot::new(AccessMode::Lan).await;
+        let info: DiscordLoginInfo =
+            body(depot.send(get_request("/api/v1/auth/discord")).await).await;
+        assert!(!info.is_available);
+        let start = format!(
+            "/api/v1/auth/discord/start?challenge={}&label=Deck",
+            "a1".repeat(32)
+        );
+        assert_eq!(
+            depot.send(get_request(&start)).await.status(),
+            StatusCode::NOT_FOUND
+        );
     }
 }

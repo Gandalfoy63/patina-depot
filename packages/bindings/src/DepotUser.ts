@@ -13,4 +13,8 @@ receives_alerts: boolean,
 /**
  * Unix seconds; they cannot send messages before then.
  */
-chat_muted_until: number | null, };
+chat_muted_until: number | null, 
+/**
+ * The Discord account that signs this person in, by its Discord name.
+ */
+discord_name: string | null, };

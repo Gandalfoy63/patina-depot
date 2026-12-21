@@ -386,3 +386,19 @@ action-mute-hours = { $hours ->
 }
 action-turn-chat-off = Turn chat off
 action-turn-chat-on = Turn chat on
+
+# Discord sign-in
+nav-discord = Discord
+discord-description = People can link a launcher by signing in with Discord. A Discord account you have not let in waits here.
+discord-error = Could not load Discord sign-in.
+discord-setup = Setup
+discord-configured = Discord sign-in is on. In the Discord developer portal, this must be the application's OAuth2 redirect:
+discord-not-configured = Discord sign-in is off. Set PATINA_DEPOT_DISCORD_CLIENT_ID, PATINA_DEPOT_DISCORD_CLIENT_SECRET and PATINA_DEPOT_PUBLIC_URL, then restart the Depot.
+discord-requests-empty = No Discord account is waiting.
+discord-request-date = Signed in { $date }
+discord-link-to = Person
+discord-new-person = New person
+action-let-in = Let in
+user-discord = Discord
+user-discord-linked = Signs in as { $name }. Their keys stay when you unlink.
+action-unlink-discord = Unlink Discord

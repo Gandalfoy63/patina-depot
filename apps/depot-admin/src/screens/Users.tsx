@@ -191,8 +191,18 @@ function UserCard({ user }: { user: DepotUser }) {
     mutationFn: (hours: number) => api.updateUser(user.id, { mute_chat_hours: hours }),
     onSuccess: refresh,
   });
+  const unlinkDiscord = useMutation({
+    mutationFn: () => api.unlinkDiscord(user.id),
+    onSuccess: refresh,
+  });
   const activeKeys = user.keys.filter((key) => key.revoked_at === null);
-  const failure = toggle.error ?? alerts.error ?? revoke.error ?? keyChat.error ?? mute.error;
+  const failure =
+    toggle.error ??
+    alerts.error ??
+    revoke.error ??
+    keyChat.error ??
+    mute.error ??
+    unlinkDiscord.error;
 
   return (
     <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
@@ -257,6 +267,23 @@ function UserCard({ user }: { user: DepotUser }) {
           </div>
         )}
       </div>
+      {user.discord_name && (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <span className="font-semibold">{t("user-discord")}</span>
+            <span className="text-fg-muted">
+              {t("user-discord-linked", { name: user.discord_name })}
+            </span>
+          </div>
+          <Button
+            size="sm"
+            isLoading={unlinkDiscord.isPending}
+            onClick={() => unlinkDiscord.mutate()}
+          >
+            {t("action-unlink-discord")}
+          </Button>
+        </div>
+      )}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">{t("keys-title")}</h3>

@@ -1,0 +1,70 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND status = 'review' AND is_missing = 0) AS \"review!: i64\",\n             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND platform = 'pc' AND executable IS NULL AND is_missing = 0) AS \"no_executable!: i64\",\n             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND platform = 'pc' AND setup IS NULL AND status = 'ready' AND is_missing = 0) AS \"no_setup!: i64\",\n             (SELECT COUNT(*) FROM setup_reports WHERE resolved_at IS NULL) AS \"reports!: i64\",\n             (SELECT COUNT(*) FROM chat_reports WHERE resolved_at IS NULL) AS \"chat_reports!: i64\",\n             (SELECT COUNT(*) FROM discord_requests) AS \"discord_requests!: i64\",\n             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND is_missing = 0) AS \"games!: i64\",\n             (SELECT COALESCE(SUM(f.size_bytes), 0) FROM game_files f JOIN games g ON g.id = f.game_id WHERE g.is_missing = 0) AS \"bytes!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "review!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "no_executable!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "no_setup!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "reports!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "chat_reports!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "discord_requests!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "games!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "bytes!: i64",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ee57d7294c691163e7828913d0d6a53b319d9bd6bd5238dec05af46fd15e471b"
+}

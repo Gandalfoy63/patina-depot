@@ -23,6 +23,7 @@ pub struct Inner {
     pub certificate_fingerprint: Option<String>,
     pub owner_limiter: Limiter,
     pub key_limiter: Limiter,
+    pub discord_limiter: Limiter,
     pub downloads: DownloadBudget,
     pub library: LibraryActivity,
     pub import_activity: ImportActivity,
@@ -65,6 +66,7 @@ impl AppState {
             certificate_fingerprint,
             owner_limiter: Limiter::new(limiter::OWNER_LOGIN),
             key_limiter: Limiter::new(key_policy),
+            discord_limiter: Limiter::new(limiter::DISCORD_LOGIN),
             downloads: DownloadBudget::new(if access_mode == AccessMode::Public {
                 limiter::DOWNLOADS_PUBLIC
             } else {

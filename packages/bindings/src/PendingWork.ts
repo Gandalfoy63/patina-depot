@@ -8,4 +8,8 @@ requests_to_approve: number,
 /**
  * Chat messages people reported.
  */
-chat_reports: number, };
+chat_reports: number, 
+/**
+ * Discord accounts waiting for the owner to let them in.
+ */
+discord_requests: number, };

@@ -563,6 +563,7 @@ async fn dashboard(State(state): State<AppState>, _owner: Owner) -> ApiResult<Js
              (SELECT COUNT(*) FROM games WHERE kind = 'game' AND platform = 'pc' AND setup IS NULL AND status = 'ready' AND is_missing = 0) AS "no_setup!: i64",
              (SELECT COUNT(*) FROM setup_reports WHERE resolved_at IS NULL) AS "reports!: i64",
              (SELECT COUNT(*) FROM chat_reports WHERE resolved_at IS NULL) AS "chat_reports!: i64",
+             (SELECT COUNT(*) FROM discord_requests) AS "discord_requests!: i64",
              (SELECT COUNT(*) FROM games WHERE kind = 'game' AND is_missing = 0) AS "games!: i64",
              (SELECT COALESCE(SUM(f.size_bytes), 0) FROM game_files f JOIN games g ON g.id = f.game_id WHERE g.is_missing = 0) AS "bytes!: i64""#
     )
@@ -582,6 +583,7 @@ async fn dashboard(State(state): State<AppState>, _owner: Owner) -> ApiResult<Js
             games_without_setup: count(pending.no_setup),
             setup_reports: count(pending.reports),
             chat_reports: count(pending.chat_reports),
+            discord_requests: count(pending.discord_requests),
             requests_to_approve: crate::requests::count_to_approve(&state.pool).await?,
         },
         library: load_status(&state).await?,

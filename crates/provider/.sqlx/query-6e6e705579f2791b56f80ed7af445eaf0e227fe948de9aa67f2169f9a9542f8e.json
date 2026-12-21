@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT discord_id, discord_name FROM discord_requests WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "discord_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "discord_requests",
+            "name": "discord_id"
+          }
+        }
+      },
+      {
+        "name": "discord_name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "discord_requests",
+            "name": "discord_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "6e6e705579f2791b56f80ed7af445eaf0e227fe948de9aa67f2169f9a9542f8e"
+}

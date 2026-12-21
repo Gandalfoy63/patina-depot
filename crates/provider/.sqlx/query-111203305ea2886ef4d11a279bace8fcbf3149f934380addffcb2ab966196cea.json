@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO discord_requests (discord_id, discord_name, created_at) VALUES (?, ?, ?)\n             ON CONFLICT (discord_id) DO UPDATE SET discord_name = excluded.discord_name",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "111203305ea2886ef4d11a279bace8fcbf3149f934380addffcb2ab966196cea"
+}

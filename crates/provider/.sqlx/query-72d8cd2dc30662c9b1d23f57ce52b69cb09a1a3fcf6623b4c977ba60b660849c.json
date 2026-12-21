@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE discord_logins SET code_hash = ?, user_id = ?, signed_in_at = ? WHERE state_hash = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "72d8cd2dc30662c9b1d23f57ce52b69cb09a1a3fcf6623b4c977ba60b660849c"
+}

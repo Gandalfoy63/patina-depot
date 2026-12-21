@@ -7,6 +7,7 @@ import {
   Gamepad2,
   Inbox,
   LayoutDashboard,
+  LogIn,
   LogOut,
   type LucideIcon,
   Settings,
@@ -59,6 +60,12 @@ export function Shell({ username }: { username: string }) {
       label: t("nav-chat-reports"),
       icon: Flag,
       count: pending?.chat_reports,
+    },
+    {
+      to: "/discord",
+      label: t("nav-discord"),
+      icon: LogIn,
+      count: pending?.discord_requests,
     },
     { to: "/settings", label: t("nav-settings"), icon: Settings },
   ];

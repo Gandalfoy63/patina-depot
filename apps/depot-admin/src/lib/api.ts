@@ -5,11 +5,13 @@ import type { AdminSession } from "@patina/bindings/AdminSession";
 import type { AdminSystemFile } from "@patina/bindings/AdminSystemFile";
 import type { ApiErrorBody } from "@patina/bindings/ApiErrorBody";
 import type { ApiErrorCode } from "@patina/bindings/ApiErrorCode";
+import type { ApproveDiscordRequest } from "@patina/bindings/ApproveDiscordRequest";
 import type { ChatReport } from "@patina/bindings/ChatReport";
 import type { CreatedKey } from "@patina/bindings/CreatedKey";
 import type { Dashboard } from "@patina/bindings/Dashboard";
 import type { DepotSettings } from "@patina/bindings/DepotSettings";
 import type { DepotUser } from "@patina/bindings/DepotUser";
+import type { DiscordAdmin } from "@patina/bindings/DiscordAdmin";
 import type { ExecutableCandidate } from "@patina/bindings/ExecutableCandidate";
 import type { ImportInbox } from "@patina/bindings/ImportInbox";
 import type { ImportRequest } from "@patina/bindings/ImportRequest";
@@ -178,6 +180,11 @@ export const api = {
   chatReports: () => request<ChatReport[]>("GET", "/chat/reports"),
   dismissChatReport: (reportId: number) => request<void>("DELETE", `/chat/reports/${reportId}`),
   removeChatMessage: (messageId: number) => request<void>("DELETE", `/chat/messages/${messageId}`),
+  discord: () => request<DiscordAdmin>("GET", "/discord"),
+  approveDiscord: (requestId: number, approval: ApproveDiscordRequest) =>
+    request<void>("POST", `/discord/requests/${requestId}/approve`, approval),
+  declineDiscord: (requestId: number) => request<void>("DELETE", `/discord/requests/${requestId}`),
+  unlinkDiscord: (userId: number) => request<void>("DELETE", `/users/${userId}/discord`),
   settings: () => request<DepotSettings>("GET", "/settings"),
   updateSettings: (settings: UpdateSettingsRequest) =>
     request<DepotSettings>("PUT", "/settings", settings),

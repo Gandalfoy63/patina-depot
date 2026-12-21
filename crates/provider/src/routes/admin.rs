@@ -94,7 +94,7 @@ pub async fn load_users(pool: &sqlx::SqlitePool) -> ApiResult<Vec<DepotUser>> {
     let users = sqlx::query!(
         r#"SELECT id AS "id!", username, display_name, created_at, disabled_at,
                   can_see_all_games AS "can_see_all_games: bool",
-                  receives_alerts AS "receives_alerts: bool", chat_muted_until
+                  receives_alerts AS "receives_alerts: bool", chat_muted_until, discord_name
            FROM users ORDER BY username"#
     )
     .fetch_all(pool)
@@ -138,6 +138,7 @@ pub async fn load_users(pool: &sqlx::SqlitePool) -> ApiResult<Vec<DepotUser>> {
             can_see_all_games: user.can_see_all_games,
             receives_alerts: user.receives_alerts,
             chat_muted_until: user.chat_muted_until.filter(|until| *until > now_seconds()),
+            discord_name: user.discord_name,
             id: user.id,
             username: user.username,
             display_name: user.display_name,
@@ -311,6 +312,28 @@ pub fn link_url(launcher_url: &str, key: &str, fingerprint: Option<&str>) -> Str
     link
 }
 
+/// A new client key for `user_id`: its id, the secret shown once, and when.
+/// Only the key's hash is stored.
+pub(crate) async fn issue_key(
+    pool: &sqlx::SqlitePool,
+    user_id: i64,
+    label: &str,
+) -> ApiResult<(i64, String, i64)> {
+    let secret = secrets::new_client_key().hyphenated().to_string();
+    let key_hash = secrets::sha256_hex(&secret);
+    let now = now_seconds();
+    let inserted = sqlx::query!(
+        "INSERT INTO client_keys (user_id, key_hash, label, created_at) VALUES (?, ?, ?, ?)",
+        user_id,
+        key_hash,
+        label,
+        now
+    )
+    .execute(pool)
+    .await?;
+    Ok((inserted.last_insert_rowid(), secret, now))
+}
+
 async fn create_key(
     State(state): State<AppState>,
     _owner: Owner,
@@ -324,18 +347,7 @@ async fn create_key(
             "Enable this person before adding a key.".to_owned(),
         ));
     }
-    let secret = secrets::new_client_key().hyphenated().to_string();
-    let key_hash = secrets::sha256_hex(&secret);
-    let now = now_seconds();
-    let inserted = sqlx::query!(
-        "INSERT INTO client_keys (user_id, key_hash, label, created_at) VALUES (?, ?, ?, ?)",
-        user_id,
-        key_hash,
-        label,
-        now
-    )
-    .execute(&state.pool)
-    .await?;
+    let (key_id, secret, now) = issue_key(&state.pool, user_id, &label).await?;
     tracing::info!(user = %user.username, "client key created");
     let link = link_url(
         &state.config.launcher_url(),
@@ -346,7 +358,7 @@ async fn create_key(
         StatusCode::CREATED,
         Json(CreatedKey {
             key: ClientKeySummary {
-                id: inserted.last_insert_rowid(),
+                id: key_id,
                 label,
                 created_at: now,
                 last_seen_at: None,

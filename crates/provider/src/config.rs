@@ -49,6 +49,14 @@ const QBITTORRENT_PASSWORD_FILE: &str = "PATINA_DEPOT_QBITTORRENT_PASSWORD_FILE"
 const QBITTORRENT_CATEGORY: &str = "PATINA_DEPOT_QBITTORRENT_CATEGORY";
 const DOWNLOADS_PATH_MAP: &str = "PATINA_DEPOT_DOWNLOADS_PATH_MAP";
 
+const DISCORD_CLIENT_ID: &str = "PATINA_DEPOT_DISCORD_CLIENT_ID";
+const DISCORD_CLIENT_SECRET: &str = "PATINA_DEPOT_DISCORD_CLIENT_SECRET";
+const DISCORD_CLIENT_SECRET_FILE: &str = "PATINA_DEPOT_DISCORD_CLIENT_SECRET_FILE";
+const DISCORD_API: &str = "https://discord.com/api/v10";
+const DISCORD_AUTHORIZE: &str = "https://discord.com/oauth2/authorize";
+/// Discord ids are snowflakes: up to 20 digits.
+const MAX_SNOWFLAKE_DIGITS: usize = 20;
+
 const DEFAULT_QBITTORRENT_CATEGORY: &str = "patina";
 const MAX_CATEGORY_CHARACTERS: usize = 64;
 
@@ -76,6 +84,28 @@ pub struct Config {
     /// Searching and downloading approved requests; off unless a search
     /// source, qBittorrent and the import folder are all set.
     pub acquisition: Option<AcquisitionConfig>,
+    /// Signing in with Discord; off unless both are set, with a public URL.
+    pub discord: Option<DiscordConfig>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscordConfig {
+    pub client_id: String,
+    pub client_secret: Secret,
+    /// Discord's API and sign-in page; tests point them at a local server.
+    pub api_url: String,
+    pub authorize_url: String,
+}
+
+impl DiscordConfig {
+    pub fn new(client_id: String, client_secret: Secret) -> Self {
+        Self {
+            client_id,
+            client_secret,
+            api_url: DISCORD_API.to_owned(),
+            authorize_url: DISCORD_AUTHORIZE.to_owned(),
+        }
+    }
 }
 
 /// A key or password: never printed, not even in debug output.
@@ -440,6 +470,40 @@ fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
     (acquisition, is_ok)
 }
 
+/// Both Discord values or neither. Discord sends people back to a fixed
+/// address, so it also needs the public URL.
+fn read_discord<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+    has_public_url: bool,
+) -> Option<DiscordConfig> {
+    let id_value = reader.optional(DISCORD_CLIENT_ID);
+    let secret = reader.secret(DISCORD_CLIENT_SECRET, DISCORD_CLIENT_SECRET_FILE);
+    let client_id = reader.parsed(DISCORD_CLIENT_ID, id_value.clone(), |value| {
+        let is_snowflake = !value.is_empty()
+            && value.len() <= MAX_SNOWFLAKE_DIGITS
+            && value.bytes().all(|byte| byte.is_ascii_digit());
+        is_snowflake.then(|| value.to_owned())
+    });
+    match (id_value.is_some(), secret) {
+        (false, None) => None,
+        (true, None) => {
+            reader.missing.push(DISCORD_CLIENT_SECRET);
+            None
+        }
+        (false, Some(_)) => {
+            reader.missing.push(DISCORD_CLIENT_ID);
+            None
+        }
+        (true, Some(secret)) => {
+            if !has_public_url {
+                reader.missing.push(PUBLIC_URL);
+                return None;
+            }
+            client_id.map(|id| DiscordConfig::new(id, Secret::new(secret)))
+        }
+    }
+}
+
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::from_lookup(|name| std::env::var(name))
@@ -583,6 +647,8 @@ impl Config {
         let (acquisition, is_acquisition_ok) =
             read_acquisition(&mut reader, import.is_some(), import_value.is_some());
 
+        let discord = read_discord(&mut reader, public_url.is_some());
+
         let Reader {
             missing, invalid, ..
         } = reader;
@@ -607,6 +673,7 @@ impl Config {
                     backup,
                     import,
                     acquisition,
+                    discord,
                 })
             }
             _ => Err(ConfigError { missing, invalid }),
@@ -672,6 +739,39 @@ mod tests {
         assert_eq!(config.log_filter, DEFAULT_LOG_FILTER);
         assert_eq!(config.launcher_url(), "https://127.0.0.1:8787");
         assert!(config.storage_paths.is_empty());
+    }
+
+    #[test]
+    fn discord_needs_its_id_its_secret_and_a_public_url() {
+        let both = [
+            (DISCORD_CLIENT_ID, "1234567890"),
+            (DISCORD_CLIENT_SECRET, "fake-discord-secret"),
+        ];
+        let mut with_url = both.to_vec();
+        with_url.push((PUBLIC_URL, "https://depot.example.org"));
+        let config = Config::from_lookup(lookup_from(&with(&with_url))).unwrap();
+        let discord = config.discord.unwrap();
+        assert_eq!(discord.client_id, "1234567890");
+        assert_eq!(discord.client_secret.expose(), "fake-discord-secret");
+        assert!(!format!("{discord:?}").contains("fake-discord-secret"));
+
+        let error = Config::from_lookup(lookup_from(&with(&both))).unwrap_err();
+        assert_eq!(error.missing, vec![PUBLIC_URL]);
+        let error = Config::from_lookup(lookup_from(&with(&both[..1]))).unwrap_err();
+        assert_eq!(error.missing, vec![DISCORD_CLIENT_SECRET]);
+        let error = Config::from_lookup(lookup_from(&with(&[
+            (DISCORD_CLIENT_ID, "not-digits"),
+            (DISCORD_CLIENT_SECRET, "fake-discord-secret"),
+            (PUBLIC_URL, "https://depot.example.org"),
+        ])))
+        .unwrap_err();
+        assert_eq!(error.invalid, vec![DISCORD_CLIENT_ID]);
+        assert!(
+            Config::from_lookup(lookup_from(&MINIMAL))
+                .unwrap()
+                .discord
+                .is_none()
+        );
     }
 
     #[test]

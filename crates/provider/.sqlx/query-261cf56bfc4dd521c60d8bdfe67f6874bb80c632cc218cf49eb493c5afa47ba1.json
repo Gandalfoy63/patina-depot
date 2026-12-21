@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT disabled_at IS NULL AS \"is_enabled!: bool\" FROM users WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "is_enabled!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "261cf56bfc4dd521c60d8bdfe67f6874bb80c632cc218cf49eb493c5afa47ba1"
+}

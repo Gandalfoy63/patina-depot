@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod chat;
 pub mod client;
+pub mod discord;
 pub mod feed;
 pub mod imports;
 pub mod invites;
