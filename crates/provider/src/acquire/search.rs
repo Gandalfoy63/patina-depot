@@ -211,24 +211,20 @@ fn parse_date(text: &str) -> Option<i64> {
             _ => return None,
         }
     };
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    // Days from the civil date, Howard Hinnant's algorithm.
-    let shifted_year = if month <= 2 { year - 1 } else { year };
-    let era = shifted_year.div_euclid(400);
-    let year_of_era = shifted_year - era * 400;
-    let month_index = (month + 9) % 12;
-    let day_of_year = (153 * month_index + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    let days = era * 146_097 + day_of_era - 719_468;
-    Some(days * 86_400 + hour * 3_600 + minute * 60 + second)
+    patina_core::dates::unix_seconds(
+        year,
+        u32::try_from(month).ok()?,
+        u32::try_from(day).ok()?,
+        u32::try_from(hour).ok()?,
+        u32::try_from(minute).ok()?,
+        u32::try_from(second).ok()?,
+    )
 }
 
 /// Prowlarr's search answer: torrents only, each with a way to download it.
 pub fn parse_prowlarr(body: &[u8]) -> Result<Vec<Found>, SearchError> {
-    let releases: Vec<ProwlarrRelease> = serde_json::from_slice(body)
-        .map_err(|error| SearchError::Unreadable(error.to_string()))?;
+    let releases: Vec<ProwlarrRelease> =
+        serde_json::from_slice(body).map_err(|error| SearchError::Unreadable(error.to_string()))?;
     Ok(releases
         .into_iter()
         .filter(|release| {
