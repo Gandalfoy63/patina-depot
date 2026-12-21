@@ -45,6 +45,7 @@ impl Depot {
             tls: TlsSource::SelfSigned,
             admin_dir: None,
             backup: None,
+            import: None,
         };
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
@@ -973,4 +974,292 @@ async fn downloads_are_rate_limited_per_key() {
         .send(file_request(&game_id, "Patina Quest.exe", &library.key))
         .await;
     assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+// Imports: uploads into the inbox, then into the Depot's own library.
+
+struct Imports {
+    depot: Depot,
+    session: (String, String),
+    dir: tempfile::TempDir,
+}
+
+const IMPORT_LIMIT_BYTES: u64 = 64 * 1024;
+
+async fn imports() -> Imports {
+    let dir = tempfile::tempdir().unwrap();
+    let mut depot = Depot::with_storage(
+        AccessMode::Lan,
+        vec![dir.path().join(crate::imports::LIBRARY_DIR)],
+    )
+    .await;
+    let mut config = depot.state.config.clone();
+    config.import = Some(crate::config::ImportConfig {
+        dir: dir.path().to_owned(),
+        max_bytes: IMPORT_LIMIT_BYTES,
+    });
+    depot.state = AppState::new(
+        depot.state.pool.clone(),
+        config,
+        AccessMode::Lan,
+        Some(FINGERPRINT.to_owned()),
+    );
+    let depot = depot.with_owner().await;
+    let session = depot.sign_in().await;
+    Imports {
+        depot,
+        session,
+        dir,
+    }
+}
+
+fn upload_request(name: &str, session: &(String, String), data: Vec<u8>) -> Request<Body> {
+    Request::put(format!("/api/v1/admin/imports/files/{name}"))
+        .header(header::COOKIE, &session.0)
+        .header(auth::CSRF_HEADER, &session.1)
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .body(Body::from(data))
+        .unwrap()
+}
+
+fn zip_bytes(files: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::io::Write;
+    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, data) in files {
+        writer
+            .start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(data).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+impl Imports {
+    async fn inbox(&self) -> patina_core::api::ImportInbox {
+        body(
+            self.depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/imports",
+                    &self.session,
+                    None,
+                ))
+                .await,
+        )
+        .await
+    }
+
+    /// Waits for the background import to leave the importing state.
+    async fn settled(&self) -> patina_core::api::ImportInbox {
+        for _ in 0..200 {
+            let inbox = self.inbox().await;
+            let is_busy = inbox
+                .items
+                .iter()
+                .any(|item| item.state == patina_core::api::ImportState::Importing);
+            let is_scanning = self
+                .depot
+                .state
+                .library
+                .is_scanning
+                .load(std::sync::atomic::Ordering::SeqCst);
+            if !is_busy && !is_scanning {
+                return inbox;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        panic!("the import did not finish");
+    }
+}
+
+#[tokio::test]
+async fn an_uploaded_archive_becomes_a_game_to_review() {
+    let imports = imports().await;
+    let archive = zip_bytes(&[("Patina Quest/quest.exe", PC_GAME_EXE)]);
+    let response = imports
+        .depot
+        .send(upload_request(
+            "Patina_Quest.zip",
+            &imports.session,
+            archive,
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+
+    let inbox = imports.inbox().await;
+    assert!(inbox.is_enabled);
+    let [item] = inbox.items.as_slice() else {
+        panic!("one item: {inbox:?}")
+    };
+    assert!(item.is_archive);
+    assert_eq!(
+        item.guess.platform,
+        Some(patina_core::platform::Platform::Pc)
+    );
+
+    let response = imports
+        .depot
+        .send(admin_request(
+            Method::POST,
+            "/api/v1/admin/imports/files/Patina_Quest.zip/import",
+            &imports.session,
+            Some(&json!({ "title": "Patina Quest", "platform": "pc", "format": "native" })),
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert!(imports.settled().await.items.is_empty());
+
+    let games: Vec<patina_core::api::AdminGame> = body(
+        imports
+            .depot
+            .send(admin_request(
+                Method::GET,
+                "/api/v1/admin/games",
+                &imports.session,
+                None,
+            ))
+            .await,
+    )
+    .await;
+    let [game] = games.as_slice() else {
+        panic!("one game: {games:?}")
+    };
+    assert_eq!(game.title, "Patina Quest");
+    assert!(
+        imports
+            .dir
+            .path()
+            .join("library/pc/native/Patina Quest/quest.exe")
+            .is_file()
+    );
+}
+
+#[tokio::test]
+async fn uploads_over_the_limit_or_with_bad_names_are_refused() {
+    let imports = imports().await;
+    let too_big = vec![0_u8; usize::try_from(IMPORT_LIMIT_BYTES).unwrap() + 1];
+    let response = imports
+        .depot
+        .send(upload_request("big.gba", &imports.session, too_big))
+        .await;
+    assert_eq!(error_code(response).await, ApiErrorCode::InvalidInput);
+
+    for name in ["..", ".hidden", "a%2Fb", "a%5Cb"] {
+        let response = imports
+            .depot
+            .send(upload_request(name, &imports.session, b"x".to_vec()))
+            .await;
+        assert_ne!(response.status(), StatusCode::CREATED, "{name}");
+    }
+    let inbox_entries = std::fs::read_dir(imports.dir.path().join(crate::imports::INBOX_DIR))
+        .unwrap()
+        .count();
+    assert_eq!(inbox_entries, 0, "nothing is left behind");
+}
+
+#[tokio::test]
+async fn an_archive_that_escapes_fails_without_writing_outside() {
+    let imports = imports().await;
+    let archive = zip_bytes(&[("../../escaped.txt", b"x")]);
+    imports
+        .depot
+        .send(upload_request("evil.zip", &imports.session, archive))
+        .await;
+    imports
+        .depot
+        .send(admin_request(
+            Method::POST,
+            "/api/v1/admin/imports/files/evil.zip/import",
+            &imports.session,
+            Some(&json!({ "title": "Evil", "platform": "pc", "format": "native" })),
+        ))
+        .await;
+    let inbox = imports.settled().await;
+    let [item] = inbox.items.as_slice() else {
+        panic!("one item: {inbox:?}")
+    };
+    let patina_core::api::ImportState::Failed { reason } = &item.state else {
+        panic!("failed: {item:?}")
+    };
+    assert!(!reason.contains('/'), "no paths in the reason");
+    let alerts = crate::health::open_alerts(&imports.depot.state.pool)
+        .await
+        .unwrap();
+    assert!(
+        alerts
+            .iter()
+            .any(|alert| alert.kind == patina_core::api::AlertKind::ImportFailed)
+    );
+    assert!(!imports.dir.path().join("escaped.txt").exists());
+    assert!(
+        !imports
+            .dir
+            .path()
+            .parent()
+            .unwrap()
+            .join("escaped.txt")
+            .exists()
+    );
+
+    let response = imports
+        .depot
+        .send(admin_request(
+            Method::DELETE,
+            "/api/v1/admin/imports/files/evil.zip",
+            &imports.session,
+            None,
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert!(imports.inbox().await.items.is_empty());
+    let alerts = crate::health::open_alerts(&imports.depot.state.pool)
+        .await
+        .unwrap();
+    assert!(alerts.is_empty(), "deleting the item clears its alert");
+}
+
+#[tokio::test]
+async fn imports_need_a_session_and_the_csrf_token() {
+    let imports = imports().await;
+    let response = imports
+        .depot
+        .send(
+            Request::put("/api/v1/admin/imports/files/a.gba")
+                .body(Body::from("x"))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let response = imports
+        .depot
+        .send(
+            Request::put("/api/v1/admin/imports/files/a.gba")
+                .header(header::COOKIE, &imports.session.0)
+                .body(Body::from("x"))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(error_code(response).await, ApiErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn imports_are_off_without_a_folder() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let session = depot.sign_in().await;
+    let inbox: patina_core::api::ImportInbox = body(
+        depot
+            .send(admin_request(
+                Method::GET,
+                "/api/v1/admin/imports",
+                &session,
+                None,
+            ))
+            .await,
+    )
+    .await;
+    assert!(!inbox.is_enabled);
+    let response = depot
+        .send(upload_request("a.gba", &session, b"x".to_vec()))
+        .await;
+    assert_eq!(response.status(), StatusCode::CONFLICT);
 }

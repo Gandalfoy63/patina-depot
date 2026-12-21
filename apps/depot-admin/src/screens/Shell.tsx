@@ -2,6 +2,7 @@ import { Button, cx, Logo } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ClipboardCheck,
+  FolderInput,
   Gamepad2,
   LayoutDashboard,
   LogOut,
@@ -37,6 +38,7 @@ export function Shell({ username }: { username: string }) {
       icon: Gamepad2,
       count: pending ? pending.games_to_review : undefined,
     },
+    { to: "/imports", label: t("nav-imports"), icon: FolderInput },
     { to: "/users", label: t("nav-users"), icon: Users },
     {
       to: "/setup-reports",

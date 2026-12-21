@@ -32,12 +32,17 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; img-src 'self' data:;
      script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 pub fn router(state: AppState) -> Router {
-    let api = Router::new()
+    // Every route reads at most a small JSON body, except uploads, which
+    // stream to disk under the import size cap.
+    let limited = Router::new()
         .merge(routes::client::router())
         .nest(
             "/admin",
             routes::admin::router().merge(routes::library::router()),
         )
+        .layer(RequestBodyLimitLayer::new(MAX_JSON_BODY_BYTES));
+    let api = limited
+        .nest("/admin", routes::imports::router(MAX_JSON_BODY_BYTES))
         .fallback(not_found);
 
     let mut app = Router::new().nest("/api/v1", api).fallback(not_found);
@@ -50,14 +55,13 @@ pub fn router(state: AppState) -> Router {
             .route("/", get(|| async { Redirect::permanent("/admin/") }));
     }
 
-    app.layer(RequestBodyLimitLayer::new(MAX_JSON_BODY_BYTES))
-        .layer(middleware::from_fn_with_state(
-            state.clone(),
-            access::enforce,
-        ))
-        .layer(middleware::from_fn(security_headers))
-        .layer(TraceLayer::new_for_http())
-        .with_state(state)
+    app.layer(middleware::from_fn_with_state(
+        state.clone(),
+        access::enforce,
+    ))
+    .layer(middleware::from_fn(security_headers))
+    .layer(TraceLayer::new_for_http())
+    .with_state(state)
 }
 
 async fn not_found() -> ApiError {
@@ -91,6 +95,9 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     std::fs::create_dir_all(&config.data_dir).context("could not create the data folder")?;
     // Held while serving, so a restore cannot replace the database under it.
     let _data_lock = crate::backup::lock_data_dir(&config.data_dir)?;
+    if let Some(import) = &config.import {
+        crate::imports::prepare(&import.dir).context("could not create the import folders")?;
+    }
     let pool = db::open(&config.data_dir)
         .await
         .context("could not open the database")?;

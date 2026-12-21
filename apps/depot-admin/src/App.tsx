@@ -5,6 +5,7 @@ import { ApiError, api, setCsrfToken } from "./lib/api";
 import { keys } from "./lib/queries";
 import { Dashboard } from "./screens/Dashboard";
 import { Games } from "./screens/Games";
+import { Imports } from "./screens/Imports";
 import { Settings } from "./screens/Settings";
 import { SetupReports } from "./screens/SetupReports";
 import { Shell } from "./screens/Shell";
@@ -48,6 +49,7 @@ function Gate() {
       <Route element={<Shell username={session.data.username} />}>
         <Route index element={<Dashboard />} />
         <Route path="games" element={<Games />} />
+        <Route path="imports" element={<Imports />} />
         <Route path="users" element={<Users />} />
         <Route path="setup-reports" element={<SetupReports />} />
         <Route path="settings" element={<Settings />} />

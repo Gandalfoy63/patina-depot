@@ -20,6 +20,11 @@ const TLS_CERT_FILE: &str = "PATINA_DEPOT_TLS_CERT_FILE";
 const TLS_KEY_FILE: &str = "PATINA_DEPOT_TLS_KEY_FILE";
 const TRUSTED_PROXY: &str = "PATINA_DEPOT_TRUSTED_PROXY";
 const ADMIN_DIR: &str = "PATINA_DEPOT_ADMIN_DIR";
+const IMPORT_DIR: &str = "PATINA_DEPOT_IMPORT_DIR";
+const MAX_IMPORT_GB: &str = "PATINA_DEPOT_MAX_IMPORT_GB";
+const DEFAULT_MAX_IMPORT_GB: u64 = 256;
+const MAX_MAX_IMPORT_GB: u64 = 16 * 1024;
+const BYTES_PER_GB: u64 = 1_000_000_000;
 const BACKUP_DIR: &str = "PATINA_DEPOT_BACKUP_DIR";
 const BACKUP_INTERVAL_HOURS: &str = "PATINA_DEPOT_BACKUP_INTERVAL_HOURS";
 const BACKUP_KEEP: &str = "PATINA_DEPOT_BACKUP_KEEP";
@@ -47,6 +52,17 @@ pub struct Config {
     pub admin_dir: Option<PathBuf>,
     /// Scheduled backups; off when no folder is set.
     pub backup: Option<BackupConfig>,
+    /// Uploads and imports; off when no folder is set. Its `library`
+    /// folder is also in `storage_paths`.
+    pub import: Option<ImportConfig>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportConfig {
+    /// The only folder the Depot writes games to.
+    pub dir: PathBuf,
+    /// Largest upload, and largest unpacked archive.
+    pub max_bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,6 +249,31 @@ impl Config {
         let admin_dir = reader.parsed(ADMIN_DIR, admin_value.clone(), absolute_path);
         let is_admin_dir_ok = admin_value.is_none() || admin_dir.is_some();
 
+        let import_value = reader.optional(IMPORT_DIR);
+        let import_dir = reader.parsed(IMPORT_DIR, import_value.clone(), absolute_path);
+        let max_import_value = reader.optional(MAX_IMPORT_GB);
+        let max_import_gb = match max_import_value {
+            None => Some(DEFAULT_MAX_IMPORT_GB),
+            value => reader.parsed(MAX_IMPORT_GB, value, |text| {
+                text.parse::<u64>()
+                    .ok()
+                    .filter(|gigabytes| (1..=MAX_MAX_IMPORT_GB).contains(gigabytes))
+            }),
+        };
+        let is_import_ok =
+            (import_value.is_none() || import_dir.is_some()) && max_import_gb.is_some();
+        let import = import_dir.map(|dir| ImportConfig {
+            dir,
+            max_bytes: max_import_gb.unwrap_or(DEFAULT_MAX_IMPORT_GB) * BYTES_PER_GB,
+        });
+        // Imported games are scanned like any storage path.
+        let storage_paths = storage_paths.map(|mut paths| {
+            if let Some(import) = &import {
+                paths.push(import.dir.join(crate::imports::LIBRARY_DIR));
+            }
+            paths
+        });
+
         let backup_value = reader.optional(BACKUP_DIR);
         let backup_dir = reader.parsed(BACKUP_DIR, backup_value.clone(), absolute_path);
         let interval_value = reader.optional(BACKUP_INTERVAL_HOURS);
@@ -270,6 +311,7 @@ impl Config {
                 if is_public_url_ok
                     && is_admin_dir_ok
                     && is_backup_ok
+                    && is_import_ok
                     && invalid.is_empty()
                     && missing.is_empty() =>
             {
@@ -282,6 +324,7 @@ impl Config {
                     tls,
                     admin_dir,
                     backup,
+                    import,
                 })
             }
             _ => Err(ConfigError { missing, invalid }),
@@ -438,5 +481,36 @@ mod tests {
             error.invalid,
             vec![BACKUP_DIR, BACKUP_INTERVAL_HOURS, BACKUP_KEEP]
         );
+    }
+
+    #[test]
+    fn the_import_library_is_a_storage_path() {
+        let config = Config::from_lookup(lookup_from(&with(&[
+            (STORAGE_PATHS, "/games"),
+            (IMPORT_DIR, "/import"),
+            (MAX_IMPORT_GB, "10"),
+        ])))
+        .unwrap();
+        assert_eq!(
+            config.storage_paths,
+            vec![PathBuf::from("/games"), PathBuf::from("/import/library")]
+        );
+        assert_eq!(
+            config.import,
+            Some(ImportConfig {
+                dir: PathBuf::from("/import"),
+                max_bytes: 10 * BYTES_PER_GB
+            })
+        );
+    }
+
+    #[test]
+    fn names_invalid_import_settings() {
+        let error = Config::from_lookup(lookup_from(&with(&[
+            (IMPORT_DIR, "import"),
+            (MAX_IMPORT_GB, "0"),
+        ])))
+        .unwrap_err();
+        assert_eq!(error.invalid, vec![IMPORT_DIR, MAX_IMPORT_GB]);
     }
 }

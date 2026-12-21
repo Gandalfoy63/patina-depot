@@ -1,0 +1,701 @@
+//! Imports: files and archives the owner uploads or drops in the inbox
+//! become games in the Depot's own library.
+//!
+//! The import folder (`PATINA_DEPOT_IMPORT_DIR`) holds `inbox/` (uploads and
+//! dropped items), `work/` (unpacking) and `library/` (imported games, in the
+//! launcher layout, scanned like any storage path). The Depot writes nowhere
+//! else: the owner's storage paths stay read-only. Uploads are untrusted:
+//! names are checked, archives unpack through the safe extraction (no `..`,
+//! no absolute paths, no links, a size cap) and nothing from an import runs.
+
+use std::path::{Path, PathBuf};
+
+use patina_core::api::{ImportGuess, ImportPlatform, ImportRequest};
+use patina_core::game::Store;
+use patina_core::manifest::{CURRENT_SCHEMA_VERSION, GameManifest, MANIFEST_DIR, MANIFEST_FILE};
+use patina_core::platform::{PLATFORMS, Platform};
+use patina_importers::archive::{self, ArchiveError, ArchiveKind};
+use patina_importers::library_folder::{folder_name, game_folder};
+use patina_importers::rom_detect;
+use patina_importers::rom_folder::clean_title;
+
+use crate::library::discover::DatIndex;
+
+pub const INBOX_DIR: &str = "inbox";
+pub const WORK_DIR: &str = "work";
+pub const LIBRARY_DIR: &str = "library";
+/// Uploads in progress: hidden from the inbox listing.
+pub const UPLOAD_PREFIX: &str = ".upload-";
+const MAX_NAME_CHARACTERS: usize = 200;
+const MAX_TITLE_CHARACTERS: usize = 200;
+const PC_FORMAT: &str = "native";
+const CONTENT_DIR: &str = "content";
+/// Larger files are not hashed for the inbox: a disc image of several GB
+/// would hold the page for too long. They are matched by name only.
+const MAX_DAT_HASH_BYTES: u64 = 1024 * 1024 * 1024;
+/// How deep a dropped folder is searched for a program or a ROM.
+const GUESS_DEPTH: usize = 4;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ImportError {
+    #[error("not a valid name for an import")]
+    InvalidName,
+    #[error("nothing by that name in the inbox")]
+    NotFound,
+    #[error("the library already has a game in that folder")]
+    AlreadyImported,
+    #[error("{0}")]
+    InvalidRequest(&'static str),
+    #[error("the archive is damaged or in an unsupported format")]
+    Unreadable,
+    #[error("the archive holds a path outside its folder or a link")]
+    UnsafeArchive,
+    #[error("the archive unpacks to more than the import size limit")]
+    TooLarge,
+    #[error("could not read or write the import folder")]
+    Io(#[source] std::io::Error),
+}
+
+impl From<std::io::Error> for ImportError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl From<ArchiveError> for ImportError {
+    fn from(error: ArchiveError) -> Self {
+        match error {
+            ArchiveError::Io { source, .. } => Self::Io(source),
+            ArchiveError::Unreadable(_) => Self::Unreadable,
+            ArchiveError::UnsafeEntry(_) => Self::UnsafeArchive,
+            ArchiveError::TooLarge => Self::TooLarge,
+        }
+    }
+}
+
+/// Creates the import folders and clears unpacking left by a stopped
+/// Depot. Uploads cut short are removed too: they cannot be resumed.
+pub fn prepare(import_dir: &Path) -> std::io::Result<()> {
+    for folder in [INBOX_DIR, WORK_DIR, LIBRARY_DIR] {
+        std::fs::create_dir_all(import_dir.join(folder))?;
+    }
+    for entry in std::fs::read_dir(import_dir.join(WORK_DIR))? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        }
+    }
+    for entry in std::fs::read_dir(import_dir.join(INBOX_DIR))? {
+        let entry = entry?;
+        let is_partial_upload = entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(UPLOAD_PREFIX);
+        if is_partial_upload && entry.file_type()?.is_file() {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// An inbox name: one plain path component, visible, without characters
+/// Windows refuses.
+pub fn is_valid_name(name: &str) -> bool {
+    let length = name.chars().count();
+    (1..=MAX_NAME_CHARACTERS).contains(&length)
+        && !name.starts_with('.')
+        && name.trim() == name
+        && !name
+            .chars()
+            .any(|character| character.is_control() || "/\\:*?\"<>|".contains(character))
+}
+
+/// The inbox entry for `name`, refusing links: a link could point anywhere.
+pub fn inbox_entry(
+    import_dir: &Path,
+    name: &str,
+) -> Result<(PathBuf, std::fs::Metadata), ImportError> {
+    if !is_valid_name(name) {
+        return Err(ImportError::InvalidName);
+    }
+    let path = import_dir.join(INBOX_DIR).join(name);
+    let metadata = std::fs::symlink_metadata(&path).map_err(|_| ImportError::NotFound)?;
+    if metadata.is_symlink() {
+        return Err(ImportError::NotFound);
+    }
+    Ok((path, metadata))
+}
+
+fn extension_of(path: &Path) -> Option<String> {
+    Some(path.extension()?.to_str()?.to_ascii_lowercase())
+}
+
+fn title_from_name(name: &str) -> String {
+    let stem = Path::new(name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(name);
+    clean_title(stem)
+}
+
+/// Guesses a platform and format from file names, and for disc images from
+/// their content. Blocking.
+fn guess_from_files(paths: &[PathBuf]) -> (Option<Platform>, Option<String>) {
+    if paths
+        .iter()
+        .any(|path| extension_of(path).as_deref() == Some("exe"))
+    {
+        return (Some(Platform::Pc), Some(PC_FORMAT.to_owned()));
+    }
+    for path in paths {
+        let Some(extension) = extension_of(path) else {
+            continue;
+        };
+        let candidates = Platform::candidates_for_extension(&extension);
+        let platform = match candidates.as_slice() {
+            [] => continue,
+            [only] => Some(*only),
+            _ => rom_detect::detect(path, &extension)
+                .platform
+                .filter(|platform| candidates.contains(platform)),
+        };
+        return (platform, Some(extension));
+    }
+    (None, None)
+}
+
+/// Names inside a zip, without unpacking it. 7z archives are not listed.
+fn zip_entry_names(path: &Path) -> Vec<PathBuf> {
+    let Ok(file) = std::fs::File::open(path) else {
+        return Vec::new();
+    };
+    let Ok(mut zip) = zip::ZipArchive::new(file) else {
+        return Vec::new();
+    };
+    (0..zip.len())
+        .filter_map(|index| {
+            Some(PathBuf::from(
+                zip.by_index(index).ok()?.name().ok()?.into_owned(),
+            ))
+        })
+        .collect()
+}
+
+/// The one folder every entry is in, when an archive wraps the game in one.
+fn single_top_folder(names: &[PathBuf]) -> Option<String> {
+    // Folder entries such as `Game/` say nothing on their own.
+    let files = names
+        .iter()
+        .filter(|name| !name.to_string_lossy().ends_with('/'));
+    let mut tops = files.map(|name| {
+        // An entry that would leave the folder names nothing.
+        let safe = archive::safe_relative_path(name.to_str()?).ok()?;
+        let mut components = safe.components();
+        let first = components.next()?;
+        // A file at the top has no folder around it.
+        components.next()?;
+        first.as_os_str().to_str().map(str::to_owned)
+    });
+    let first = tops.next()??;
+    tops.all(|top| top.as_deref() == Some(first.as_str()))
+        .then_some(first)
+}
+
+/// What an inbox item looks like. Blocking: reads names and disc headers.
+pub fn guess(path: &Path, name: &str, is_folder: bool) -> ImportGuess {
+    // A folder name has no extension to drop.
+    let mut title = if is_folder {
+        clean_title(name)
+    } else {
+        title_from_name(name)
+    };
+    let (platform, format) = if is_folder {
+        let files: Vec<PathBuf> = walkdir::WalkDir::new(path)
+            .max_depth(GUESS_DEPTH)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_type().is_file())
+            .map(walkdir::DirEntry::into_path)
+            .collect();
+        guess_from_files(&files)
+    } else {
+        match ArchiveKind::of(path) {
+            Some(ArchiveKind::Zip) => {
+                // Only names: disc headers inside an archive are not read.
+                let names = zip_entry_names(path);
+                if let Some(folder) = single_top_folder(&names) {
+                    title = clean_title(&folder);
+                }
+                let (platform, format) = guess_from_files(&names);
+                let is_shared_format = format
+                    .as_deref()
+                    .is_some_and(|format| Platform::candidates_for_extension(format).len() > 1);
+                (if is_shared_format { None } else { platform }, format)
+            }
+            Some(ArchiveKind::SevenZip) => (None, None),
+            None => guess_from_files(&[path.to_owned()]),
+        }
+    };
+    ImportGuess {
+        title,
+        platform,
+        format,
+        is_verified: false,
+    }
+}
+
+/// A DAT match, kept while the file keeps its size and modified time.
+#[derive(Debug, Clone)]
+struct CachedMatch {
+    size_bytes: u64,
+    modified: Option<std::time::SystemTime>,
+    name: Option<String>,
+}
+
+/// Inbox files already compared with the DATs, by name: each is hashed once.
+#[derive(Debug, Default)]
+pub struct DatMatches(std::sync::Mutex<std::collections::HashMap<String, CachedMatch>>);
+
+impl DatMatches {
+    /// Blocking: hashes `path` unless it was hashed as it is now. `dats` is
+    /// called only when a hash is needed, so DATs load only then.
+    pub fn verified_name(
+        &self,
+        name: &str,
+        path: &Path,
+        metadata: &std::fs::Metadata,
+        dats: impl FnOnce() -> std::sync::Arc<DatIndex>,
+    ) -> Option<String> {
+        let modified = metadata.modified().ok();
+        let size_bytes = metadata.len();
+        let cached = self.0.lock().expect("never poisoned").get(name).cloned();
+        if let Some(cached) = cached
+            && cached.size_bytes == size_bytes
+            && cached.modified == modified
+        {
+            return cached.name;
+        }
+        let verified = dats().find(path);
+        self.0.lock().expect("never poisoned").insert(
+            name.to_owned(),
+            CachedMatch {
+                size_bytes,
+                modified,
+                name: verified.clone(),
+            },
+        );
+        verified
+    }
+}
+
+/// Files worth comparing with the DATs: one ROM or disc image, small enough
+/// to hash while the page waits. Switch dumps are never in DATs.
+pub fn is_dat_candidate(guess: &ImportGuess, metadata: &std::fs::Metadata) -> bool {
+    metadata.is_file()
+        && metadata.len() <= MAX_DAT_HASH_BYTES
+        && guess
+            .platform
+            .is_some_and(|platform| platform != Platform::Pc && platform != Platform::Switch)
+}
+
+/// Gives the guess the DAT's name for the game.
+pub fn apply_dat_match(guess: &mut ImportGuess, verified_name: Option<String>) {
+    if let Some(name) = verified_name {
+        guess.title = clean_title(&name);
+        guess.is_verified = true;
+    }
+}
+
+/// Platforms an import can go to: the playable ones, with their formats.
+pub fn platform_choices() -> Vec<ImportPlatform> {
+    PLATFORMS
+        .iter()
+        .filter(|info| info.is_playable)
+        .map(|info| ImportPlatform {
+            platform: info.platform,
+            formats: if info.platform == Platform::Pc {
+                vec![PC_FORMAT.to_owned()]
+            } else {
+                info.formats
+                    .iter()
+                    .map(|format| (*format).to_owned())
+                    .collect()
+            },
+        })
+        .collect()
+}
+
+/// Checks the owner's choice against the platform table.
+pub fn validate_request(request: &ImportRequest) -> Result<(String, String), ImportError> {
+    let title = request.title.trim().to_owned();
+    if title.is_empty() || title.chars().count() > MAX_TITLE_CHARACTERS {
+        return Err(ImportError::InvalidRequest(
+            "A title is 1 to 200 characters.",
+        ));
+    }
+    let format = request.format.trim().to_ascii_lowercase();
+    let info = request.platform.info();
+    let is_known_format = if request.platform == Platform::Pc {
+        format == PC_FORMAT
+    } else {
+        info.formats.contains(&format.as_str())
+    };
+    if !info.is_playable || !is_known_format {
+        return Err(ImportError::InvalidRequest(
+            "Pick a format this platform uses.",
+        ));
+    }
+    Ok((title, format))
+}
+
+/// A folder holding exactly one folder is that folder: archives often wrap
+/// the game in one.
+fn content_root(content: &Path) -> std::io::Result<PathBuf> {
+    let entries: Vec<_> = std::fs::read_dir(content)?.collect::<Result<_, _>>()?;
+    match entries.as_slice() {
+        [only] if only.file_type()?.is_dir() => Ok(only.path()),
+        _ => Ok(content.to_owned()),
+    }
+}
+
+/// Moves or unpacks an inbox item into the Depot's library and returns the
+/// game folder. Blocking; the caller runs a scan afterwards.
+pub fn import(
+    import_dir: &Path,
+    name: &str,
+    request: &ImportRequest,
+    max_bytes: u64,
+) -> Result<PathBuf, ImportError> {
+    let (title, format) = validate_request(request)?;
+    let (source, metadata) = inbox_entry(import_dir, name)?;
+    let target = game_folder(
+        &import_dir.join(LIBRARY_DIR),
+        request.platform,
+        &format,
+        &folder_name(&title),
+    );
+    if target.exists() {
+        return Err(ImportError::AlreadyImported);
+    }
+
+    let work = import_dir
+        .join(WORK_DIR)
+        .join(uuid::Uuid::new_v4().to_string());
+    let content = work.join(CONTENT_DIR);
+    std::fs::create_dir_all(&content)?;
+    let result = (|| -> Result<PathBuf, ImportError> {
+        let archive_kind = if metadata.is_file() {
+            ArchiveKind::of(&source)
+        } else {
+            None
+        };
+        match archive_kind {
+            Some(kind) => archive::unpack(kind, &source, &content, max_bytes)?,
+            None if metadata.is_dir() => {
+                std::fs::remove_dir(&content)?;
+                std::fs::rename(&source, &content)?;
+            }
+            None => std::fs::rename(&source, content.join(name))?,
+        }
+        let root = content_root(&content)?;
+        write_manifest(&root, &title, request.platform, &format)?;
+        std::fs::create_dir_all(target.parent().expect("a game folder has a parent"))?;
+        std::fs::rename(&root, &target)?;
+        if archive_kind.is_some() {
+            std::fs::remove_file(&source)?;
+        }
+        Ok(target.clone())
+    })();
+    if let Err(error) = std::fs::remove_dir_all(&work) {
+        tracing::warn!(%error, "could not clean up an import's work folder");
+    }
+    result
+}
+
+/// Gives the game its title; keeps a manifest the folder already has.
+fn write_manifest(
+    root: &Path,
+    title: &str,
+    platform: Platform,
+    format: &str,
+) -> std::io::Result<()> {
+    let folder = root.join(MANIFEST_DIR);
+    let path = folder.join(MANIFEST_FILE);
+    if path.exists() {
+        return Ok(());
+    }
+    let manifest = GameManifest {
+        schema_version: CURRENT_SCHEMA_VERSION,
+        id: uuid::Uuid::new_v4().to_string(),
+        title: title.to_owned(),
+        platform,
+        format: format.to_owned(),
+        store: Some(Store::Manual),
+        version: None,
+        launch: Default::default(),
+        checksums: Default::default(),
+        metadata: Default::default(),
+        setup: None,
+    };
+    std::fs::create_dir_all(&folder)?;
+    std::fs::write(path, manifest.to_json())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use super::*;
+
+    const LIMIT: u64 = 1024 * 1024;
+
+    fn import_dir() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(INBOX_DIR)).unwrap();
+        dir
+    }
+
+    fn write_zip(path: &Path, files: &[(&str, &[u8])]) {
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for (name, data) in files {
+            writer
+                .start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(data).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    fn request(title: &str, platform: Platform, format: &str) -> ImportRequest {
+        ImportRequest {
+            title: title.to_owned(),
+            platform,
+            format: format.to_owned(),
+        }
+    }
+
+    #[test]
+    fn accepts_only_plain_visible_names() {
+        for name in ["Game.zip", "Zelda (USA).gba", "Some Game"] {
+            assert!(is_valid_name(name), "{name}");
+        }
+        for name in [
+            "",
+            ".hidden",
+            "../up",
+            "a/b",
+            "a\\b",
+            "C:x",
+            " padded",
+            "bad\u{0}name",
+        ] {
+            assert!(!is_valid_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn unpacks_an_archive_into_the_library_with_a_manifest() {
+        let dir = import_dir();
+        write_zip(
+            &dir.path().join(INBOX_DIR).join("My Game.zip"),
+            &[
+                ("My Game/game.exe", b"program"),
+                ("My Game/data.pak", b"data"),
+            ],
+        );
+        let target = import(
+            dir.path(),
+            "My Game.zip",
+            &request("My Game", Platform::Pc, "native"),
+            LIMIT,
+        )
+        .unwrap();
+
+        assert_eq!(target, dir.path().join("library/pc/native/My Game"));
+        assert_eq!(std::fs::read(target.join("game.exe")).unwrap(), b"program");
+        let manifest = std::fs::read_to_string(target.join(".patina/game.json")).unwrap();
+        let manifest = GameManifest::parse(&manifest).unwrap();
+        assert_eq!(manifest.title, "My Game");
+        assert!(!dir.path().join(INBOX_DIR).join("My Game.zip").exists());
+        assert_eq!(
+            std::fs::read_dir(dir.path().join(WORK_DIR))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn moves_a_rom_into_its_platform_folder() {
+        let dir = import_dir();
+        std::fs::write(dir.path().join(INBOX_DIR).join("tetris.gba"), b"rom").unwrap();
+        let target = import(
+            dir.path(),
+            "tetris.gba",
+            &request("Tetris", Platform::Gba, "gba"),
+            LIMIT,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(target.join("tetris.gba")).unwrap(), b"rom");
+        assert!(target.starts_with(dir.path().join("library/gba/gba")));
+    }
+
+    #[test]
+    fn leaves_the_inbox_untouched_when_an_archive_escapes() {
+        let dir = import_dir();
+        let archive = dir.path().join(INBOX_DIR).join("evil.zip");
+        write_zip(&archive, &[("../../escaped.txt", b"x")]);
+        let error = import(
+            dir.path(),
+            "evil.zip",
+            &request("Evil", Platform::Pc, "native"),
+            LIMIT,
+        )
+        .unwrap_err();
+        assert!(matches!(error, ImportError::UnsafeArchive));
+        assert!(archive.exists(), "the owner can still delete or inspect it");
+        assert!(!dir.path().join("escaped.txt").exists());
+        assert!(!dir.path().join(LIBRARY_DIR).join("pc").exists());
+    }
+
+    #[test]
+    fn refuses_a_format_the_platform_does_not_use() {
+        let dir = import_dir();
+        std::fs::write(dir.path().join(INBOX_DIR).join("game.iso"), b"x").unwrap();
+        let error = import(
+            dir.path(),
+            "game.iso",
+            &request("Game", Platform::Gba, "iso"),
+            LIMIT,
+        )
+        .unwrap_err();
+        assert!(matches!(error, ImportError::InvalidRequest(_)));
+    }
+
+    #[test]
+    fn never_overwrites_an_imported_game() {
+        let dir = import_dir();
+        std::fs::create_dir_all(dir.path().join("library/gba/gba/Tetris")).unwrap();
+        std::fs::write(dir.path().join(INBOX_DIR).join("tetris.gba"), b"rom").unwrap();
+        let error = import(
+            dir.path(),
+            "tetris.gba",
+            &request("Tetris", Platform::Gba, "gba"),
+            LIMIT,
+        )
+        .unwrap_err();
+        assert!(matches!(error, ImportError::AlreadyImported));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ignores_links_in_the_inbox() {
+        let dir = import_dir();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join(INBOX_DIR).join("linked"))
+            .unwrap();
+        assert!(matches!(
+            inbox_entry(dir.path(), "linked"),
+            Err(ImportError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn guesses_pc_games_and_roms() {
+        let dir = import_dir();
+        let zip = dir.path().join("Some_Game-v1.zip");
+        write_zip(&zip, &[("Some Game/Game.exe", b"x")]);
+        let guessed = guess(&zip, "Some_Game-v1.zip", false);
+        assert_eq!(
+            guessed.title, "Some Game",
+            "the folder inside names the game"
+        );
+        assert_eq!(guessed.platform, Some(Platform::Pc));
+        assert_eq!(guessed.format.as_deref(), Some("native"));
+
+        let rom = dir.path().join("Metroid Fusion (USA).gba");
+        std::fs::write(&rom, b"rom").unwrap();
+        let guessed = guess(&rom, "Metroid Fusion (USA).gba", false);
+        assert_eq!(guessed.platform, Some(Platform::Gba));
+        assert_eq!(guessed.title, "Metroid Fusion");
+    }
+
+    #[test]
+    fn a_rom_in_a_dat_gets_its_verified_title_and_is_hashed_once() {
+        use patina_importers::dat::{Dat, DatEntry};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let dir = import_dir();
+        let path = dir.path().join(INBOX_DIR).join("pv.gba");
+        std::fs::write(&path, b"verified rom").unwrap();
+        let sha1 = patina_importers::hashing::hash_file(&path).unwrap().sha1;
+        let dat = Dat {
+            system: "Nintendo - Game Boy Advance".to_owned(),
+            entries: vec![DatEntry {
+                game: "Patina Verified (World)".to_owned(),
+                file_name: "Patina Verified (World).gba".to_owned(),
+                size: None,
+                crc32: None,
+                sha1: Some(sha1),
+                serial: None,
+            }],
+        };
+        let index = std::sync::Arc::new(DatIndex::new(&[dat]));
+        let matches = DatMatches::default();
+        let loads = AtomicUsize::new(0);
+        let metadata = std::fs::metadata(&path).unwrap();
+
+        for _ in 0..2 {
+            let mut guessed = guess(&path, "pv.gba", false);
+            assert!(is_dat_candidate(&guessed, &metadata));
+            let verified = matches.verified_name("pv.gba", &path, &metadata, || {
+                loads.fetch_add(1, Ordering::SeqCst);
+                index.clone()
+            });
+            apply_dat_match(&mut guessed, verified);
+            assert_eq!(guessed.title, "Patina Verified");
+            assert!(guessed.is_verified);
+        }
+        assert_eq!(
+            loads.load(Ordering::SeqCst),
+            1,
+            "the second listing uses the cache"
+        );
+    }
+
+    #[test]
+    fn prepare_creates_folders_and_clears_leftovers() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(WORK_DIR).join("stale/content")).unwrap();
+        std::fs::create_dir_all(dir.path().join(INBOX_DIR)).unwrap();
+        let partial = dir.path().join(INBOX_DIR).join(format!("{UPLOAD_PREFIX}1"));
+        std::fs::write(&partial, b"half").unwrap();
+        std::fs::write(dir.path().join(INBOX_DIR).join("kept.gba"), b"rom").unwrap();
+        prepare(dir.path()).unwrap();
+        assert!(dir.path().join(LIBRARY_DIR).is_dir());
+        assert_eq!(
+            std::fs::read_dir(dir.path().join(WORK_DIR))
+                .unwrap()
+                .count(),
+            0
+        );
+        assert!(!partial.exists());
+        assert!(dir.path().join(INBOX_DIR).join("kept.gba").exists());
+    }
+
+    #[test]
+    fn the_top_folder_ignores_folder_entries() {
+        let names: Vec<PathBuf> = ["Game/", "Game/bin/", "Game/bin/game.exe", "Game/data.pak"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(single_top_folder(&names).as_deref(), Some("Game"));
+        let loose: Vec<PathBuf> = ["Game/game.exe", "readme.txt"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(single_top_folder(&loose), None);
+        let escaping: Vec<PathBuf> = ["../../escaped.txt"].iter().map(PathBuf::from).collect();
+        assert_eq!(single_top_folder(&escaping), None);
+    }
+}

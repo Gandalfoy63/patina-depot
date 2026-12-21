@@ -34,7 +34,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin patina \
-    && mkdir -p /data && chown patina:patina /data
+    && mkdir -p /data /import && chown patina:patina /data /import
 COPY --from=server /usr/local/bin/patina-depot /usr/local/bin/patina-depot
 COPY --from=admin /src/apps/depot-admin/dist /app/admin
 ENV PATINA_DEPOT_BIND_ADDR=0.0.0.0:8787 \
@@ -42,6 +42,6 @@ ENV PATINA_DEPOT_BIND_ADDR=0.0.0.0:8787 \
     PATINA_DEPOT_ADMIN_DIR=/app/admin \
     PATINA_DEPOT_LOG=info
 USER patina
-VOLUME /data
+VOLUME ["/data", "/import"]
 EXPOSE 8787
 ENTRYPOINT ["patina-depot"]

@@ -7,7 +7,9 @@ use sqlx::SqlitePool;
 
 use crate::auth::limiter::{self, DownloadBudget, Limiter};
 use crate::config::Config;
+use crate::imports::DatMatches;
 use crate::library::LibraryActivity;
+use crate::routes::imports::ImportActivity;
 
 #[derive(Clone)]
 pub struct AppState(Arc<Inner>);
@@ -23,6 +25,8 @@ pub struct Inner {
     pub key_limiter: Limiter,
     pub downloads: DownloadBudget,
     pub library: LibraryActivity,
+    pub import_activity: ImportActivity,
+    pub dat_matches: DatMatches,
 }
 
 impl std::ops::Deref for AppState {
@@ -58,6 +62,8 @@ impl AppState {
                 limiter::DOWNLOADS_PRIVATE
             }),
             library: LibraryActivity::default(),
+            import_activity: ImportActivity::default(),
+            dat_matches: DatMatches::default(),
         }))
     }
 }

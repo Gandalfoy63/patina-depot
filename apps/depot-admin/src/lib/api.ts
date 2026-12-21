@@ -7,6 +7,8 @@ import type { Dashboard } from "@patina/bindings/Dashboard";
 import type { DepotSettings } from "@patina/bindings/DepotSettings";
 import type { DepotUser } from "@patina/bindings/DepotUser";
 import type { ExecutableCandidate } from "@patina/bindings/ExecutableCandidate";
+import type { ImportInbox } from "@patina/bindings/ImportInbox";
+import type { ImportRequest } from "@patina/bindings/ImportRequest";
 import type { LibraryStatus } from "@patina/bindings/LibraryStatus";
 import type { SetupReport } from "@patina/bindings/SetupReport";
 import type { UpdateGameRequest } from "@patina/bindings/UpdateGameRequest";
@@ -16,6 +18,8 @@ import type { UpdateUserRequest } from "@patina/bindings/UpdateUserRequest";
 const BASE = "/api/v1/admin";
 const REQUEST_TIMEOUT_MS = 15_000;
 const CSRF_HEADER = "X-CSRF-Token";
+/** An upload that sends nothing for this long has stalled. */
+const UPLOAD_STALL_MS = 60_000;
 
 /** A failed request, with the Depot's error code when it sent one. */
 export class ApiError extends Error {
@@ -31,6 +35,60 @@ export class ApiError extends Error {
 
 function isErrorBody(value: unknown): value is ApiErrorBody {
   return typeof value === "object" && value !== null && "code" in value && "message" in value;
+}
+
+function parseError(status: number, text: string, retryAfterHeader: string | null): ApiError {
+  let payload: unknown = null;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    payload = null;
+  }
+  const retryAfter = Number(retryAfterHeader);
+  return isErrorBody(payload)
+    ? new ApiError(payload.code, payload.message, Number.isFinite(retryAfter) ? retryAfter : null)
+    : new ApiError("internal", `The Depot answered ${status}.`, null);
+}
+
+export type Upload = { done: Promise<void>; cancel: () => void };
+
+/**
+ * Sends a file to the import inbox. Fetch cannot report upload progress, so
+ * this uses XMLHttpRequest, aborted when no bytes move for a minute.
+ */
+export function uploadFile(file: File, onProgress: (sentBytes: number) => void): Upload {
+  const xhr = new XMLHttpRequest();
+  let stallTimer: number | undefined;
+  const done = new Promise<void>((resolve, reject) => {
+    const watchStall = () => {
+      window.clearTimeout(stallTimer);
+      stallTimer = window.setTimeout(() => xhr.abort(), UPLOAD_STALL_MS);
+    };
+    xhr.open("PUT", `${BASE}/imports/files/${encodeURIComponent(file.name)}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    if (csrfToken) xhr.setRequestHeader(CSRF_HEADER, csrfToken);
+    xhr.upload.onprogress = (event) => {
+      watchStall();
+      onProgress(event.loaded);
+    };
+    xhr.onload = () => {
+      window.clearTimeout(stallTimer);
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(parseError(xhr.status, xhr.responseText, xhr.getResponseHeader("Retry-After")));
+    };
+    xhr.onerror = () => {
+      window.clearTimeout(stallTimer);
+      reject(new ApiError("network", "The Depot did not answer.", null));
+    };
+    xhr.onabort = () => {
+      window.clearTimeout(stallTimer);
+      reject(new ApiError("network", "The upload stopped.", null));
+    };
+    watchStall();
+    xhr.send(file);
+  });
+  return { done, cancel: () => xhr.abort() };
 }
 
 /** The CSRF token of the current session, sent with every change. */
@@ -111,4 +169,9 @@ export const api = {
   setupReports: () => request<SetupReport[]>("GET", "/setup-reports"),
   acceptSetupReport: (reportId: number) => request<void>("POST", `/setup-reports/${reportId}`),
   dismissSetupReport: (reportId: number) => request<void>("DELETE", `/setup-reports/${reportId}`),
+  imports: () => request<ImportInbox>("GET", "/imports"),
+  startImport: (name: string, choice: ImportRequest) =>
+    request<void>("POST", `/imports/files/${encodeURIComponent(name)}/import`, choice),
+  deleteImport: (name: string) =>
+    request<void>("DELETE", `/imports/files/${encodeURIComponent(name)}`),
 };

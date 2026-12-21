@@ -68,7 +68,7 @@ pub fn parse_platform(folder: &str) -> Platform {
 }
 
 /// Blocking: reads every DAT in `<data>/dats`. A broken DAT is skipped.
-fn load_dats(data_dir: &Path) -> (DatIndex, Vec<String>) {
+pub fn load_dats(data_dir: &Path) -> (DatIndex, Vec<String>) {
     let mut dats = Vec::new();
     let mut failures = Vec::new();
     let Ok(entries) = std::fs::read_dir(data_dir.join(DAT_DIR)) else {

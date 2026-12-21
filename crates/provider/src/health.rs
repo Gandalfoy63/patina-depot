@@ -23,6 +23,7 @@ fn kind_text(kind: AlertKind) -> &'static str {
         AlertKind::StorageUnavailable => "storage_unavailable",
         AlertKind::ScanFailed => "scan_failed",
         AlertKind::BackupFailed => "backup_failed",
+        AlertKind::ImportFailed => "import_failed",
     }
 }
 
@@ -32,6 +33,7 @@ fn parse_kind(text: &str) -> Option<AlertKind> {
         "storage_unavailable" => Some(AlertKind::StorageUnavailable),
         "scan_failed" => Some(AlertKind::ScanFailed),
         "backup_failed" => Some(AlertKind::BackupFailed),
+        "import_failed" => Some(AlertKind::ImportFailed),
         _ => None,
     }
 }

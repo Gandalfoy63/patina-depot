@@ -75,7 +75,7 @@ impl DatIndex {
         self.by_sha1.is_empty()
     }
 
-    fn find(&self, path: &Path) -> Option<String> {
+    pub fn find(&self, path: &Path) -> Option<String> {
         if self.is_empty() {
             return None;
         }

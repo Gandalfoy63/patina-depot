@@ -15,10 +15,13 @@ services:
       PATINA_DEPOT_STORAGE_PATHS: /games
       PATINA_DEPOT_PUBLIC_URL: ${PATINA_DEPOT_PUBLIC_URL:?set PATINA_DEPOT_PUBLIC_URL, such as https://192.168.1.20:8787}
       PATINA_DEPOT_LOG: ${PATINA_DEPOT_LOG:-info}
+      PATINA_DEPOT_IMPORT_DIR: /import
     volumes:
       - depot-data:/data
       # Games are only read: the Depot never writes into the library.
       - ${PATINA_DEPOT_GAMES:?set PATINA_DEPOT_GAMES to the folder holding your games}:/games:ro
+      # Uploads and imported games: the only folder the Depot writes games to.
+      - depot-import:/import
     read_only: true
     tmpfs:
       - /tmp
@@ -29,3 +32,4 @@ services:
 
 volumes:
   depot-data:
+  depot-import:
