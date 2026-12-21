@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id FROM save_snapshots WHERE user_id = ? AND game_key = ?\n         ORDER BY saved_at DESC, created_at DESC LIMIT -1 OFFSET ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "091159576b77f7592dadd6a92c4d8ada91f7726d24a2facba44f764fb37756ee"
+}

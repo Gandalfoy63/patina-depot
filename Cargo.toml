@@ -17,6 +17,7 @@ patina-emulators = { path = "crates/emulators" }
 patina-importers = { path = "crates/importers" }
 patina-metadata = { path = "crates/metadata" }
 patina-recommend = { path = "crates/recommend" }
+patina-saves = { path = "crates/saves" }
 patina-search = { path = "crates/search" }
 
 anyhow = "1.0.105"
@@ -31,10 +32,12 @@ flate2 = "1.1.11"
 fluent-bundle = "0.16.0"
 futures-util = "0.3.34"
 gilrs = "0.11.2"
+glob = "0.3.4"
 keyring = "4.2.0"
 quick-xml = "0.42.0"
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
 rusqlite = { version = "0.43.0", default-features = false }
+serde-saphyr = { version = "3.1.0", default-features = false, features = ["deserialize"] }
 sys-locale = "0.3.2"
 tar = "0.4.47"
 tauri-plugin-autostart = "2.7.0"

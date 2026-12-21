@@ -15,6 +15,7 @@ path = "src/main.rs"
 mdns-sd.workspace = true
 patina-core.workspace = true
 patina-importers.workspace = true
+patina-saves.workspace = true
 
 anyhow.workspace = true
 argon2.workspace = true

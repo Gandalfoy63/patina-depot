@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id, game_key, created_at, saved_at, device_name, playtime_minutes, file_count,\n                  size_bytes, checksum\n           FROM save_snapshots WHERE user_id = ? AND game_key = ? AND checksum = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "saved_at",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "saved_at"
+          }
+        }
+      },
+      {
+        "name": "device_name",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "device_name"
+          }
+        }
+      },
+      {
+        "name": "playtime_minutes",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "playtime_minutes"
+          }
+        }
+      },
+      {
+        "name": "file_count",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "file_count"
+          }
+        }
+      },
+      {
+        "name": "size_bytes",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "size_bytes"
+          }
+        }
+      },
+      {
+        "name": "checksum",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "checksum"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "06e4890bd1ad0cd9018bc6d1e28d73ab1f7cc8cbdfc7bb3415e48c841bbec20f"
+}

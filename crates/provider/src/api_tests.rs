@@ -27,6 +27,8 @@ const LAN_PEER: &str = "192.168.1.20:50000";
 struct Depot {
     state: AppState,
     peer: SocketAddr,
+    /// The Depot's data folder, removed with the test.
+    _data: tempfile::TempDir,
 }
 
 impl Depot {
@@ -36,10 +38,11 @@ impl Depot {
 
     async fn with_storage(mode: AccessMode, storage_paths: Vec<std::path::PathBuf>) -> Self {
         let pool = db::test_pool().await;
+        let data = tempfile::tempdir().unwrap();
         let config = Config {
             bind_addr: "127.0.0.1:8787".parse().unwrap(),
             log_filter: "info".to_owned(),
-            data_dir: std::env::temp_dir(),
+            data_dir: data.path().to_path_buf(),
             storage_paths,
             public_url: Some("https://depot.test:8787".to_owned()),
             tls: TlsSource::SelfSigned,
@@ -51,6 +54,7 @@ impl Depot {
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
             peer: LAN_PEER.parse().unwrap(),
+            _data: data,
         }
     }
 
@@ -1987,5 +1991,162 @@ mod live_events {
             LiveEvent::LibraryChanged,
             "someone who does not follow the request hears only the shared event"
         );
+    }
+}
+
+mod saves {
+    use super::*;
+    use patina_core::saves::{SAVE_CHECKSUM_HEADER, SaveSnapshot};
+    use std::io::Write;
+
+    const GAME: &str = "pc%3Ahollow%20knight";
+
+    /// A real snapshot archive made by the saves crate.
+    fn snapshot_bytes() -> (Vec<u8>, String) {
+        let folder = tempfile::tempdir().unwrap();
+        let save = folder.path().join("user1.dat");
+        std::fs::write(&save, "slot 1").unwrap();
+        let files = vec![patina_saves::SaveFile {
+            path: save,
+            portable: "<winLocalAppDataLow>/Team Cherry/Hollow Knight/user1.dat".to_owned(),
+            size_bytes: 6,
+            modified: 1_700_000_000,
+        }];
+        let archive = folder.path().join("snapshot.zip");
+        let summary = patina_saves::snapshot::create(&files, &archive).unwrap();
+        (std::fs::read(archive).unwrap(), summary.checksum)
+    }
+
+    fn upload(key: &str, bytes: Vec<u8>, checksum: &str) -> Request<Body> {
+        Request::post(format!(
+            "/api/v1/saves?game_key={GAME}&saved_at=1700000000&device_name=Steam%20Deck&playtime_minutes=90&file_count=1"
+        ))
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .header(SAVE_CHECKSUM_HEADER, checksum)
+        .body(Body::from(bytes))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn snapshots_are_private_to_their_person() {
+        let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+        let session = depot.sign_in().await;
+        let alex = new_key(&depot, &session, "alex").await.secret;
+        let sam = new_key(&depot, &session, "sam").await.secret;
+        let (bytes, checksum) = snapshot_bytes();
+
+        let response = depot.send(upload(&alex, bytes.clone(), &checksum)).await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let stored: SaveSnapshot = body(response).await;
+        assert_eq!(stored.game_key, "pc:hollow knight");
+        assert_eq!(stored.device_name, "Steam Deck");
+
+        let again = depot.send(upload(&alex, bytes, &checksum)).await;
+        assert_eq!(again.status(), StatusCode::OK, "a retry is stored once");
+
+        let listed: Vec<SaveSnapshot> = body(
+            depot
+                .send(client_request(
+                    &format!("/api/v1/saves?game_key={GAME}"),
+                    &alex,
+                ))
+                .await,
+        )
+        .await;
+        assert_eq!(listed, std::slice::from_ref(&stored));
+
+        let file_uri = format!("/api/v1/saves/{}/file", stored.id);
+        let response = depot.send(client_request(&file_uri, &alex)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(SAVE_CHECKSUM_HEADER).unwrap(),
+            checksum.as_str()
+        );
+
+        let others: Vec<SaveSnapshot> = body(
+            depot
+                .send(client_request(
+                    &format!("/api/v1/saves?game_key={GAME}"),
+                    &sam,
+                ))
+                .await,
+        )
+        .await;
+        assert!(others.is_empty(), "another person sees none of them");
+        let response = depot.send(client_request(&file_uri, &sam)).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn refuses_damaged_or_foreign_uploads() {
+        let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+        let session = depot.sign_in().await;
+        let alex = new_key(&depot, &session, "alex").await.secret;
+        let (mut bytes, checksum) = snapshot_bytes();
+
+        let wrong = depot
+            .send(upload(&alex, bytes.clone(), &"0".repeat(64)))
+            .await;
+        assert_eq!(
+            wrong.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "the checksum must match"
+        );
+
+        let mut zip = Vec::new();
+        {
+            let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut zip));
+            writer
+                .start_file("notes.txt", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(b"not a snapshot").unwrap();
+            writer.finish().unwrap();
+        }
+        let zip_checksum = sha256_hex(&zip);
+        let foreign = depot.send(upload(&alex, zip, &zip_checksum)).await;
+        assert_eq!(
+            foreign.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "only snapshots are kept"
+        );
+
+        bytes.truncate(10);
+        let cut = depot.send(upload(&alex, bytes, &checksum)).await;
+        assert_eq!(cut.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let listed: Vec<SaveSnapshot> = body(
+            depot
+                .send(client_request(
+                    &format!("/api/v1/saves?game_key={GAME}"),
+                    &alex,
+                ))
+                .await,
+        )
+        .await;
+        assert!(listed.is_empty());
+
+        let bad_key = depot
+            .send(client_request(
+                "/api/v1/saves?game_key=..%2F..%2Fetc",
+                &alex,
+            ))
+            .await;
+        assert_eq!(bad_key.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let no_key = depot
+            .send(
+                Request::get(format!("/api/v1/saves?game_key={GAME}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(no_key.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    fn sha256_hex(bytes: &[u8]) -> String {
+        use sha2::Digest;
+        sha2::Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     }
 }

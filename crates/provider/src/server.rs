@@ -44,7 +44,9 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::requests::admin_router()),
         )
         .layer(RequestBodyLimitLayer::new(MAX_JSON_BODY_BYTES));
+    // Save uploads stream to disk under their own cap.
     let api = limited
+        .merge(routes::saves::router())
         .nest("/admin", routes::imports::router(MAX_JSON_BODY_BYTES))
         .fallback(not_found);
 

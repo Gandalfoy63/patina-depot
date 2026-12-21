@@ -230,6 +230,7 @@ async fn delete_user(
     if deleted.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
+    crate::routes::saves::remove_user_saves(&state, user_id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

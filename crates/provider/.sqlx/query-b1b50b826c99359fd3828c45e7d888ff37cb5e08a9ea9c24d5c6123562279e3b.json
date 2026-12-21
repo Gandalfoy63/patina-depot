@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT checksum FROM save_snapshots WHERE id = ? AND user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "checksum",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "save_snapshots",
+            "name": "checksum"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b1b50b826c99359fd3828c45e7d888ff37cb5e08a9ea9c24d5c6123562279e3b"
+}
