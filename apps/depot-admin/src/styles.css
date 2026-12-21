@@ -1,0 +1,15 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@patina/ui/tokens.css";
+
+@source "../../../packages/ui/src";
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-canvas font-sans text-sm text-fg antialiased;
+}

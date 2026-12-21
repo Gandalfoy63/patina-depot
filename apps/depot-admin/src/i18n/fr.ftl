@@ -1,0 +1,207 @@
+app-name = Depot
+nav-label = Sections
+nav-dashboard = Tableau de bord
+nav-games = Jeux
+nav-users = Personnes
+nav-setup-reports = Rapports de configuration
+nav-settings = Paramètres
+signed-in-as = Connecté : { $username }
+never = Jamais
+
+## Actions
+action-sign-in = Se connecter
+action-sign-out = Se déconnecter
+action-retry = Réessayer
+action-scan = Analyser la bibliothèque
+action-edit = Modifier
+action-save = Enregistrer
+action-cancel = Annuler
+action-close = Fermer
+action-done = Terminé
+action-approve = Rendre disponible
+action-clear-setup = Retirer la configuration
+action-add-user = Ajouter une personne
+action-create-key = Créer une clé
+action-revoke = Révoquer
+action-edit-access = Choisir les jeux
+action-enable = Activer
+action-disable = Désactiver
+action-delete = Supprimer
+action-copy = Copier le lien
+action-copied = Copié
+action-accept = Utiliser comme configuration
+action-dismiss = Ignorer
+
+## Errors
+error-not_found = Cet élément n'existe plus. Actualisez la page.
+error-unauthorized = Votre session a pris fin. Reconnectez-vous.
+error-forbidden = Cette action n'est pas autorisée.
+error-invalid_input = Vérifiez les valeurs, puis réessayez.
+error-conflict = Ce nom est déjà utilisé.
+error-rate_limited = Trop de tentatives. Patientez un moment, puis réessayez.
+error-rate_limited-wait = Trop de tentatives. Réessayez dans { $seconds } secondes.
+error-internal = Le Depot n'a pas pu terminer. Consultez son journal, puis réessayez.
+error-network = Le Depot ne répond pas. Vérifiez qu'il est lancé, puis réessayez.
+
+## Sign in
+sign-in-title = Patina Depot
+sign-in-description = Connectez-vous en tant que propriétaire.
+sign-in-unreachable = Impossible de joindre le Depot
+sign-in-refused = Nom d'utilisateur ou mot de passe incorrect.
+field-username = Nom d'utilisateur
+field-password = Mot de passe
+
+## Dashboard
+dashboard-error = Impossible de charger le tableau de bord
+library-scanning = Analyse en cours
+stat-games = Jeux
+stat-library-size = Taille de la bibliothèque
+stat-last-scan = Dernière analyse
+files-to-hash = { $count ->
+    [one] 1 fichier reste à vérifier
+   *[other] { $count } fichiers restent à vérifier
+}
+panel-to-do = À faire
+pending-none = Rien ne vous attend.
+pending-review = { $count ->
+    [one] 1 jeu à vérifier
+   *[other] { $count } jeux à vérifier
+}
+pending-executable = { $count ->
+    [one] 1 jeu PC n'a pas d'exécutable
+   *[other] { $count } jeux PC n'ont pas d'exécutable
+}
+pending-setup-reports = { $count ->
+    [one] 1 rapport de configuration à lire
+   *[other] { $count } rapports de configuration à lire
+}
+panel-storage = Stockage
+storage-none = Aucun dossier de stockage n'est configuré.
+storage-available = Disponible
+storage-free = { $free } libres sur { $total }
+storage-unavailable = Inaccessible
+scan-failures = { $count ->
+    [one] La dernière analyse n'a pas pu lire 1 élément :
+   *[other] La dernière analyse n'a pas pu lire { $count } éléments :
+}
+panel-activity = Personnes, 30 derniers jours
+column-user = Personne
+column-last-seen = Vue le
+column-downloaded = Téléchargé
+panel-popular = Populaires, 30 derniers jours
+popular-empty = Aucun téléchargement ces 30 derniers jours.
+downloaders = { $count ->
+    [one] 1 personne
+   *[other] { $count } personnes
+}
+
+## Games
+games-filter-label = Afficher
+games-filter-all = Tous
+games-filter-review = À vérifier
+games-filter-ready = Disponibles
+games-filter-missing = Introuvables
+games-search = Rechercher un jeu
+games-error = Impossible de charger les jeux
+games-empty = Aucun jeu pour l'instant
+games-empty-help = Placez des jeux dans un dossier de stockage, avec des dossiers de plateforme et de format comme pc/native ou ps2/iso, puis analysez la bibliothèque.
+games-no-match = Aucun jeu ne correspond
+game-hashing = { $done } fichiers vérifiés sur { $total }
+game-missing = Introuvable
+game-review = À vérifier
+game-needs-executable = Exécutable à choisir
+game-ready = Disponible
+game-edit-title = Modifier le jeu
+field-title = Titre
+field-version = Version
+field-executable = Exécutable
+field-executable-help = Le fichier que les joueurs lancent. Le premier est la suggestion de Patina.
+executables-none = Ce jeu n'a aucun fichier qui ressemble à un programme.
+executable-unset = Non choisi
+executable-suggested = { $path } ({ $size }), suggéré
+field-arguments = Arguments de lancement
+field-arguments-help = Séparés par des espaces. Mettez les valeurs avec espaces entre guillemets.
+field-setup = Configuration avant le premier lancement
+setup-none = Aucune. Les joueurs voient une liste des installeurs que Patina trouve.
+setup-winetricks = Composants Windows : { $verbs }
+
+## People
+users-description = Chaque personne a ses propres clés, une par appareil. Une clé relie un launcher à ce Depot.
+users-error = Impossible de charger les personnes
+users-empty = Personne pour l'instant
+users-empty-help = Ajoutez une personne, puis créez une clé et envoyez-lui son lien.
+add-user-title = Ajouter une personne
+field-username-help = Minuscules, chiffres, points, tirets et tirets bas.
+field-display-name = Nom affiché
+access-all-games = Voit tous les jeux
+access-some-games = { $count ->
+    [one] Voit 1 jeu
+   *[other] Voit { $count } jeux
+}
+user-disabled = Désactivé
+keys-title = Clés
+keys-empty = Aucune clé active. Créez-en une pour relier un launcher.
+key-last-seen = Utilisée le { $date }
+key-never-used = Jamais utilisée
+create-key-title = Nouvelle clé pour { $name }
+field-key-label = Appareil
+field-key-label-help = Où la clé sert, par exemple Steam Deck ou ordinateur.
+key-created-title = Clé créée
+key-created-description = Envoyez ce lien à { $name }. En l'ouvrant dans Patina, son launcher est relié à ce Depot.
+field-link = Lien
+key-created-once = Le lien ne s'affiche qu'une fois. Le Depot ne garde qu'une empreinte de la clé.
+access-title = Jeux de { $name }
+access-all-games-label = Tous les jeux
+access-all-games-help = Inclut les jeux ajoutés plus tard.
+delete-user-title = Supprimer { $name } ?
+delete-user-description = Ses clés cessent de fonctionner immédiatement. Ses launchers gardent les jeux déjà installés.
+
+## Setup reports
+setup-reports-description = Les étapes lancées par les joueurs avant le premier lancement d'un jeu. Utilisez-en une comme configuration du jeu et tous les joueurs l'auront.
+setup-reports-error = Impossible de charger les rapports de configuration
+setup-reports-empty = Aucun rapport de configuration
+setup-report-from = De { $name }, le { $date }
+setup-report-deleted-user = une personne supprimée
+setup-report-accept-help = Vérifiez chaque programme avant d'accepter : les joueurs lancent ces étapes sur leur ordinateur.
+
+## Settings
+settings-error = Impossible de charger les paramètres
+settings-general = Général
+field-depot-name = Nom du Depot
+field-depot-name-help = Affiché dans les launchers reliés à ce Depot.
+settings-access = Accès
+field-access-mode = Qui peut joindre le Depot
+access-mode-lan = Réseau domestique
+access-mode-tailscale = Tailscale
+access-mode-public = Internet
+access-mode-lan-help = Seulement les appareils de votre réseau. Les launchers trouvent le Depot tout seuls.
+access-mode-tailscale-help = Les appareils de votre tailnet, où qu'ils soient.
+access-mode-public-help = Toute personne qui a une clé, de partout. Placez le Depot derrière un domaine avec un certificat reconnu.
+access-mode-restart = Redémarrez le Depot pour l'appliquer. Il tourne toujours en mode : { $mode }.
+settings-saved = Enregistré
+
+## Platforms
+platform-pc = PC
+platform-switch = Nintendo Switch
+platform-n3ds = Nintendo 3DS
+platform-wii_u = Wii U
+platform-game_cube = GameCube
+platform-wii = Wii
+platform-nds = Nintendo DS
+platform-n64 = Nintendo 64
+platform-nes = NES
+platform-snes = Super Nintendo
+platform-gb = Game Boy
+platform-gbc = Game Boy Color
+platform-gba = Game Boy Advance
+platform-ps1 = PlayStation
+platform-ps2 = PlayStation 2
+platform-ps3 = PlayStation 3
+platform-ps4 = PlayStation 4
+platform-psp = PSP
+platform-xbox360 = Xbox 360
+platform-genesis = Mega Drive
+platform-saturn = Saturn
+platform-dreamcast = Dreamcast
+platform-ps5 = PlayStation 5
+platform-xbox_series = Xbox Series

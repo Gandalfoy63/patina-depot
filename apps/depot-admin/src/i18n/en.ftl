@@ -1,0 +1,207 @@
+app-name = Depot
+nav-label = Sections
+nav-dashboard = Dashboard
+nav-games = Games
+nav-users = People
+nav-setup-reports = Setup reports
+nav-settings = Settings
+signed-in-as = Signed in as { $username }
+never = Never
+
+## Actions
+action-sign-in = Sign in
+action-sign-out = Sign out
+action-retry = Try again
+action-scan = Scan library
+action-edit = Edit
+action-save = Save
+action-cancel = Cancel
+action-close = Close
+action-done = Done
+action-approve = Make available
+action-clear-setup = Remove setup
+action-add-user = Add person
+action-create-key = Create key
+action-revoke = Revoke
+action-edit-access = Choose games
+action-enable = Enable
+action-disable = Disable
+action-delete = Delete
+action-copy = Copy link
+action-copied = Copied
+action-accept = Use as setup
+action-dismiss = Dismiss
+
+## Errors
+error-not_found = That item no longer exists. Refresh the page.
+error-unauthorized = Your session ended. Sign in again.
+error-forbidden = This action is not allowed.
+error-invalid_input = Check the values and try again.
+error-conflict = That name is already used.
+error-rate_limited = Too many attempts. Wait a moment, then try again.
+error-rate_limited-wait = Too many attempts. Try again in { $seconds } seconds.
+error-internal = The Depot could not finish this. Check its log, then try again.
+error-network = The Depot did not answer. Check that it is running, then try again.
+
+## Sign in
+sign-in-title = Patina Depot
+sign-in-description = Sign in as the owner.
+sign-in-unreachable = Cannot reach the Depot
+sign-in-refused = Wrong username or password.
+field-username = Username
+field-password = Password
+
+## Dashboard
+dashboard-error = Cannot load the dashboard
+library-scanning = Scanning
+stat-games = Games
+stat-library-size = Library size
+stat-last-scan = Last scan
+files-to-hash = { $count ->
+    [one] 1 file left to check
+   *[other] { $count } files left to check
+}
+panel-to-do = To do
+pending-none = Nothing waiting for you.
+pending-review = { $count ->
+    [one] 1 game to review
+   *[other] { $count } games to review
+}
+pending-executable = { $count ->
+    [one] 1 PC game has no executable
+   *[other] { $count } PC games have no executable
+}
+pending-setup-reports = { $count ->
+    [one] 1 setup report to read
+   *[other] { $count } setup reports to read
+}
+panel-storage = Storage
+storage-none = No storage folder is configured.
+storage-available = Available
+storage-free = { $free } free of { $total }
+storage-unavailable = Not reachable
+scan-failures = { $count ->
+    [one] The last scan could not read 1 item:
+   *[other] The last scan could not read { $count } items:
+}
+panel-activity = People, last 30 days
+column-user = Person
+column-last-seen = Last seen
+column-downloaded = Downloaded
+panel-popular = Popular, last 30 days
+popular-empty = No downloads in the last 30 days.
+downloaders = { $count ->
+    [one] 1 person
+   *[other] { $count } people
+}
+
+## Games
+games-filter-label = Show
+games-filter-all = All
+games-filter-review = To review
+games-filter-ready = Available
+games-filter-missing = Missing
+games-search = Search games
+games-error = Cannot load the games
+games-empty = No games yet
+games-empty-help = Put games in a storage folder, using platform and format folders such as pc/native or ps2/iso, then scan the library.
+games-no-match = No game matches
+game-hashing = checked { $done } of { $total } files
+game-missing = Missing
+game-review = To review
+game-needs-executable = Needs an executable
+game-ready = Available
+game-edit-title = Edit game
+field-title = Title
+field-version = Version
+field-executable = Executable
+field-executable-help = The file players start. The first one is Patina's guess.
+executables-none = This game has no file that looks like a program.
+executable-unset = Not chosen
+executable-suggested = { $path } ({ $size }), suggested
+field-arguments = Launch arguments
+field-arguments-help = Separated by spaces. Put values with spaces in quotes.
+field-setup = Setup before the first launch
+setup-none = None. Players see a checklist of the installers Patina finds.
+setup-winetricks = Windows components: { $verbs }
+
+## People
+users-description = Each person gets their own keys, one per device. A key links a launcher to this Depot.
+users-error = Cannot load people
+users-empty = No one yet
+users-empty-help = Add a person, then create a key and send them its link.
+add-user-title = Add a person
+field-username-help = Lowercase letters, digits, dots, dashes and underscores.
+field-display-name = Display name
+access-all-games = Sees every game
+access-some-games = { $count ->
+    [one] Sees 1 game
+   *[other] Sees { $count } games
+}
+user-disabled = Disabled
+keys-title = Keys
+keys-empty = No active key. Create one to link a launcher.
+key-last-seen = Last used { $date }
+key-never-used = Never used
+create-key-title = New key for { $name }
+field-key-label = Device
+field-key-label-help = Where the key is used, such as Steam Deck or desktop.
+key-created-title = Key created
+key-created-description = Send this link to { $name }. Opening it in Patina links their launcher to this Depot.
+field-link = Link
+key-created-once = This is the only time the link is shown. The Depot keeps only a fingerprint of the key.
+access-title = Games for { $name }
+access-all-games-label = Every game
+access-all-games-help = Includes games you add later.
+delete-user-title = Delete { $name }?
+delete-user-description = Their keys stop working at once. Their launchers keep the games already installed.
+
+## Setup reports
+setup-reports-description = Steps players ran before a game's first launch. Use one as the game's setup and every player gets it.
+setup-reports-error = Cannot load setup reports
+setup-reports-empty = No setup reports
+setup-report-from = From { $name }, { $date }
+setup-report-deleted-user = a deleted person
+setup-report-accept-help = Check each program before you accept: players run these steps on their computer.
+
+## Settings
+settings-error = Cannot load the settings
+settings-general = General
+field-depot-name = Depot name
+field-depot-name-help = Shown in launchers linked to this Depot.
+settings-access = Access
+field-access-mode = Who can reach the Depot
+access-mode-lan = Home network
+access-mode-tailscale = Tailscale
+access-mode-public = Internet
+access-mode-lan-help = Only devices on your network. Launchers find the Depot by themselves.
+access-mode-tailscale-help = Devices on your tailnet, wherever they are.
+access-mode-public-help = Anyone who has a key, from anywhere. Put the Depot behind a domain with a trusted certificate.
+access-mode-restart = Restart the Depot to apply this. It still runs as: { $mode }.
+settings-saved = Saved
+
+## Platforms
+platform-pc = PC
+platform-switch = Nintendo Switch
+platform-n3ds = Nintendo 3DS
+platform-wii_u = Wii U
+platform-game_cube = GameCube
+platform-wii = Wii
+platform-nds = Nintendo DS
+platform-n64 = Nintendo 64
+platform-nes = NES
+platform-snes = Super Nintendo
+platform-gb = Game Boy
+platform-gbc = Game Boy Color
+platform-gba = Game Boy Advance
+platform-ps1 = PlayStation
+platform-ps2 = PlayStation 2
+platform-ps3 = PlayStation 3
+platform-ps4 = PlayStation 4
+platform-psp = PSP
+platform-xbox360 = Xbox 360
+platform-genesis = Mega Drive
+platform-saturn = Saturn
+platform-dreamcast = Dreamcast
+platform-ps5 = PlayStation 5
+platform-xbox_series = Xbox Series
