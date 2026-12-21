@@ -2,4 +2,8 @@
 import type { Profile } from "./Profile";
 import type { Settings } from "./Settings";
 
-export type Bootstrap = { profiles: Array<Profile>, active_profile_id: string, settings: Settings, version: string, platform: string, };
+export type Bootstrap = { profiles: Array<Profile>, active_profile_id: string, settings: Settings, version: string, platform: string, 
+/**
+ * This build can show the game being played on Discord.
+ */
+has_discord: boolean, };

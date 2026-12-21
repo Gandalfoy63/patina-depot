@@ -99,4 +99,8 @@ pause_tracking: boolean, notify_friends: boolean,
 /**
  * Desktop notifications for chat messages.
  */
-notify_chat: boolean, };
+notify_chat: boolean, 
+/**
+ * Show the game being played on Discord. Off until turned on.
+ */
+discord_presence: boolean, };

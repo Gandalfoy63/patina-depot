@@ -10,6 +10,8 @@ license = "GPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+# Discord Rich Presence over local IPC. 1.1.0 (2026-01): 1.2.0 was a day old when checked.
+discord-rich-presence = "=1.1.0"
 object = { version = "0.41.1", default-features = false, features = ["read_core", "pe", "std"] }
 md-5 = "0.11.0"
 mdns-sd = { version = "0.23.1", default-features = false }
