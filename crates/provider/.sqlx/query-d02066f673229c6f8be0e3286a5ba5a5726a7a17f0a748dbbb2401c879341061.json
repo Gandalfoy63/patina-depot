@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO client_keys (user_id, key_hash, label, created_at) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "d02066f673229c6f8be0e3286a5ba5a5726a7a17f0a748dbbb2401c879341061"
+}

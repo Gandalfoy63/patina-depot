@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO user_games (user_id, game_id) SELECT ?, id FROM games WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "3933af2d535956d75fca712b0d30510e7247ac696ed2483286fd6566b877ccd8"
+}

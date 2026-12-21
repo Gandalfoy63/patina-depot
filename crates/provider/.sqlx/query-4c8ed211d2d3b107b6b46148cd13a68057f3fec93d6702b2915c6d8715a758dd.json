@@ -1,0 +1,203 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.id AS \"id!\", g.title, g.platform, g.format, g.version, g.status, g.match_kind,\n                  g.is_missing AS \"is_missing: bool\", g.executable, g.arguments, g.setup,\n                  g.storage_path, g.folder, g.added_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\",\n                  COUNT(f.path) AS \"file_count!: i64\",\n                  COUNT(f.blake3) AS \"hashed_count!: i64\"\n           FROM games g LEFT JOIN game_files f ON f.game_id = g.id\n           WHERE ?1 IS NULL OR g.id = ?1\n           GROUP BY g.id\n           ORDER BY g.status = 'ready', g.title COLLATE NOCASE",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "platform",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "name": "format",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "name": "version",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "match_kind",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "match_kind"
+          }
+        }
+      },
+      {
+        "name": "is_missing: bool",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "is_missing"
+          }
+        }
+      },
+      {
+        "name": "executable",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "executable"
+          }
+        }
+      },
+      {
+        "name": "arguments",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "arguments"
+          }
+        }
+      },
+      {
+        "name": "setup",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "setup"
+          }
+        }
+      },
+      {
+        "name": "storage_path",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "storage_path"
+          }
+        }
+      },
+      {
+        "name": "folder",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "folder"
+          }
+        }
+      },
+      {
+        "name": "added_at",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "added_at"
+          }
+        }
+      },
+      {
+        "name": "size_bytes!: i64",
+        "ordinal": 14,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "file_count!: i64",
+        "ordinal": 15,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "hashed_count!: i64",
+        "ordinal": 16,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4c8ed211d2d3b107b6b46148cd13a68057f3fec93d6702b2915c6d8715a758dd"
+}

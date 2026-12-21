@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE setup_reports SET resolved_at = ? WHERE game_id = ? AND resolved_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "3e68ad3dbe869f6f0d7ad9c4ddd7180e6ae5a2345c1bdcdb2e0d4b3e62150f22"
+}

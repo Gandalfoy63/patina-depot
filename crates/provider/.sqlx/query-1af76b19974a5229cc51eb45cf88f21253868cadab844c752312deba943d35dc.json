@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE games SET is_missing = 1, updated_at = ? WHERE id = ? AND is_missing = 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "1af76b19974a5229cc51eb45cf88f21253868cadab844c752312deba943d35dc"
+}

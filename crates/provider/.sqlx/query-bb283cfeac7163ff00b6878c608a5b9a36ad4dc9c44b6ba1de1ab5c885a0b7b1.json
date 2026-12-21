@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT game_id, setup FROM setup_reports WHERE id = ? AND resolved_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "game_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "setup_reports",
+            "name": "game_id"
+          }
+        }
+      },
+      {
+        "name": "setup",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "setup_reports",
+            "name": "setup"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "bb283cfeac7163ff00b6878c608a5b9a36ad4dc9c44b6ba1de1ab5c885a0b7b1"
+}

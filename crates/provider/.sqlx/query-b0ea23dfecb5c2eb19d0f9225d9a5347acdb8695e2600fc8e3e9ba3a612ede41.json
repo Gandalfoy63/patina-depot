@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.game_id, f.path, f.size_bytes, f.modified_at, g.storage_path, g.folder\n               FROM game_files f JOIN games g ON g.id = f.game_id\n               WHERE f.blake3 IS NULL AND g.is_missing = 0\n               ORDER BY g.status = 'ready' DESC, f.size_bytes\n               LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "game_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "game_id"
+          }
+        }
+      },
+      {
+        "name": "path",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "size_bytes",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "size_bytes"
+          }
+        }
+      },
+      {
+        "name": "modified_at",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "modified_at"
+          }
+        }
+      },
+      {
+        "name": "storage_path",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "storage_path"
+          }
+        }
+      },
+      {
+        "name": "folder",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "folder"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b0ea23dfecb5c2eb19d0f9225d9a5347acdb8695e2600fc8e3e9ba3a612ede41"
+}

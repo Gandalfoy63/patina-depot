@@ -1,0 +1,975 @@
+//! End-to-end checks of the API: real router, real SQLite, no network.
+
+use std::net::SocketAddr;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::connect_info::MockConnectInfo;
+use axum::http::{Method, Request, Response, StatusCode, header};
+use patina_core::api::{
+    AccessMode, AdminSession, ApiErrorBody, ApiErrorCode, CreatedKey, DepotUser, MeResponse,
+};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+use crate::auth::{self, SESSION_COOKIE, password};
+use crate::config::{Config, TlsSource};
+use crate::db;
+use crate::server::router;
+use crate::state::AppState;
+
+const MAX_TEST_BODY_BYTES: usize = 1024 * 1024;
+const OWNER_PASSWORD: &str = "a long test password";
+const FINGERPRINT: &str = "ab12";
+const LAN_PEER: &str = "192.168.1.20:50000";
+
+struct Depot {
+    state: AppState,
+    peer: SocketAddr,
+}
+
+impl Depot {
+    async fn new(mode: AccessMode) -> Self {
+        Self::with_storage(mode, Vec::new()).await
+    }
+
+    async fn with_storage(mode: AccessMode, storage_paths: Vec<std::path::PathBuf>) -> Self {
+        let pool = db::test_pool().await;
+        let config = Config {
+            bind_addr: "127.0.0.1:8787".parse().unwrap(),
+            log_filter: "info".to_owned(),
+            data_dir: std::env::temp_dir(),
+            storage_paths,
+            public_url: Some("https://depot.test:8787".to_owned()),
+            tls: TlsSource::SelfSigned,
+            admin_dir: None,
+        };
+        Self {
+            state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
+            peer: LAN_PEER.parse().unwrap(),
+        }
+    }
+
+    fn from(mut self, peer: &str) -> Self {
+        self.peer = peer.parse().unwrap();
+        self
+    }
+
+    fn app(&self) -> Router {
+        router(self.state.clone()).layer(MockConnectInfo(self.peer))
+    }
+
+    async fn send(&self, request: Request<Body>) -> Response<Body> {
+        self.app().oneshot(request).await.expect("router responds")
+    }
+
+    async fn with_owner(self) -> Self {
+        let hash = password::hash_password(OWNER_PASSWORD).unwrap();
+        auth::set_owner(&self.state.pool, "owner", &hash)
+            .await
+            .unwrap();
+        self
+    }
+
+    /// Signs in and returns the cookie header value and the CSRF token.
+    async fn sign_in(&self) -> (String, String) {
+        let response = self
+            .send(json_request(
+                Method::POST,
+                "/api/v1/admin/session",
+                &json!({ "username": "Owner", "password": OWNER_PASSWORD }),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let set_cookie = response
+            .headers()
+            .get(header::SET_COOKIE)
+            .expect("a session cookie")
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let session: AdminSession = body(response).await;
+        let cookie = set_cookie.split(';').next().unwrap().to_owned();
+        (cookie, session.csrf_token)
+    }
+}
+
+fn json_request(method: Method, uri: &str, value: &Value) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(value.to_string()))
+        .unwrap()
+}
+
+fn admin_request(
+    method: Method,
+    uri: &str,
+    session: &(String, String),
+    value: Option<&Value>,
+) -> Request<Body> {
+    let builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::COOKIE, &session.0)
+        .header(auth::CSRF_HEADER, &session.1)
+        .header(header::CONTENT_TYPE, "application/json");
+    builder
+        .body(value.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+        .unwrap()
+}
+
+fn client_request(uri: &str, key: &str) -> Request<Body> {
+    Request::get(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .body(Body::empty())
+        .unwrap()
+}
+
+async fn body<T: DeserializeOwned>(response: Response<Body>) -> T {
+    let bytes = to_bytes(response.into_body(), MAX_TEST_BODY_BYTES)
+        .await
+        .expect("body reads");
+    serde_json::from_slice(&bytes).expect("body is the expected JSON")
+}
+
+async fn error_code(response: Response<Body>) -> ApiErrorCode {
+    body::<ApiErrorBody>(response).await.code
+}
+
+/// Creates a user and a key for them; returns the key's secret.
+async fn new_key(depot: &Depot, session: &(String, String), username: &str) -> CreatedKey {
+    let response = depot
+        .send(admin_request(
+            Method::POST,
+            "/api/v1/admin/users",
+            session,
+            Some(&json!({ "username": username, "display_name": "Sam" })),
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let user: DepotUser = body(response).await;
+    let response = depot
+        .send(admin_request(
+            Method::POST,
+            &format!("/api/v1/admin/users/{}/keys", user.id),
+            session,
+            Some(&json!({ "label": "Steam Deck" })),
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    body(response).await
+}
+
+#[tokio::test]
+async fn unknown_paths_get_a_json_404() {
+    let depot = Depot::new(AccessMode::Lan).await;
+    let response = depot
+        .send(
+            Request::get("/api/v1/does-not-exist")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(error_code(response).await, ApiErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn responses_carry_security_headers() {
+    let depot = Depot::new(AccessMode::Lan).await;
+    let response = depot
+        .send(Request::get("/api/v1/me").body(Body::empty()).unwrap())
+        .await;
+    let headers = response.headers();
+    assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
+    assert!(headers.contains_key(header::CONTENT_SECURITY_POLICY));
+}
+
+#[tokio::test]
+async fn the_api_needs_a_key() {
+    let depot = Depot::new(AccessMode::Lan).await;
+    let missing = depot
+        .send(Request::get("/api/v1/me").body(Body::empty()).unwrap())
+        .await;
+    assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
+
+    let unknown = depot
+        .send(client_request(
+            "/api/v1/me",
+            &uuid::Uuid::new_v4().to_string(),
+        ))
+        .await;
+    assert_eq!(unknown.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(error_code(unknown).await, ApiErrorCode::Unauthorized);
+}
+
+#[tokio::test]
+async fn a_new_key_works_until_it_is_revoked() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let session = depot.sign_in().await;
+    let created = new_key(&depot, &session, "sam").await;
+
+    assert!(
+        created
+            .link
+            .starts_with("patina://depot/link?url=https%3A%2F%2Fdepot.test%3A8787&key=")
+    );
+    assert!(
+        created
+            .link
+            .ends_with(&format!("&fingerprint={FINGERPRINT}"))
+    );
+    let stored: String = sqlx::query_scalar("SELECT key_hash FROM client_keys")
+        .fetch_one(&depot.state.pool)
+        .await
+        .unwrap();
+    assert_ne!(stored, created.secret, "only the hash is stored");
+    assert_eq!(stored, auth::secrets::sha256_hex(&created.secret));
+
+    let response = depot
+        .send(client_request("/api/v1/me", &created.secret))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let me: MeResponse = body(response).await;
+    assert_eq!(me.username, "sam");
+    assert_eq!(me.display_name, "Sam");
+
+    let revoke = depot
+        .send(admin_request(
+            Method::DELETE,
+            &format!("/api/v1/admin/keys/{}", created.key.id),
+            &session,
+            None,
+        ))
+        .await;
+    assert_eq!(revoke.status(), StatusCode::NO_CONTENT);
+    let after = depot
+        .send(client_request("/api/v1/me", &created.secret))
+        .await;
+    assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_disabled_user_loses_access() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let session = depot.sign_in().await;
+    let created = new_key(&depot, &session, "sam").await;
+    let users: Vec<DepotUser> = body(
+        depot
+            .send(admin_request(
+                Method::GET,
+                "/api/v1/admin/users",
+                &session,
+                None,
+            ))
+            .await,
+    )
+    .await;
+    let response = depot
+        .send(admin_request(
+            Method::PATCH,
+            &format!("/api/v1/admin/users/{}", users[0].id),
+            &session,
+            Some(&json!({ "is_disabled": true })),
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let after = depot
+        .send(client_request("/api/v1/me", &created.secret))
+        .await;
+    assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn repeated_bad_keys_are_locked_out() {
+    let depot = Depot::new(AccessMode::Public)
+        .await
+        .from("203.0.113.9:4000");
+    let policy = auth::limiter::CLIENT_KEYS_PUBLIC;
+    for _ in 0..policy.max_failures {
+        let response = depot
+            .send(client_request(
+                "/api/v1/me",
+                &uuid::Uuid::new_v4().to_string(),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    let locked = depot
+        .send(client_request(
+            "/api/v1/me",
+            &uuid::Uuid::new_v4().to_string(),
+        ))
+        .await;
+    assert_eq!(locked.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(locked.headers().contains_key(header::RETRY_AFTER));
+    assert_eq!(error_code(locked).await, ApiErrorCode::RateLimited);
+}
+
+#[tokio::test]
+async fn lan_mode_refuses_internet_addresses() {
+    let depot = Depot::new(AccessMode::Lan).await.from("8.8.8.8:4000");
+    let response = depot
+        .send(Request::get("/api/v1/me").body(Body::empty()).unwrap())
+        .await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(error_code(response).await, ApiErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn sign_in_needs_an_owner_and_the_right_password() {
+    let depot = Depot::new(AccessMode::Lan).await;
+    let no_owner = depot
+        .send(json_request(
+            Method::POST,
+            "/api/v1/admin/session",
+            &json!({ "username": "owner", "password": OWNER_PASSWORD }),
+        ))
+        .await;
+    assert_eq!(no_owner.status(), StatusCode::UNAUTHORIZED);
+
+    let depot = depot.with_owner().await;
+    for (username, password) in [("owner", "a wrong password!"), ("someone", OWNER_PASSWORD)] {
+        let wrong = depot
+            .send(json_request(
+                Method::POST,
+                "/api/v1/admin/session",
+                &json!({ "username": username, "password": password }),
+            ))
+            .await;
+        assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+        assert!(!wrong.headers().contains_key(header::SET_COOKIE));
+    }
+}
+
+#[tokio::test]
+async fn the_session_cookie_is_locked_down() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let response = depot
+        .send(json_request(
+            Method::POST,
+            "/api/v1/admin/session",
+            &json!({ "username": "owner", "password": OWNER_PASSWORD }),
+        ))
+        .await;
+    let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(cookie.starts_with(&format!("{SESSION_COOKIE}=")));
+    assert!(cookie.contains("HttpOnly"));
+    assert!(cookie.contains("Secure"));
+    assert!(cookie.contains("SameSite=Strict"));
+    let token = cookie.split(';').next().unwrap().split('=').nth(1).unwrap();
+    let stored: String = sqlx::query_scalar("SELECT token_hash FROM admin_sessions")
+        .fetch_one(&depot.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, auth::secrets::sha256_hex(token));
+}
+
+#[tokio::test]
+async fn changes_need_the_csrf_token() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let session = depot.sign_in().await;
+    let without = Request::post("/api/v1/admin/users")
+        .header(header::COOKIE, &session.0)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({ "username": "sam", "display_name": "Sam" }).to_string(),
+        ))
+        .unwrap();
+    let response = depot.send(without).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    let wrong = (session.0.clone(), "0".repeat(32));
+    let response = depot
+        .send(admin_request(
+            Method::POST,
+            "/api/v1/admin/users",
+            &wrong,
+            Some(&json!({ "username": "sam", "display_name": "Sam" })),
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    // Reads only need the cookie.
+    let read = Request::get("/api/v1/admin/users")
+        .header(header::COOKIE, &session.0)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(depot.send(read).await.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn admin_endpoints_need_a_session() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let response = depot
+        .send(
+            Request::get("/api/v1/admin/users")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    // A client key is not an admin session.
+    let session = depot.sign_in().await;
+    let created = new_key(&depot, &session, "sam").await;
+    let response = depot
+        .send(client_request("/api/v1/admin/users", &created.secret))
+        .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn sign_out_and_expiry_end_the_session() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let session = depot.sign_in().await;
+    let response = depot
+        .send(admin_request(
+            Method::DELETE,
+            "/api/v1/admin/session",
+            &session,
+            None,
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let after = depot
+        .send(admin_request(
+            Method::GET,
+            "/api/v1/admin/users",
+            &session,
+            None,
+        ))
+        .await;
+    assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
+
+    let session = depot.sign_in().await;
+    let long_ago = db::now_seconds() - auth::SESSION_IDLE_SECONDS - 1;
+    sqlx::query("UPDATE admin_sessions SET last_seen_at = ?")
+        .bind(long_ago)
+        .execute(&depot.state.pool)
+        .await
+        .unwrap();
+    let expired = depot
+        .send(admin_request(
+            Method::GET,
+            "/api/v1/admin/users",
+            &session,
+            None,
+        ))
+        .await;
+    assert_eq!(expired.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn resetting_the_owner_signs_everyone_out() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let session = depot.sign_in().await;
+    let depot = depot.with_owner().await;
+    let after = depot
+        .send(admin_request(
+            Method::GET,
+            "/api/v1/admin/users",
+            &session,
+            None,
+        ))
+        .await;
+    assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn usernames_are_unique_and_validated() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let session = depot.sign_in().await;
+    new_key(&depot, &session, "sam").await;
+    let taken = depot
+        .send(admin_request(
+            Method::POST,
+            "/api/v1/admin/users",
+            &session,
+            Some(&json!({ "username": "SAM", "display_name": "Other" })),
+        ))
+        .await;
+    assert_eq!(taken.status(), StatusCode::CONFLICT);
+
+    let invalid = depot
+        .send(admin_request(
+            Method::POST,
+            "/api/v1/admin/users",
+            &session,
+            Some(&json!({ "username": "../etc", "display_name": "x" })),
+        ))
+        .await;
+    assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error_code(invalid).await, ApiErrorCode::InvalidInput);
+}
+
+#[tokio::test]
+async fn settings_apply_on_restart() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let session = depot.sign_in().await;
+    let response = depot
+        .send(admin_request(
+            Method::PUT,
+            "/api/v1/admin/settings",
+            &session,
+            Some(&json!({ "name": "Home Depot", "access_mode": "tailscale" })),
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let settings: patina_core::api::DepotSettings = body(response).await;
+    assert_eq!(settings.access_mode, AccessMode::Tailscale);
+    assert_eq!(settings.running_access_mode, AccessMode::Lan);
+    assert_eq!(
+        db::load_settings(&depot.state.pool).await.unwrap().name,
+        "Home Depot"
+    );
+}
+
+#[tokio::test]
+async fn oversized_bodies_are_refused() {
+    let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+    let huge = "x".repeat(200 * 1024);
+    let response = depot
+        .send(json_request(
+            Method::POST,
+            "/api/v1/admin/session",
+            &json!({ "username": "owner", "password": huge }),
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+// Library: review, visibility, downloads.
+
+struct Library {
+    depot: Depot,
+    session: (String, String),
+    key: String,
+    _storage: tempfile::TempDir,
+}
+
+const PC_GAME_EXE: &[u8] = b"MZ patina quest executable";
+
+async fn library() -> Library {
+    let storage = tempfile::tempdir().unwrap();
+    let write = |path: &str, bytes: &[u8]| {
+        let full = storage.path().join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, bytes).unwrap();
+    };
+    write("pc/native/Patina Quest/Patina Quest.exe", PC_GAME_EXE);
+    write("pc/native/Patina Quest/data/level1.pak", &[7_u8; 4096]);
+    write("pc/native/Patina Quest/unins000.exe", b"MZ uninstaller");
+    write("gba/gba/Homebrew Demo.gba", b"homebrew rom bytes");
+    let depot = Depot::with_storage(AccessMode::Lan, vec![storage.path().to_path_buf()])
+        .await
+        .with_owner()
+        .await;
+    let session = depot.sign_in().await;
+    let key = new_key(&depot, &session, "sam").await.secret;
+    assert!(crate::library::scan(&depot.state).await);
+    crate::library::hash_pending(&depot.state).await;
+    Library {
+        depot,
+        session,
+        key,
+        _storage: storage,
+    }
+}
+
+impl Library {
+    async fn admin_games(&self) -> Vec<patina_core::api::AdminGame> {
+        body(
+            self.depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/games",
+                    &self.session,
+                    None,
+                ))
+                .await,
+        )
+        .await
+    }
+
+    async fn game_id(&self, title: &str) -> String {
+        self.admin_games()
+            .await
+            .into_iter()
+            .find(|game| game.title == title)
+            .unwrap_or_else(|| panic!("{title} was scanned"))
+            .id
+    }
+
+    async fn patch_game(&self, game_id: &str, value: Value) -> Response<Body> {
+        self.depot
+            .send(admin_request(
+                Method::PATCH,
+                &format!("/api/v1/admin/games/{game_id}"),
+                &self.session,
+                Some(&value),
+            ))
+            .await
+    }
+
+    async fn client_games(&self) -> Vec<patina_core::api::DepotGame> {
+        body(
+            self.depot
+                .send(client_request("/api/v1/games", &self.key))
+                .await,
+        )
+        .await
+    }
+
+    async fn publish_pc_game(&self) -> String {
+        let game_id = self.game_id("Patina Quest").await;
+        let response = self
+            .patch_game(
+                &game_id,
+                json!({ "executable": "Patina Quest.exe", "status": "ready" }),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        game_id
+    }
+}
+
+fn file_request(game_id: &str, path: &str, key: &str) -> Request<Body> {
+    client_request(
+        &format!(
+            "/api/v1/games/{game_id}/file?path={}",
+            crate::validate::percent_encode(path)
+        ),
+        key,
+    )
+}
+
+async fn bytes_of(response: Response<Body>) -> Vec<u8> {
+    to_bytes(response.into_body(), MAX_TEST_BODY_BYTES)
+        .await
+        .unwrap()
+        .to_vec()
+}
+
+#[tokio::test]
+async fn scanned_games_wait_for_review() {
+    let library = library().await;
+    let games = library.admin_games().await;
+    assert_eq!(games.len(), 2);
+    assert!(
+        games
+            .iter()
+            .all(|game| game.status == patina_core::api::GameStatus::Review)
+    );
+    assert!(
+        games
+            .iter()
+            .all(|game| game.hashed_count == game.file_count)
+    );
+    assert!(library.client_games().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_pc_game_needs_an_executable_before_it_is_ready() {
+    let library = library().await;
+    let game_id = library.game_id("Patina Quest").await;
+    let refused = library
+        .patch_game(&game_id, json!({ "status": "ready" }))
+        .await;
+    assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    let candidates: Vec<patina_core::api::ExecutableCandidate> = body(
+        library
+            .depot
+            .send(admin_request(
+                Method::GET,
+                &format!("/api/v1/admin/games/{game_id}/executables"),
+                &library.session,
+                None,
+            ))
+            .await,
+    )
+    .await;
+    assert_eq!(candidates[0].path, "Patina Quest.exe");
+
+    let outside = library
+        .patch_game(
+            &game_id,
+            json!({ "executable": "../../gba/gba/Homebrew Demo.gba" }),
+        )
+        .await;
+    assert_eq!(outside.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn a_ready_game_downloads_with_ranges_and_checksums() {
+    let library = library().await;
+    let game_id = library.publish_pc_game().await;
+    let games = library.client_games().await;
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].id, game_id);
+    assert_eq!(games[0].file_count, 3);
+
+    let detail: patina_core::api::DepotGameDetail = body(
+        library
+            .depot
+            .send(client_request(
+                &format!("/api/v1/games/{game_id}"),
+                &library.key,
+            ))
+            .await,
+    )
+    .await;
+    assert_eq!(
+        detail.launch.executable.as_deref(),
+        Some("Patina Quest.exe")
+    );
+    let exe = detail
+        .files
+        .iter()
+        .find(|file| file.path == "Patina Quest.exe")
+        .unwrap();
+    assert_eq!(exe.blake3, blake3::hash(PC_GAME_EXE).to_hex().to_string());
+
+    let full = library
+        .depot
+        .send(file_request(&game_id, "Patina Quest.exe", &library.key))
+        .await;
+    assert_eq!(full.status(), StatusCode::OK);
+    assert_eq!(full.headers()["x-patina-blake3"], exe.blake3.as_str());
+    assert_eq!(bytes_of(full).await, PC_GAME_EXE);
+
+    let mut ranged = file_request(&game_id, "Patina Quest.exe", &library.key);
+    ranged
+        .headers_mut()
+        .insert(header::RANGE, "bytes=3-8".parse().unwrap());
+    let partial = library.depot.send(ranged).await;
+    assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(bytes_of(partial).await, &PC_GAME_EXE[3..=8]);
+
+    let nested = library
+        .depot
+        .send(file_request(&game_id, "data/level1.pak", &library.key))
+        .await;
+    assert_eq!(nested.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn only_recorded_files_inside_the_game_are_served() {
+    let library = library().await;
+    let game_id = library.publish_pc_game().await;
+    for path in [
+        "../../gba/gba/Homebrew Demo.gba",
+        "/etc/passwd",
+        "data/../../../gba/gba/Homebrew Demo.gba",
+        "missing.exe",
+        ".patina/game.json",
+    ] {
+        let response = library
+            .depot
+            .send(file_request(&game_id, path, &library.key))
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(error_code(response).await, ApiErrorCode::NotFound);
+    }
+    let without_key = Request::get(format!(
+        "/api/v1/games/{game_id}/file?path=Patina%20Quest.exe"
+    ))
+    .body(Body::empty())
+    .unwrap();
+    assert_eq!(
+        library.depot.send(without_key).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn a_user_sees_only_the_games_they_were_given() {
+    let library = library().await;
+    let quest = library.publish_pc_game().await;
+    let demo = library.game_id("Homebrew Demo").await;
+    let response = library
+        .patch_game(&demo, json!({ "status": "ready" }))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(library.client_games().await.len(), 2);
+
+    let users: Vec<DepotUser> = body(
+        library
+            .depot
+            .send(admin_request(
+                Method::GET,
+                "/api/v1/admin/users",
+                &library.session,
+                None,
+            ))
+            .await,
+    )
+    .await;
+    let response = library
+        .depot
+        .send(admin_request(
+            Method::PUT,
+            &format!("/api/v1/admin/users/{}/access", users[0].id),
+            &library.session,
+            Some(&json!({ "can_see_all_games": false, "game_ids": [demo, "not-a-game"] })),
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let user: DepotUser = body(response).await;
+    assert_eq!(user.game_ids, vec![demo.clone()]);
+
+    let games = library.client_games().await;
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].id, demo);
+    for uri in [format!("/api/v1/games/{quest}")] {
+        let response = library.depot.send(client_request(&uri, &library.key)).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+    let hidden = library
+        .depot
+        .send(file_request(&quest, "Patina Quest.exe", &library.key))
+        .await;
+    assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn changed_files_are_hidden_until_hashed_again() {
+    let library = library().await;
+    let game_id = library.publish_pc_game().await;
+    let storage = library.depot.state.config.storage_paths[0].clone();
+    std::fs::write(
+        storage.join("pc/native/Patina Quest/Patina Quest.exe"),
+        b"MZ a patched executable",
+    )
+    .unwrap();
+    // Rescan without hashing: the changed file has no checksum yet.
+    let discovery = crate::library::discover::discover(
+        &storage,
+        &crate::library::discover::DatIndex::default(),
+    );
+    crate::library::merge(&library.depot.state.pool, &storage, &discovery.games)
+        .await
+        .unwrap();
+    assert!(library.client_games().await.is_empty());
+    crate::library::hash_pending(&library.depot.state).await;
+    let games = library.client_games().await;
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].id, game_id);
+}
+
+#[tokio::test]
+async fn setup_reports_reach_the_owner() {
+    let library = library().await;
+    let game_id = library.publish_pc_game().await;
+    let report = json!({ "setup": { "steps": [
+        { "kind": "run", "label": "Visual C++ 2022", "path": "data/level1.pak", "arguments": ["/quiet"] },
+        { "kind": "winetricks", "verbs": ["d3dx9"] }
+    ] } });
+    let unsafe_report = json!({ "setup": { "steps": [
+        { "kind": "run", "label": "Escape", "path": "../../../bin/sh", "arguments": [] }
+    ] } });
+    let send = |value: Value| {
+        Request::post(format!("/api/v1/games/{game_id}/setup-reports"))
+            .header(header::AUTHORIZATION, format!("Bearer {}", library.key))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(value.to_string()))
+            .unwrap()
+    };
+    assert_eq!(
+        library.depot.send(send(unsafe_report)).await.status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        library.depot.send(send(report)).await.status(),
+        StatusCode::CREATED
+    );
+
+    let reports: Vec<patina_core::api::SetupReport> = body(
+        library
+            .depot
+            .send(admin_request(
+                Method::GET,
+                "/api/v1/admin/setup-reports",
+                &library.session,
+                None,
+            ))
+            .await,
+    )
+    .await;
+    assert_eq!(reports.len(), 1);
+    assert_eq!(reports[0].username.as_deref(), Some("sam"));
+    let accepted = library
+        .depot
+        .send(admin_request(
+            Method::POST,
+            &format!("/api/v1/admin/setup-reports/{}", reports[0].id),
+            &library.session,
+            None,
+        ))
+        .await;
+    assert_eq!(accepted.status(), StatusCode::NO_CONTENT);
+    let detail: patina_core::api::DepotGameDetail = body(
+        library
+            .depot
+            .send(client_request(
+                &format!("/api/v1/games/{game_id}"),
+                &library.key,
+            ))
+            .await,
+    )
+    .await;
+    assert_eq!(detail.setup.unwrap().steps.len(), 2);
+}
+
+#[tokio::test]
+async fn the_dashboard_counts_downloads_and_pending_work() {
+    let library = library().await;
+    let game_id = library.publish_pc_game().await;
+    library
+        .depot
+        .send(file_request(&game_id, "Patina Quest.exe", &library.key))
+        .await;
+    let dashboard: patina_core::api::Dashboard = body(
+        library
+            .depot
+            .send(admin_request(
+                Method::GET,
+                "/api/v1/admin/dashboard",
+                &library.session,
+                None,
+            ))
+            .await,
+    )
+    .await;
+    assert_eq!(dashboard.users[0].downloads_30_days, 1);
+    assert_eq!(dashboard.users[0].bytes_30_days, PC_GAME_EXE.len() as i64);
+    assert_eq!(dashboard.popular[0].game_id, game_id);
+    assert_eq!(dashboard.pending.games_to_review, 1);
+    assert_eq!(dashboard.pending.games_without_setup, 1);
+    assert_eq!(dashboard.game_count, 2);
+    assert!(dashboard.library.storage[0].is_available);
+}
+
+#[tokio::test]
+async fn downloads_are_rate_limited_per_key() {
+    let library = library().await;
+    let game_id = library.publish_pc_game().await;
+    for _ in 0..crate::auth::limiter::DOWNLOADS_PRIVATE {
+        library
+            .depot
+            .state
+            .downloads
+            .take(1, std::time::Instant::now())
+            .ok();
+    }
+    let limited = library
+        .depot
+        .send(file_request(&game_id, "Patina Quest.exe", &library.key))
+        .await;
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+}

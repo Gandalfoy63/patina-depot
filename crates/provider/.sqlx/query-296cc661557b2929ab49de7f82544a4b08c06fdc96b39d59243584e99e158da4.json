@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO game_files (game_id, path, size_bytes, modified_at, blake3) VALUES (?, ?, ?, ?, NULL)\n             ON CONFLICT (game_id, path) DO UPDATE SET size_bytes = excluded.size_bytes,\n                 modified_at = excluded.modified_at, blake3 = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "296cc661557b2929ab49de7f82544a4b08c06fdc96b39d59243584e99e158da4"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE client_keys SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "eb2e45546f39d83ddf2c752500ba84d5517455c3090737133a6f4ef1e6099d18"
+}

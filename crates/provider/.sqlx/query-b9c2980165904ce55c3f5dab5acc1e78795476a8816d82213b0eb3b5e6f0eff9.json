@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT k.id AS \"key_id!\", k.last_seen_at, u.id AS \"user_id!\", u.username, u.display_name\n               FROM client_keys k JOIN users u ON u.id = k.user_id\n               WHERE k.key_hash = ? AND k.revoked_at IS NULL AND u.disabled_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "key_id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "client_keys",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "last_seen_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "client_keys",
+            "name": "last_seen_at"
+          }
+        }
+      },
+      {
+        "name": "user_id!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "username",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "name": "display_name",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b9c2980165904ce55c3f5dab5acc1e78795476a8816d82213b0eb3b5e6f0eff9"
+}

@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT s.csrf_token, s.last_seen_at, o.username\n               FROM admin_sessions s, owner o\n               WHERE s.token_hash = ? AND s.last_seen_at > ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "csrf_token",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "admin_sessions",
+            "name": "csrf_token"
+          }
+        }
+      },
+      {
+        "name": "last_seen_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "admin_sessions",
+            "name": "last_seen_at"
+          }
+        }
+      },
+      {
+        "name": "username",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "owner",
+            "name": "username"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "77ef718a07e6cd468fa64858bb870c86fb69cb6a48607acd052d76a2d46c3b46"
+}

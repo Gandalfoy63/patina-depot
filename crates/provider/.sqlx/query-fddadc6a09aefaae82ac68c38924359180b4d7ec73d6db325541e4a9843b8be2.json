@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.storage_path, g.folder, f.blake3 AS \"blake3!\"\n           FROM game_files f JOIN games g ON g.id = f.game_id\n           WHERE f.game_id = ? AND f.path = ? AND f.blake3 IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "storage_path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "storage_path"
+          }
+        }
+      },
+      {
+        "name": "folder",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "folder"
+          }
+        }
+      },
+      {
+        "name": "blake3!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "blake3"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "fddadc6a09aefaae82ac68c38924359180b4d7ec73d6db325541e4a9843b8be2"
+}

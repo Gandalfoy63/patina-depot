@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO downloads (user_id, key_id, game_id, bytes, requested_at) VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "122defeac05f4c82707c80eb33067b279a44c14a33430a88bb46ccb4e11d081f"
+}

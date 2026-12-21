@@ -1,0 +1,63 @@
+//! State shared by every request.
+
+use std::sync::Arc;
+
+use patina_core::api::AccessMode;
+use sqlx::SqlitePool;
+
+use crate::auth::limiter::{self, DownloadBudget, Limiter};
+use crate::config::Config;
+use crate::library::LibraryActivity;
+
+#[derive(Clone)]
+pub struct AppState(Arc<Inner>);
+
+pub struct Inner {
+    pub pool: SqlitePool,
+    pub config: Config,
+    /// The mode read at startup. A change in the settings applies on restart.
+    pub access_mode: AccessMode,
+    /// SHA-256 of the self-signed certificate, written into link URLs.
+    pub certificate_fingerprint: Option<String>,
+    pub owner_limiter: Limiter,
+    pub key_limiter: Limiter,
+    pub downloads: DownloadBudget,
+    pub library: LibraryActivity,
+}
+
+impl std::ops::Deref for AppState {
+    type Target = Inner;
+
+    fn deref(&self) -> &Inner {
+        &self.0
+    }
+}
+
+impl AppState {
+    pub fn new(
+        pool: SqlitePool,
+        config: Config,
+        access_mode: AccessMode,
+        certificate_fingerprint: Option<String>,
+    ) -> Self {
+        let key_policy = if access_mode == AccessMode::Public {
+            limiter::CLIENT_KEYS_PUBLIC
+        } else {
+            limiter::CLIENT_KEYS_PRIVATE
+        };
+        Self(Arc::new(Inner {
+            pool,
+            config,
+            access_mode,
+            certificate_fingerprint,
+            owner_limiter: Limiter::new(limiter::OWNER_LOGIN),
+            key_limiter: Limiter::new(key_policy),
+            downloads: DownloadBudget::new(if access_mode == AccessMode::Public {
+                limiter::DOWNLOADS_PUBLIC
+            } else {
+                limiter::DOWNLOADS_PRIVATE
+            }),
+            library: LibraryActivity::default(),
+        }))
+    }
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (\n             SELECT 1 FROM games g, users u\n             WHERE g.id = ? AND u.id = ?\n               AND g.status = 'ready' AND g.is_missing = 0\n               AND NOT EXISTS (SELECT 1 FROM game_files f WHERE f.game_id = g.id AND f.blake3 IS NULL)\n               AND EXISTS (SELECT 1 FROM game_files f WHERE f.game_id = g.id)\n               AND (u.can_see_all_games = 1\n                    OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.id))\n           ) AS \"visible!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "visible!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f9fd7e2f6f119efe3ceed07ca46c455c1c5cf09ee0b04e015d7df78a5e42c291"
+}

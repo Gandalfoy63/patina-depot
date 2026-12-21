@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM admin_sessions WHERE last_seen_at <= ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "aaa0b25897a84a445b73e11a5898bb980bd8471bbd8790d22072daaf8d039ec1"
+}

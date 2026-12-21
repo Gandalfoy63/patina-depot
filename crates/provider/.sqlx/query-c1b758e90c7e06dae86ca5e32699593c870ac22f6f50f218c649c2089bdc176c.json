@@ -1,0 +1,56 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n             (SELECT COUNT(*) FROM games WHERE status = 'review' AND is_missing = 0) AS \"review!: i64\",\n             (SELECT COUNT(*) FROM games WHERE platform = 'pc' AND executable IS NULL AND is_missing = 0) AS \"no_executable!: i64\",\n             (SELECT COUNT(*) FROM games WHERE platform = 'pc' AND setup IS NULL AND status = 'ready' AND is_missing = 0) AS \"no_setup!: i64\",\n             (SELECT COUNT(*) FROM setup_reports WHERE resolved_at IS NULL) AS \"reports!: i64\",\n             (SELECT COUNT(*) FROM games WHERE is_missing = 0) AS \"games!: i64\",\n             (SELECT COALESCE(SUM(f.size_bytes), 0) FROM game_files f JOIN games g ON g.id = f.game_id WHERE g.is_missing = 0) AS \"bytes!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "review!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "no_executable!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "no_setup!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "reports!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "games!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "bytes!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c1b758e90c7e06dae86ca5e32699593c870ac22f6f50f218c649c2089bdc176c"
+}

@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT executable, arguments, setup FROM games WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "executable",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "executable"
+          }
+        }
+      },
+      {
+        "name": "arguments",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "arguments"
+          }
+        }
+      },
+      {
+        "name": "setup",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "setup"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "ffabacffd292f89c85507208abc413b09aacc07b018274dcd989c317bd598156"
+}

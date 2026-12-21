@@ -2,6 +2,7 @@
 import type { GameMetadata } from "./GameMetadata";
 import type { LaunchManifest } from "./LaunchManifest";
 import type { Platform } from "./Platform";
+import type { SetupManifest } from "./SetupManifest";
 import type { Store } from "./Store";
 
 export type GameManifest = { schema_version: number, 
@@ -16,4 +17,8 @@ format: string, store: Store | null, version: string | null, launch: LaunchManif
 /**
  * Relative file path to `blake3:<hex>` checksum.
  */
-checksums: { [key in string]: string }, metadata: GameMetadata, };
+checksums: { [key in string]: string }, metadata: GameMetadata, 
+/**
+ * Steps run once after install, such as redistributable installers.
+ */
+setup: SetupManifest | null, };

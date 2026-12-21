@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE game_files SET blake3 = ? WHERE game_id = ? AND path = ? AND size_bytes = ? AND modified_at = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "37f66dfbae075083b959c58c7cb7c4aed5425af6b8a0c7bdafa83e5df6b7b5e5"
+}
