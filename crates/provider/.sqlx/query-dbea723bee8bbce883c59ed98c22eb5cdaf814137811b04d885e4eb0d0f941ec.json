@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!\", game_key, taken_at, size_bytes, format, checksum FROM screenshots\n           WHERE user_id = ?1 AND (?2 IS NULL OR game_key = ?2)\n           ORDER BY taken_at DESC LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "screenshots",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "screenshots",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "taken_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "screenshots",
+            "name": "taken_at"
+          }
+        }
+      },
+      {
+        "name": "size_bytes",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "screenshots",
+            "name": "size_bytes"
+          }
+        }
+      },
+      {
+        "name": "format",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "screenshots",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "name": "checksum",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "screenshots",
+            "name": "checksum"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "dbea723bee8bbce883c59ed98c22eb5cdaf814137811b04d885e4eb0d0f941ec"
+}

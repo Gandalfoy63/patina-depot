@@ -12,7 +12,11 @@ export type Settings = { language: Language, is_onboarded: boolean, start_with_o
 /**
  * An imported theme over the base, by id.
  */
-custom_theme_id: string | null, hide_adult_content: boolean, 
+custom_theme_id: string | null, 
+/**
+ * Keep every screenshot on the linked Depot. Off until turned on.
+ */
+sync_screenshots: boolean, hide_adult_content: boolean, 
 /**
  * The emulator each platform uses, by id. Missing platforms use the default.
  */

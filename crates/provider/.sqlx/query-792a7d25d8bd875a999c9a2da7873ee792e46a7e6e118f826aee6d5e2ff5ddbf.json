@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT coalesce(sum(size_bytes), 0) AS \"used!: i64\" FROM screenshots WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "used!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "792a7d25d8bd875a999c9a2da7873ee792e46a7e6e118f826aee6d5e2ff5ddbf"
+}

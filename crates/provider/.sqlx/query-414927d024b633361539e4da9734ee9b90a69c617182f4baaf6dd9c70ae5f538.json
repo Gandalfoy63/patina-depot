@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO screenshots (id, user_id, game_key, taken_at, uploaded_at, size_bytes, format, checksum)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "414927d024b633361539e4da9734ee9b90a69c617182f4baaf6dd9c70ae5f538"
+}

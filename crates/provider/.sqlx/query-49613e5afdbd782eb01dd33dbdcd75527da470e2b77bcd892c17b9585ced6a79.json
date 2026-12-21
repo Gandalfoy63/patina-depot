@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT format FROM screenshots WHERE id = ? AND user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "format",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "screenshots",
+            "name": "format"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "49613e5afdbd782eb01dd33dbdcd75527da470e2b77bcd892c17b9585ced6a79"
+}

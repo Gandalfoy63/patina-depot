@@ -2003,6 +2003,151 @@ mod live_events {
     }
 }
 
+mod screenshots {
+    use super::*;
+    use patina_core::screenshots::{DepotScreenshot, ImageFormat, SCREENSHOT_CHECKSUM_HEADER};
+
+    const GAME: &str = "pc%3Aceleste";
+
+    fn sha256(bytes: &[u8]) -> String {
+        use sha2::Digest;
+        sha2::Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    fn delete_request(uri: &str, key: &str) -> Request<Body> {
+        Request::delete(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .body(Body::empty())
+            .unwrap()
+    }
+
+    fn upload(key: &str, bytes: &[u8], taken_at: i64) -> Request<Body> {
+        Request::post(format!(
+            "/api/v1/screenshots?game_key={GAME}&taken_at={taken_at}"
+        ))
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .header(SCREENSHOT_CHECKSUM_HEADER, sha256(bytes))
+        .body(Body::from(bytes.to_vec()))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn screenshots_are_private_images() {
+        let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+        let session = depot.sign_in().await;
+        let alex = new_key(&depot, &session, "alex").await.secret;
+        let sam = new_key(&depot, &session, "sam").await.secret;
+        let png = b"\x89PNG\r\n\x1a\n picture data".to_vec();
+
+        let response = depot.send(upload(&alex, &png, 1_700_000_000)).await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let stored: DepotScreenshot = body(response).await;
+        assert_eq!(stored.format, ImageFormat::Png);
+        assert_eq!(stored.game_key, "pc:celeste");
+        let again = depot.send(upload(&alex, &png, 1_700_000_000)).await;
+        assert_eq!(
+            again.status(),
+            StatusCode::OK,
+            "the same picture is kept once"
+        );
+
+        let listed: Vec<DepotScreenshot> = body(
+            depot
+                .send(client_request(
+                    &format!("/api/v1/screenshots?game_key={GAME}"),
+                    &alex,
+                ))
+                .await,
+        )
+        .await;
+        assert_eq!(listed, std::slice::from_ref(&stored));
+        let file_uri = format!("/api/v1/screenshots/{}/file", stored.id);
+        let response = depot.send(client_request(&file_uri, &alex)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE).unwrap(),
+            "image/png"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get(header::X_CONTENT_TYPE_OPTIONS)
+                .unwrap(),
+            "nosniff"
+        );
+
+        let others: Vec<DepotScreenshot> = body(
+            depot
+                .send(client_request("/api/v1/screenshots", &sam))
+                .await,
+        )
+        .await;
+        assert!(others.is_empty());
+        assert_eq!(
+            depot.send(client_request(&file_uri, &sam)).await.status(),
+            StatusCode::NOT_FOUND
+        );
+        let response = depot
+            .send(delete_request(
+                &format!("/api/v1/screenshots/{}", stored.id),
+                &sam,
+            ))
+            .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::NOT_FOUND,
+            "only its person deletes it"
+        );
+
+        let response = depot
+            .send(delete_request(
+                &format!("/api/v1/screenshots/{}", stored.id),
+                &alex,
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            depot.send(client_request(&file_uri, &alex)).await.status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn refuses_files_that_are_not_pictures() {
+        let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+        let session = depot.sign_in().await;
+        let alex = new_key(&depot, &session, "alex").await.secret;
+        let svg = b"<svg onload=alert(1)></svg>".to_vec();
+        let response = depot.send(upload(&alex, &svg, 1_700_000_000)).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let png = b"\x89PNG\r\n\x1a\n picture data".to_vec();
+        let response = depot.send(upload(&alex, &png, 100)).await;
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "a wrong clock"
+        );
+        let mut wrong = upload(&alex, &png, 1_700_000_000);
+        wrong
+            .headers_mut()
+            .insert(SCREENSHOT_CHECKSUM_HEADER, "0".repeat(64).parse().unwrap());
+        assert_eq!(
+            depot.send(wrong).await.status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        let listed: Vec<DepotScreenshot> = body(
+            depot
+                .send(client_request("/api/v1/screenshots", &alex))
+                .await,
+        )
+        .await;
+        assert!(listed.is_empty());
+    }
+}
+
 mod saves {
     use super::*;
     use patina_core::saves::{SAVE_CHECKSUM_HEADER, SaveSnapshot};

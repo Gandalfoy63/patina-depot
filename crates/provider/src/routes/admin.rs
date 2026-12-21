@@ -269,6 +269,7 @@ async fn delete_user(
         return Err(ApiError::NotFound);
     }
     crate::routes::saves::remove_user_saves(&state, user_id).await;
+    crate::routes::screenshots::remove_user_screenshots(&state, user_id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

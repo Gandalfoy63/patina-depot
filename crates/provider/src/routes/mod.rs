@@ -10,5 +10,6 @@ pub mod lan;
 pub mod library;
 pub mod requests;
 pub mod saves;
+pub mod screenshots;
 pub mod social;
 pub mod storage;
