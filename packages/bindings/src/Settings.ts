@@ -37,4 +37,12 @@ predownload_updates: boolean,
  * Desktop notifications, per kind. The notification center keeps
  * every entry either way.
  */
-notify_requests: boolean, notify_updates: boolean, notify_alerts: boolean, };
+notify_requests: boolean, notify_updates: boolean, notify_alerts: boolean, 
+/**
+ * Snapshot a PC game's saves after each session.
+ */
+back_up_saves: boolean, 
+/**
+ * Send snapshots to the linked Depot and restore newer ones before a launch.
+ */
+sync_saves: boolean, };

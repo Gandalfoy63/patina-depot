@@ -3856,6 +3856,7 @@ dependencies = [
  "patina-importers",
  "patina-metadata",
  "patina-recommend",
+ "patina-saves",
  "patina-search",
  "rcgen",
  "reqwest",
