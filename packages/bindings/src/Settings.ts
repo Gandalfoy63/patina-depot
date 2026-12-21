@@ -126,7 +126,11 @@ clip_hotkey: string,
 /**
  * Record the game's sound with the clip, where the recorder can.
  */
-clip_audio: boolean, notify_friends: boolean, 
+clip_audio: boolean, 
+/**
+ * The in-game overlay opens on its shortcut or the Home button.
+ */
+overlay_enabled: boolean, overlay_hotkey: string, notify_friends: boolean, 
 /**
  * Desktop notifications for chat messages.
  */
