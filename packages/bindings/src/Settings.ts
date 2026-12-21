@@ -106,7 +106,27 @@ rumble_strength: number,
 /**
  * Play without recording playtime, presence or activity.
  */
-pause_tracking: boolean, notify_friends: boolean, 
+pause_tracking: boolean, 
+/**
+ * Keep a replay buffer while a game runs. Off until the user turns it on.
+ */
+clips_enabled: boolean, 
+/**
+ * Seconds the replay buffer holds, `MIN_CLIP_SECONDS` to `MAX_CLIP_SECONDS`.
+ */
+clip_seconds: number, 
+/**
+ * Save a clip when a tracked achievement unlocks.
+ */
+clip_on_achievement: boolean, 
+/**
+ * Global shortcut that saves a clip, such as `Alt+F10`; empty for none.
+ */
+clip_hotkey: string, 
+/**
+ * Record the game's sound with the clip, where the recorder can.
+ */
+clip_audio: boolean, notify_friends: boolean, 
 /**
  * Desktop notifications for chat messages.
  */

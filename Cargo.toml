@@ -48,6 +48,7 @@ tar = "0.4.47"
 tauri-plugin-autostart = "2.7.0"
 tauri-plugin-deep-link = "2.6.3"
 tauri-plugin-dialog = "2.9.0"
+tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-notification = "2.8.1"
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
@@ -61,6 +62,7 @@ tokio-tungstenite = { version = "0.29.0", default-features = false, features = [
 rustls-platform-verifier = "0.7.1"
 poise = { version = "0.7.1", default-features = false, features = ["cache"] }
 serenity = { version = "0.12.5", default-features = false, features = ["builder", "cache", "client", "gateway", "http", "model", "native_tls_backend", "utils"] }
+rustix = { version = "1.1.6", default-features = false, features = ["process", "std"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "multipart", "query", "rustls", "stream"] }
 sevenz-rust2 = { version = "0.28.0", default-features = false }
 sha1 = "0.11.0"
