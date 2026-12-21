@@ -1555,3 +1555,336 @@ async fn a_new_build_becomes_the_update_and_the_previous_one_stays() {
         "a game's only build stays"
     );
 }
+
+fn client_json(method: Method, uri: &str, key: &str, value: Option<&Value>) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(value.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+        .unwrap()
+}
+
+impl Library {
+    async fn ask(&self, key: &str, value: Value) -> Response<Body> {
+        self.depot
+            .send(client_json(
+                Method::POST,
+                "/api/v1/requests",
+                key,
+                Some(&value),
+            ))
+            .await
+    }
+
+    async fn followed(&self, key: &str) -> Vec<patina_core::requests::DepotRequest> {
+        body(
+            self.depot
+                .send(client_request("/api/v1/requests", key))
+                .await,
+        )
+        .await
+    }
+
+    async fn owner_requests(&self) -> Vec<patina_core::requests::AdminRequest> {
+        body(
+            self.depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/requests",
+                    &self.session,
+                    None,
+                ))
+                .await,
+        )
+        .await
+    }
+
+    async fn owner_action(&self, request_id: i64, action: &str, value: Value) -> StatusCode {
+        self.depot
+            .send(admin_request(
+                Method::POST,
+                &format!("/api/v1/admin/requests/{request_id}/{action}"),
+                &self.session,
+                Some(&value),
+            ))
+            .await
+            .status()
+    }
+
+    async fn set_access(&self, user_id: i64, game_ids: &[&str]) {
+        let response = self
+            .depot
+            .send(admin_request(
+                Method::PUT,
+                &format!("/api/v1/admin/users/{user_id}/access"),
+                &self.session,
+                Some(&json!({ "can_see_all_games": false, "game_ids": game_ids })),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+}
+
+#[tokio::test]
+async fn a_request_goes_from_asked_to_ready_and_grants_the_game() {
+    use patina_core::requests::{OpenRequest, RequestKind, RequestStatus};
+    let library = library().await;
+    let alex = new_key(&library.depot, &library.session, "alex").await;
+    let users: Vec<DepotUser> = body(
+        library
+            .depot
+            .send(admin_request(
+                Method::GET,
+                "/api/v1/admin/users",
+                &library.session,
+                None,
+            ))
+            .await,
+    )
+    .await;
+    for user in &users {
+        library.set_access(user.id, &[]).await;
+    }
+    let celeste = json!({
+        "kind": "game", "title": "Celeste", "platform": "pc",
+        "catalog_key": "steam:504230", "note": "For the weekend."
+    });
+
+    let response = library.ask(&library.key, celeste.clone()).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let asked: patina_core::requests::DepotRequest = body(response).await;
+    assert_eq!(asked.status, RequestStatus::Requested);
+    assert!(asked.is_requester);
+    assert_eq!(asked.events.len(), 1);
+    let again: patina_core::requests::DepotRequest =
+        body(library.ask(&library.key, celeste).await).await;
+    assert_eq!(
+        (again.id, again.follower_count),
+        (asked.id, 1),
+        "a double click asks once"
+    );
+
+    // Alex finds the open request, then joins it by name alone.
+    let open: Option<OpenRequest> = body(
+        library
+            .depot
+            .send(client_request(
+                "/api/v1/requests/open?catalog_key=steam:504230",
+                &alex.secret,
+            ))
+            .await,
+    )
+    .await;
+    assert_eq!(open.map(|open| open.id), Some(asked.id));
+    let joined: patina_core::requests::DepotRequest = body(
+        library
+            .ask(
+                &alex.secret,
+                json!({ "kind": "game", "title": " celeste ", "platform": "pc" }),
+            )
+            .await,
+    )
+    .await;
+    assert_eq!(joined.id, asked.id);
+    assert!(!joined.is_requester);
+    assert_eq!(joined.follower_count, 2);
+
+    // Nobody sees or withdraws a request they do not follow.
+    let response = library
+        .depot
+        .send(client_json(
+            Method::DELETE,
+            "/api/v1/requests/9999",
+            &alex.secret,
+            None,
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let response = library
+        .depot
+        .send(
+            Request::get("/api/v1/requests")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let response = library
+        .depot
+        .send(
+            Request::get("/api/v1/admin/requests")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    let owner_view = library.owner_requests().await;
+    assert_eq!(owner_view.len(), 1);
+    let names: Vec<_> = owner_view[0]
+        .followers
+        .iter()
+        .map(|follower| (follower.is_requester, follower.note.clone()))
+        .collect();
+    assert_eq!(
+        names,
+        vec![(true, Some("For the weekend.".to_owned())), (false, None)]
+    );
+
+    assert_eq!(
+        library.owner_action(asked.id, "approve", json!({})).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        library.owner_action(asked.id, "approve", json!({})).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        library.owner_action(asked.id, "fulfil", json!({})).await,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "a game request needs its game"
+    );
+    let quest = library.publish_pc_game().await;
+    assert!(library.client_games().await.is_empty());
+    assert_eq!(
+        library
+            .owner_action(asked.id, "fulfil", json!({ "game_id": quest }))
+            .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        library.client_games().await.len(),
+        1,
+        "fulfilling grants the game"
+    );
+    let ready = &library.followed(&alex.secret).await[0];
+    assert_eq!(ready.status, RequestStatus::Ready);
+    assert_eq!(ready.game_id.as_deref(), Some(quest.as_str()));
+    let steps: Vec<_> = ready.events.iter().map(|event| event.status).collect();
+    assert_eq!(
+        steps,
+        vec![
+            RequestStatus::Requested,
+            RequestStatus::Approved,
+            RequestStatus::Ready
+        ]
+    );
+    assert_eq!(
+        library.owner_action(asked.id, "decline", json!({})).await,
+        StatusCode::CONFLICT
+    );
+
+    // A game the person can already download is not requested again.
+    let response = library
+        .ask(
+            &library.key,
+            json!({ "kind": "game", "title": "Patina Quest", "platform": "pc" }),
+        )
+        .await;
+    assert_eq!(error_code(response).await, ApiErrorCode::Conflict);
+    let response = library
+        .ask(
+            &library.key,
+            json!({ "kind": "game", "title": "", "platform": "pc" }),
+        )
+        .await;
+    assert_eq!(error_code(response).await, ApiErrorCode::InvalidInput);
+
+    // Withdrawn by its only follower, a request is cancelled.
+    let hades: patina_core::requests::DepotRequest = body(
+        library
+            .ask(
+                &library.key,
+                json!({ "kind": "game", "title": "Hades", "platform": "pc" }),
+            )
+            .await,
+    )
+    .await;
+    let response = library
+        .depot
+        .send(client_json(
+            Method::DELETE,
+            &format!("/api/v1/requests/{}", hades.id),
+            &library.key,
+            None,
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let cancelled = library
+        .owner_requests()
+        .await
+        .into_iter()
+        .find(|request| request.id == hades.id)
+        .unwrap();
+    assert_eq!(cancelled.status, RequestStatus::Cancelled);
+
+    // A declined system file request shows the owner's reason.
+    let bios: patina_core::requests::DepotRequest = body(
+        library
+            .ask(
+                &alex.secret,
+                json!({ "kind": "system_file", "platform": "ps2", "system_kind": "ps2_bios" }),
+            )
+            .await,
+    )
+    .await;
+    assert_eq!(bios.kind, RequestKind::SystemFile);
+    let dashboard: patina_core::api::Dashboard = body(
+        library
+            .depot
+            .send(admin_request(
+                Method::GET,
+                "/api/v1/admin/dashboard",
+                &library.session,
+                None,
+            ))
+            .await,
+    )
+    .await;
+    assert_eq!(dashboard.pending.requests_to_approve, 1);
+    assert_eq!(
+        library
+            .owner_action(
+                bios.id,
+                "decline",
+                json!({ "reason": "Dump it from your console." })
+            )
+            .await,
+        StatusCode::NO_CONTENT
+    );
+    let declined = library
+        .followed(&alex.secret)
+        .await
+        .into_iter()
+        .find(|request| request.id == bios.id)
+        .unwrap();
+    assert_eq!(declined.status, RequestStatus::Declined);
+    assert_eq!(
+        declined.decline_reason.as_deref(),
+        Some("Dump it from your console.")
+    );
+}
+
+#[tokio::test]
+async fn one_person_follows_a_bounded_number_of_open_requests() {
+    use patina_core::requests::MAX_OPEN_REQUESTS_PER_PERSON;
+    let library = library().await;
+    for number in 0..MAX_OPEN_REQUESTS_PER_PERSON {
+        let response = library
+            .ask(
+                &library.key,
+                json!({ "kind": "game", "title": format!("Game {number}"), "platform": "pc" }),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+    }
+    let response = library
+        .ask(
+            &library.key,
+            json!({ "kind": "game", "title": "One more", "platform": "pc" }),
+        )
+        .await;
+    assert_eq!(error_code(response).await, ApiErrorCode::Conflict);
+}

@@ -578,6 +578,7 @@ async fn dashboard(State(state): State<AppState>, _owner: Owner) -> ApiResult<Js
             games_without_executable: count(pending.no_executable),
             games_without_setup: count(pending.no_setup),
             setup_reports: count(pending.reports),
+            requests_to_approve: crate::requests::count_to_approve(&state.pool).await?,
         },
         library: load_status(&state).await?,
         game_count: count(pending.games),

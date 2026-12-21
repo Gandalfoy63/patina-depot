@@ -274,3 +274,42 @@ imports-dialog-title = Importer un jeu
 imports-dialog-help = Vérifiez ce qu'est { $name }. Le jeu attend ensuite dans Jeux que vous le rendiez disponible.
 imports-choose-platform = Choisir une plateforme
 imports-choose-format = Choisir un format
+
+## Requests
+nav-requests = Demandes
+requests-description = Les jeux et fichiers système demandés. Acceptez ce que vous allez récupérer, puis marquez-le prêt avec le jeu correspondant : chaque personne qui l'a demandé y a accès.
+requests-error = Impossible de charger les demandes
+requests-empty = Aucune demande
+requests-empty-help = Chacun demande des jeux depuis Découvrir dans son launcher.
+requests-to-answer = À traiter
+requests-in-progress = En cours
+requests-closed = Terminées
+pending-requests = { $count ->
+    [one] 1 demande à traiter
+   *[other] { $count } demandes à traiter
+}
+action-approve-request = Accepter
+action-decline = Refuser
+action-mark-ready = Marquer prêt
+request-asked-by = Demandé par { $name } le { $date }
+request-followed-by = { $name } le veut aussi, depuis le { $date }
+request-no-followers = Plus personne ne suit cette demande.
+request-reason = Raison donnée : { $reason }
+request-status-requested = Demandé
+request-status-approved = Accepté
+request-status-searching = Recherche
+request-status-found = Trouvé
+request-status-downloading = Téléchargement
+request-status-importing = Import
+request-status-ready = Prêt
+request-status-declined = Refusé
+request-status-cancelled = Retiré
+fulfil-title = Marquer { $title } comme prêt
+fulfil-help-game = Choisissez le jeu qui répond à cette demande. Chaque personne qui l'a demandé y a accès.
+fulfil-help-system = Les fichiers système sont accessibles à qui peut jouer à un jeu de la plateforme. Vérifiez d'abord que le fichier est dans le dossier système de la plateforme.
+fulfil-game = Jeu
+fulfil-choose = Choisir un jeu
+fulfil-no-games = Aucun jeu sur le Depot pour l'instant. Importez d'abord le jeu.
+decline-title = Refuser { $title } ?
+decline-reason = Raison
+decline-reason-help = Facultatif. Affichée à chaque personne qui l'a demandé.

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.title FROM games g JOIN users u ON u.id = ?\n           WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0 AND g.platform = ?\n             AND (u.can_see_all_games = 1\n                  OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.family_id))",
+  "describe": {
+    "columns": [
+      {
+        "name": "title",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9c83443010cba4e93d12ccf91d4c2e749aa794940594cd4826bc89aeea11232c"
+}

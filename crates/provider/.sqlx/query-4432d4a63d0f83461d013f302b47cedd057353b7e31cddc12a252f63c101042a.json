@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT request_id, status, at FROM request_events\n           WHERE request_id IN (SELECT value FROM json_each(?)) ORDER BY at, id",
+  "describe": {
+    "columns": [
+      {
+        "name": "request_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "request_events",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "request_events",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "request_events",
+            "name": "at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4432d4a63d0f83461d013f302b47cedd057353b7e31cddc12a252f63c101042a"
+}

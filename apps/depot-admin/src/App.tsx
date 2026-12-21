@@ -6,6 +6,7 @@ import { keys } from "./lib/queries";
 import { Dashboard } from "./screens/Dashboard";
 import { Games } from "./screens/Games";
 import { Imports } from "./screens/Imports";
+import { Requests } from "./screens/Requests";
 import { Settings } from "./screens/Settings";
 import { SetupReports } from "./screens/SetupReports";
 import { Shell } from "./screens/Shell";
@@ -51,6 +52,7 @@ function Gate() {
         <Route path="games" element={<Games />} />
         <Route path="imports" element={<Imports />} />
         <Route path="users" element={<Users />} />
+        <Route path="requests" element={<Requests />} />
         <Route path="setup-reports" element={<SetupReports />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />

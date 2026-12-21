@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!\" FROM requests\n           WHERE kind = ? AND platform = ?\n             AND status NOT IN ('ready', 'declined', 'cancelled')\n             AND (match_key = ? OR (catalog_key IS NOT NULL AND catalog_key = ?))\n           ORDER BY created_at LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0b9bc5226ba03fddf2814bafdd4ca043082f9f03c8ef4987eacfc2e84fdca5a4"
+}

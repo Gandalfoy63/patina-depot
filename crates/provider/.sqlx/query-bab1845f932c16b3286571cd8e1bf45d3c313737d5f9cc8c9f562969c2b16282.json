@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO request_followers (request_id, user_id, is_requester, note, followed_at) VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "bab1845f932c16b3286571cd8e1bf45d3c313737d5f9cc8c9f562969c2b16282"
+}

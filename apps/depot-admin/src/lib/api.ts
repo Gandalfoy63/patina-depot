@@ -1,4 +1,5 @@
 import type { AdminGame } from "@patina/bindings/AdminGame";
+import type { AdminRequest } from "@patina/bindings/AdminRequest";
 import type { AdminSession } from "@patina/bindings/AdminSession";
 import type { AdminSystemFile } from "@patina/bindings/AdminSystemFile";
 import type { ApiErrorBody } from "@patina/bindings/ApiErrorBody";
@@ -170,6 +171,12 @@ export const api = {
   updateSettings: (settings: UpdateSettingsRequest) =>
     request<DepotSettings>("PUT", "/settings", settings),
   setupReports: () => request<SetupReport[]>("GET", "/setup-reports"),
+  requests: () => request<AdminRequest[]>("GET", "/requests"),
+  approveRequest: (requestId: number) => request<void>("POST", `/requests/${requestId}/approve`),
+  declineRequest: (requestId: number, reason: string | null) =>
+    request<void>("POST", `/requests/${requestId}/decline`, { reason }),
+  fulfilRequest: (requestId: number, gameId: string | null) =>
+    request<void>("POST", `/requests/${requestId}/fulfil`, { game_id: gameId }),
   acceptSetupReport: (reportId: number) => request<void>("POST", `/setup-reports/${reportId}`),
   dismissSetupReport: (reportId: number) => request<void>("DELETE", `/setup-reports/${reportId}`),
   imports: () => request<ImportInbox>("GET", "/imports"),

@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   FolderInput,
   Gamepad2,
+  Inbox,
   LayoutDashboard,
   LogOut,
   type LucideIcon,
@@ -40,6 +41,12 @@ export function Shell({ username }: { username: string }) {
     },
     { to: "/imports", label: t("nav-imports"), icon: FolderInput },
     { to: "/users", label: t("nav-users"), icon: Users },
+    {
+      to: "/requests",
+      label: t("nav-requests"),
+      icon: Inbox,
+      count: pending?.requests_to_approve,
+    },
     {
       to: "/setup-reports",
       label: t("nav-setup-reports"),

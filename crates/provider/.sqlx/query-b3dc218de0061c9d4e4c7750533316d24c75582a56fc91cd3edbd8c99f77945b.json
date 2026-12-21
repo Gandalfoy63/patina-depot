@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT family_id FROM games WHERE (id = ?1 OR family_id = ?1) AND kind = 'game' LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "family_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "family_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b3dc218de0061c9d4e4c7750533316d24c75582a56fc91cd3edbd8c99f77945b"
+}

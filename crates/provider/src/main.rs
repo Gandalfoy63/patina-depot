@@ -15,6 +15,7 @@ mod error;
 mod health;
 mod imports;
 mod library;
+mod requests;
 mod routes;
 mod server;
 mod state;

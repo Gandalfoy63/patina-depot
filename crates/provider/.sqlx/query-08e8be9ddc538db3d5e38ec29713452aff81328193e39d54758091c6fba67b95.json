@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"count!: i64\" FROM request_followers f JOIN requests r ON r.id = f.request_id\n           WHERE f.user_id = ? AND r.status NOT IN ('ready', 'declined', 'cancelled')",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "08e8be9ddc538db3d5e38ec29713452aff81328193e39d54758091c6fba67b95"
+}

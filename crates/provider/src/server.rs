@@ -36,9 +36,12 @@ pub fn router(state: AppState) -> Router {
     // stream to disk under the import size cap.
     let limited = Router::new()
         .merge(routes::client::router())
+        .merge(routes::requests::client_router())
         .nest(
             "/admin",
-            routes::admin::router().merge(routes::library::router()),
+            routes::admin::router()
+                .merge(routes::library::router())
+                .merge(routes::requests::admin_router()),
         )
         .layer(RequestBodyLimitLayer::new(MAX_JSON_BODY_BYTES));
     let api = limited

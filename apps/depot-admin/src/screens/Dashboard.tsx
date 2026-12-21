@@ -80,6 +80,11 @@ export function Dashboard() {
     dashboard.data;
   const todo = [
     {
+      count: pending.requests_to_approve,
+      label: t("pending-requests", { count: pending.requests_to_approve }),
+      to: "/requests",
+    },
+    {
       count: pending.games_to_review,
       label: t("pending-review", { count: pending.games_to_review }),
       to: "/games?status=review",

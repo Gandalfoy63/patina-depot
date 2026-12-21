@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO user_games (user_id, game_id)\n             SELECT f.user_id, ? FROM request_followers f JOIN users u ON u.id = f.user_id\n             WHERE f.request_id = ? AND u.can_see_all_games = 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "964a43d803877fe60ef22dba75adc4a5e68b022e7b722f3132304aeea0f96e3f"
+}

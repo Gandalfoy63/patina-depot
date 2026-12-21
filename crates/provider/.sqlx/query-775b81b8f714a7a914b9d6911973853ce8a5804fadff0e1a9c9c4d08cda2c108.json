@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE requests SET decline_reason = ?, progress = NULL WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "775b81b8f714a7a914b9d6911973853ce8a5804fadff0e1a9c9c4d08cda2c108"
+}

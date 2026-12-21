@@ -274,3 +274,42 @@ imports-dialog-title = Import a game
 imports-dialog-help = Check what { $name } is. The game then waits in Games for you to make it available.
 imports-choose-platform = Choose a platform
 imports-choose-format = Choose a format
+
+## Requests
+nav-requests = Requests
+requests-description = Games and system files people asked for. Approve what you will get, then mark it ready with the game that answers it: everyone who asked gets access.
+requests-error = Could not load requests
+requests-empty = No requests
+requests-empty-help = People ask for games from Discover in their launcher.
+requests-to-answer = To answer
+requests-in-progress = In progress
+requests-closed = Closed
+pending-requests = { $count ->
+    [one] 1 request to answer
+   *[other] { $count } requests to answer
+}
+action-approve-request = Approve
+action-decline = Decline
+action-mark-ready = Mark ready
+request-asked-by = Asked by { $name } on { $date }
+request-followed-by = { $name } also wants it, since { $date }
+request-no-followers = Nobody follows this request any more.
+request-reason = Reason given: { $reason }
+request-status-requested = Requested
+request-status-approved = Approved
+request-status-searching = Searching
+request-status-found = Found
+request-status-downloading = Downloading
+request-status-importing = Importing
+request-status-ready = Ready
+request-status-declined = Declined
+request-status-cancelled = Withdrawn
+fulfil-title = Mark { $title } ready
+fulfil-help-game = Choose the game that answers this request. Everyone who asked gets access to it.
+fulfil-help-system = People get system files when they can play a game of the platform. Make sure the file is in the platform's system folder first.
+fulfil-game = Game
+fulfil-choose = Choose a game
+fulfil-no-games = No games on the Depot yet. Import the game first.
+decline-title = Decline { $title }?
+decline-reason = Reason
+decline-reason-help = Optional. Shown to everyone who asked.

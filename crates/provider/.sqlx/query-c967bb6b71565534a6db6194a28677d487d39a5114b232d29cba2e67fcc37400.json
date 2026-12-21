@@ -1,0 +1,177 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!\", r.kind, r.title, r.platform, r.catalog_key, r.system_kind, r.status,\n                  r.progress, r.game_id, r.decline_reason, r.created_at, r.updated_at,\n                  f.is_requester AS \"is_requester: bool\",\n                  (SELECT COUNT(*) FROM request_followers c WHERE c.request_id = r.id) AS \"follower_count!: i64\"\n           FROM requests r JOIN request_followers f ON f.request_id = r.id AND f.user_id = ?\n           ORDER BY r.updated_at DESC, r.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "platform",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "name": "catalog_key",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "catalog_key"
+          }
+        }
+      },
+      {
+        "name": "system_kind",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "system_kind"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "progress",
+        "ordinal": 7,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "progress"
+          }
+        }
+      },
+      {
+        "name": "game_id",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "game_id"
+          }
+        }
+      },
+      {
+        "name": "decline_reason",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "decline_reason"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "is_requester: bool",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "request_followers",
+            "name": "is_requester"
+          }
+        }
+      },
+      {
+        "name": "follower_count!: i64",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c967bb6b71565534a6db6194a28677d487d39a5114b232d29cba2e67fcc37400"
+}

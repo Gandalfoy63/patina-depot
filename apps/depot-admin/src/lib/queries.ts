@@ -12,6 +12,7 @@ export const keys = {
   users: ["users"] as const,
   settings: ["settings"] as const,
   setupReports: ["setup-reports"] as const,
+  requests: ["requests"] as const,
   imports: ["imports"] as const,
 };
 
