@@ -1,0 +1,17 @@
+# Only sources go into the build context: no build output, secrets or local data.
+**/target
+**/node_modules
+**/dist
+release
+screenshots
+.git
+.githooks
+.claude
+.env
+.env.*
+!.env.example
+secrets
+**/*.pem
+**/*.key
+**/prod.keys
+**/title.keys

@@ -1,0 +1,28 @@
+# Patina Depot. Start: docker compose up -d
+# Then set the owner password: docker compose exec depot patina-depot owner set <name>
+# Settings come from the host environment (see .env.example); nothing secret is written here.
+services:
+  depot:
+    build: .
+    image: patina-depot
+    restart: unless-stopped
+    ports:
+      - "${PATINA_DEPOT_PORT:-8787}:8787"
+    environment:
+      PATINA_DEPOT_STORAGE_PATHS: /games
+      PATINA_DEPOT_PUBLIC_URL: ${PATINA_DEPOT_PUBLIC_URL:?set PATINA_DEPOT_PUBLIC_URL, such as https://192.168.1.20:8787}
+      PATINA_DEPOT_LOG: ${PATINA_DEPOT_LOG:-info}
+    volumes:
+      - depot-data:/data
+      # Games are only read: the Depot never writes into the library.
+      - ${PATINA_DEPOT_GAMES:?set PATINA_DEPOT_GAMES to the folder holding your games}:/games:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  depot-data:

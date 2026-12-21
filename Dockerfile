@@ -1,0 +1,47 @@
+# Patina Depot: the server and its admin UI in one image.
+# Build: docker build -t patina-depot .
+# Secrets never go in the image: TLS files come from Docker secrets, the owner
+# password is set at run time with `patina-depot owner set`.
+
+FROM node:26.15.1-trixie-slim AS admin
+WORKDIR /src
+# Node 25 and later ship without corepack: install the pnpm version package.json pins.
+RUN npm install --global pnpm@12.28.0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml biome.json ./
+COPY apps/depot-admin/package.json apps/depot-admin/
+COPY packages/ui/package.json packages/ui/
+COPY packages/bindings/package.json packages/bindings/
+RUN pnpm install --frozen-lockfile --filter @patina/depot-admin...
+COPY apps/depot-admin apps/depot-admin
+COPY packages packages
+RUN pnpm --filter @patina/depot-admin build
+
+FROM rust:1.100.1-trixie AS server
+WORKDIR /src
+# aws-lc-rs builds its C library with cmake.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake clang \
+    && rm -rf /var/lib/apt/lists/*
+COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
+COPY crates crates
+# Queries are checked against the committed .sqlx data, without a database.
+ENV SQLX_OFFLINE=true
+RUN cargo build --release --locked -p patina-provider \
+    && cp target/release/patina-depot /usr/local/bin/patina-depot
+
+FROM debian:trixie-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin patina \
+    && mkdir -p /data && chown patina:patina /data
+COPY --from=server /usr/local/bin/patina-depot /usr/local/bin/patina-depot
+COPY --from=admin /src/apps/depot-admin/dist /app/admin
+ENV PATINA_DEPOT_BIND_ADDR=0.0.0.0:8787 \
+    PATINA_DEPOT_DATA_DIR=/data \
+    PATINA_DEPOT_ADMIN_DIR=/app/admin \
+    PATINA_DEPOT_LOG=info
+USER patina
+VOLUME /data
+EXPOSE 8787
+ENTRYPOINT ["patina-depot"]
