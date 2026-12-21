@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT 1 AS \"allowed!: i64\" FROM client_keys k JOIN users u ON u.id = k.user_id\n           WHERE k.id = ? AND k.revoked_at IS NULL AND u.disabled_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "allowed!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "aed43ad0d292f56af565f5d2653d5b1bb059ba7f0a557ae7cd11f6a4f0bb54b4"
+}

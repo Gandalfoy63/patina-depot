@@ -5,4 +5,8 @@ export type DepotUser = { id: number, username: string, display_name: string, is
 /**
  * When false, the user sees only `game_ids`.
  */
-can_see_all_games: boolean, game_ids: Array<string>, };
+can_see_all_games: boolean, game_ids: Array<string>, 
+/**
+ * Their launchers show the Depot's health alerts.
+ */
+receives_alerts: boolean, };

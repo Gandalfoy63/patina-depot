@@ -156,6 +156,7 @@ export const api = {
     request<DepotUser>("PATCH", `/users/${userId}`, {
       display_name: null,
       is_disabled: null,
+      receives_alerts: null,
       ...change,
     } satisfies UpdateUserRequest),
   deleteUser: (userId: number) => request<void>("DELETE", `/users/${userId}`),

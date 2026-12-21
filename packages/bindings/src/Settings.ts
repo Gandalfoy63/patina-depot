@@ -32,4 +32,9 @@ download_speed_limit: number,
 /**
  * Download new Depot builds of installed games in the background.
  */
-predownload_updates: boolean, };
+predownload_updates: boolean, 
+/**
+ * Desktop notifications, per kind. The notification center keeps
+ * every entry either way.
+ */
+notify_requests: boolean, notify_updates: boolean, notify_alerts: boolean, };

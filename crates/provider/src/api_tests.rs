@@ -1888,3 +1888,103 @@ async fn one_person_follows_a_bounded_number_of_open_requests() {
         .await;
     assert_eq!(error_code(response).await, ApiErrorCode::Conflict);
 }
+
+mod live_events {
+    use super::*;
+    use futures_util::StreamExt;
+    use patina_core::events::LiveEvent;
+    use patina_core::requests::RequestStatus;
+    use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+
+    type Socket = tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >;
+    const WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+    /// Serves the real router on a loopback port, plain HTTP for the test.
+    async fn serve(depot: &Depot) -> SocketAddr {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let app = router(depot.state.clone()).into_make_service_with_connect_info::<SocketAddr>();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        address
+    }
+
+    async fn connect(address: SocketAddr, key: Option<&str>) -> Result<Socket, tungstenite::Error> {
+        let mut request = format!("ws://{address}/api/v1/events")
+            .into_client_request()
+            .unwrap();
+        if let Some(key) = key {
+            request.headers_mut().insert(
+                header::AUTHORIZATION,
+                format!("Bearer {key}").parse().unwrap(),
+            );
+        }
+        tokio_tungstenite::connect_async(request)
+            .await
+            .map(|(socket, _)| socket)
+    }
+
+    async fn next_event(socket: &mut Socket) -> LiveEvent {
+        loop {
+            let message = tokio::time::timeout(WAIT, socket.next())
+                .await
+                .expect("an event in time")
+                .expect("the socket stays open")
+                .unwrap();
+            if let tungstenite::Message::Text(text) = message {
+                return serde_json::from_str(&text).unwrap();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn followers_hear_about_their_request_and_nobody_else_does() {
+        let library = library().await;
+        let alex = new_key(&library.depot, &library.session, "alex").await;
+        let address = serve(&library.depot).await;
+
+        let refused = connect(address, None).await;
+        assert!(
+            matches!(refused, Err(tungstenite::Error::Http(ref response)) if response.status() == StatusCode::UNAUTHORIZED),
+            "no key, no events"
+        );
+
+        let response = library
+            .ask(
+                &library.key,
+                json!({ "kind": "game", "title": "Celeste", "platform": "pc" }),
+            )
+            .await;
+        let asked: patina_core::requests::DepotRequest = body(response).await;
+        let mut follower = connect(address, Some(&library.key)).await.unwrap();
+        let mut other = connect(address, Some(&alex.secret)).await.unwrap();
+        // The upgrade finishes before the server subscribes: let it settle.
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+        assert_eq!(
+            library.owner_action(asked.id, "approve", json!({})).await,
+            StatusCode::NO_CONTENT
+        );
+        library
+            .depot
+            .state
+            .live
+            .publish(crate::live::Audience::Everyone, LiveEvent::LibraryChanged);
+
+        assert_eq!(
+            next_event(&mut follower).await,
+            LiveEvent::RequestChanged {
+                request_id: asked.id,
+                title: "Celeste".to_owned(),
+                status: RequestStatus::Approved,
+            }
+        );
+        assert_eq!(next_event(&mut follower).await, LiveEvent::LibraryChanged);
+        assert_eq!(
+            next_event(&mut other).await,
+            LiveEvent::LibraryChanged,
+            "someone who does not follow the request hears only the shared event"
+        );
+    }
+}

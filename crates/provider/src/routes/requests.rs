@@ -87,6 +87,7 @@ async fn approve(
     Path(request_id): Path<i64>,
 ) -> ApiResult<StatusCode> {
     requests::approve(&state.pool, request_id).await?;
+    crate::live::request_changed(&state, request_id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -97,6 +98,7 @@ async fn decline(
     Json(body): Json<DeclineRequest>,
 ) -> ApiResult<StatusCode> {
     requests::decline(&state.pool, request_id, body.reason.as_deref()).await?;
+    crate::live::request_changed(&state, request_id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -107,5 +109,8 @@ async fn fulfil(
     Json(body): Json<FulfilRequest>,
 ) -> ApiResult<StatusCode> {
     requests::fulfil(&state.pool, request_id, body.game_id.as_deref()).await?;
+    crate::live::request_changed(&state, request_id).await;
+    // Followers were given the game.
+    crate::live::library_changed(&state);
     Ok(StatusCode::NO_CONTENT)
 }

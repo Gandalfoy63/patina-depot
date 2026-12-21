@@ -89,7 +89,8 @@ async fn sign_out(
 pub async fn load_users(pool: &sqlx::SqlitePool) -> ApiResult<Vec<DepotUser>> {
     let users = sqlx::query!(
         r#"SELECT id AS "id!", username, display_name, created_at, disabled_at,
-                  can_see_all_games AS "can_see_all_games: bool"
+                  can_see_all_games AS "can_see_all_games: bool",
+                  receives_alerts AS "receives_alerts: bool"
            FROM users ORDER BY username"#
     )
     .fetch_all(pool)
@@ -129,6 +130,7 @@ pub async fn load_users(pool: &sqlx::SqlitePool) -> ApiResult<Vec<DepotUser>> {
             keys: keys_by_user.remove(&user.id).unwrap_or_default(),
             game_ids: games_by_user.remove(&user.id).unwrap_or_default(),
             can_see_all_games: user.can_see_all_games,
+            receives_alerts: user.receives_alerts,
             id: user.id,
             username: user.username,
             display_name: user.display_name,
@@ -205,6 +207,15 @@ async fn update_user(
         .execute(&state.pool)
         .await?;
     }
+    if let Some(receives_alerts) = request.receives_alerts {
+        sqlx::query!(
+            "UPDATE users SET receives_alerts = ? WHERE id = ?",
+            receives_alerts,
+            user_id
+        )
+        .execute(&state.pool)
+        .await?;
+    }
     Ok(Json(find_user(&state.pool, user_id).await?))
 }
 
@@ -259,6 +270,7 @@ async fn update_access(
         .await?;
     }
     transaction.commit().await?;
+    crate::live::library_changed(&state);
     Ok(Json(find_user(&state.pool, user_id).await?))
 }
 

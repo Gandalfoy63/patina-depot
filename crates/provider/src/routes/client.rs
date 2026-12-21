@@ -29,6 +29,7 @@ pub const CHECKSUM_HEADER: &str = "x-patina-blake3";
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/me", get(me))
+        .route("/events", get(crate::live::events))
         .route("/games", get(list_games))
         .route("/games/{game_id}", get(game_detail))
         .route("/games/{game_id}/file", get(download_file))

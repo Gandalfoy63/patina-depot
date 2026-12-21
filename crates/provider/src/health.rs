@@ -27,7 +27,7 @@ fn kind_text(kind: AlertKind) -> &'static str {
     }
 }
 
-fn parse_kind(text: &str) -> Option<AlertKind> {
+pub(crate) fn parse_kind(text: &str) -> Option<AlertKind> {
     match text {
         "disk_low" => Some(AlertKind::DiskLow),
         "storage_unavailable" => Some(AlertKind::StorageUnavailable),

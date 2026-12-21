@@ -27,6 +27,7 @@ pub struct Inner {
     pub library: LibraryActivity,
     pub import_activity: ImportActivity,
     pub dat_matches: DatMatches,
+    pub live: crate::live::Hub,
 }
 
 impl std::ops::Deref for AppState {
@@ -64,6 +65,7 @@ impl AppState {
             library: LibraryActivity::default(),
             import_activity: ImportActivity::default(),
             dat_matches: DatMatches::default(),
+            live: crate::live::Hub::default(),
         }))
     }
 }

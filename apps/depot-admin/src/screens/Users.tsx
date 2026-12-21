@@ -163,9 +163,14 @@ function UserCard({ user }: { user: DepotUser }) {
     mutationFn: () => api.updateUser(user.id, { is_disabled: !user.is_disabled }),
     onSuccess: refresh,
   });
+  const alerts = useMutation({
+    mutationFn: (receivesAlerts: boolean) =>
+      api.updateUser(user.id, { receives_alerts: receivesAlerts }),
+    onSuccess: refresh,
+  });
   const revoke = useMutation({ mutationFn: api.revokeKey, onSuccess: refresh });
   const activeKeys = user.keys.filter((key) => key.revoked_at === null);
-  const failure = toggle.error ?? revoke.error;
+  const failure = toggle.error ?? alerts.error ?? revoke.error;
 
   return (
     <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
@@ -194,6 +199,13 @@ function UserCard({ user }: { user: DepotUser }) {
           {t("action-delete")}
         </Button>
       </header>
+      <Switch
+        label={t("user-receives-alerts")}
+        description={t("user-receives-alerts-help")}
+        checked={user.receives_alerts}
+        disabled={alerts.isPending}
+        onChange={(checked) => alerts.mutate(checked)}
+      />
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">{t("keys-title")}</h3>

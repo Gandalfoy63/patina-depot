@@ -573,14 +573,19 @@ pub async fn hash_pending(state: &AppState) {
     if state.library.is_hashing.swap(true, Ordering::SeqCst) {
         return;
     }
-    if let Err(error) = hash_loop(state).await {
-        tracing::error!(%error, "hashing stopped");
+    match hash_loop(state).await {
+        // Newly hashed files can make games or builds downloadable.
+        Ok(hashed) if hashed > 0 => crate::live::library_changed(state),
+        Ok(_) => {}
+        Err(error) => tracing::error!(%error, "hashing stopped"),
     }
     state.library.is_hashing.store(false, Ordering::SeqCst);
 }
 
-async fn hash_loop(state: &AppState) -> Result<(), sqlx::Error> {
+/// Returns how many files it hashed.
+async fn hash_loop(state: &AppState) -> Result<usize, sqlx::Error> {
     let mut failed: HashSet<(String, String)> = HashSet::new();
+    let mut hashed_count = 0;
     loop {
         let batch = sqlx::query!(
             r#"SELECT f.game_id, f.path, f.size_bytes, f.modified_at, g.storage_path, g.folder
@@ -597,7 +602,7 @@ async fn hash_loop(state: &AppState) -> Result<(), sqlx::Error> {
             .filter(|row| !failed.contains(&(row.game_id.clone(), row.path.clone())))
             .collect();
         if batch.is_empty() {
-            return Ok(());
+            return Ok(hashed_count);
         }
         for row in batch {
             let Some(full) = resolve_file(&row.storage_path, &row.folder, &row.path) else {
@@ -618,6 +623,7 @@ async fn hash_loop(state: &AppState) -> Result<(), sqlx::Error> {
                     )
                     .execute(&state.pool)
                     .await?;
+                    hashed_count += 1;
                 }
                 Ok(Err(error)) => {
                     tracing::warn!(%error, path = %row.path, "could not hash a game file");

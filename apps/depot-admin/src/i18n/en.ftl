@@ -313,3 +313,5 @@ fulfil-no-games = No games on the Depot yet. Import the game first.
 decline-title = Decline { $title }?
 decline-reason = Reason
 decline-reason-help = Optional. Shown to everyone who asked.
+user-receives-alerts = Depot alerts
+user-receives-alerts-help = Their launcher tells them when the disk is almost full, storage is unreachable, or a scan, backup or import fails.

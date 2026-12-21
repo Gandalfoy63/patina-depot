@@ -3,4 +3,4 @@
 /**
  * `PATCH /api/v1/admin/users/{id}`. Absent fields are left as they are.
  */
-export type UpdateUserRequest = { display_name: string | null, is_disabled: boolean | null, };
+export type UpdateUserRequest = { display_name: string | null, is_disabled: boolean | null, receives_alerts: boolean | null, };

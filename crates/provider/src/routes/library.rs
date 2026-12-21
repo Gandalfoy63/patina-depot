@@ -216,6 +216,7 @@ async fn delete_build(
     let result = delete_build_now(&state, &game_id).await;
     state.library.is_scanning.store(false, Ordering::SeqCst);
     result?;
+    crate::live::library_changed(&state);
     tracing::info!(title = %build.title, version = ?build.version, "deleted a previous build");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -364,6 +365,7 @@ async fn update_game(
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
+    crate::live::library_changed(&state);
     Ok(Json(find_game(&state.pool, &game_id).await?))
 }
 

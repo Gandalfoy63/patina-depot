@@ -313,3 +313,5 @@ fulfil-no-games = Aucun jeu sur le Depot pour l'instant. Importez d'abord le jeu
 decline-title = Refuser { $title } ?
 decline-reason = Raison
 decline-reason-help = Facultatif. Affichée à chaque personne qui l'a demandé.
+user-receives-alerts = Alertes du Depot
+user-receives-alerts-help = Son launcher le prévient quand le disque est presque plein, qu'un stockage est inaccessible, ou qu'une analyse, une sauvegarde ou une importation échoue.

@@ -149,6 +149,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
         }
     });
     tokio::spawn(crate::health::run_backup_schedule(state.clone()));
+    tokio::spawn(crate::live::watch_alerts(state.clone()));
     let app = router(state).into_make_service_with_connect_info::<SocketAddr>();
 
     let handle = axum_server::Handle::new();
