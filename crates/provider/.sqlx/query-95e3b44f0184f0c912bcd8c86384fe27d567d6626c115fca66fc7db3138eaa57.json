@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.id, a.game_key AS \"game_key!: String\", a.game_title AS \"title!: String\",\n                  a.game_platform AS \"platform!: String\", a.minutes AS \"minutes!: i64\", p.user_id AS \"user_id!: i64\"\n           FROM activity a JOIN activity_people p ON p.activity_id = a.id\n           WHERE a.kind = 'played_together' AND a.started_at >= ? AND a.started_at <= ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "game_key!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "game_title"
+          }
+        }
+      },
+      {
+        "name": "platform!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "game_platform"
+          }
+        }
+      },
+      {
+        "name": "minutes!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "minutes"
+          }
+        }
+      },
+      {
+        "name": "user_id!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity_people",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "95e3b44f0184f0c912bcd8c86384fe27d567d6626c115fca66fc7db3138eaa57"
+}

@@ -2962,6 +2962,108 @@ mod social {
             assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
         }
 
+        async fn share_stats(depot: &Depot, key: &str) {
+            let privacy = json!({
+                "profile": "friends", "stats": "community", "activity": "friends",
+                "played_together": "friends", "is_invisible": false,
+            });
+            let response = depot
+                .send(send_json(
+                    Method::PUT,
+                    "/api/v1/social/privacy",
+                    key,
+                    Some(&privacy),
+                ))
+                .await;
+            assert!(response.status().is_success());
+        }
+
+        #[tokio::test]
+        async fn recaps_count_only_people_who_share_their_stats() {
+            use patina_core::recap::{DepotRecap, PersonalRecap, year_bounds};
+            let Three {
+                depot,
+                sam,
+                alex,
+                kim,
+            } = three().await;
+            let sam_id = me(&depot, &sam.secret).await.profile.person.id;
+            let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+            let kim_id = me(&depot, &kim.secret).await.profile.person.id;
+            let start = year_bounds(2025).0 + 100 * 86_400;
+            played(&depot, sam_id, start, start + 3600).await;
+            played(&depot, alex_id, start + 600, start + 4200).await;
+            played(&depot, kim_id, start, start + 7200).await;
+            // A session the year before does not count.
+            played(
+                &depot,
+                sam_id,
+                start - 365 * 86_400,
+                start - 365 * 86_400 + 3600,
+            )
+            .await;
+
+            let mine: PersonalRecap = body(
+                depot
+                    .send(client_request(
+                        "/api/v1/social/recap?year=2025",
+                        &sam.secret,
+                    ))
+                    .await,
+            )
+            .await;
+            let partner = mine.most_played_with.expect("Alex, a friend");
+            assert_eq!(partner.person.id, alex_id);
+            let kims: PersonalRecap = body(
+                depot
+                    .send(client_request(
+                        "/api/v1/social/recap?year=2025",
+                        &kim.secret,
+                    ))
+                    .await,
+            )
+            .await;
+            assert!(kims.most_played_with.is_none(), "Kim played alone");
+
+            let depot_recap = |key: String| {
+                let depot = &depot;
+                async move {
+                    let recap: DepotRecap = body(
+                        depot
+                            .send(client_request("/api/v1/social/depot-recap?year=2025", &key))
+                            .await,
+                    )
+                    .await;
+                    recap
+                }
+            };
+            let nobody = depot_recap(kim.secret.clone()).await;
+            assert_eq!(nobody.players, 0, "stats are for friends by default");
+            assert!(nobody.most_played.is_empty() && nobody.most_active.is_empty());
+
+            share_stats(&depot, &sam.secret).await;
+            let one = depot_recap(kim.secret.clone()).await;
+            assert_eq!(one.players, 1);
+            assert_eq!(one.total_minutes, 60);
+            assert_eq!(one.most_active[0].person.id, sam_id);
+            assert!(one.played_together.is_empty(), "Alex does not share");
+
+            share_stats(&depot, &alex.secret).await;
+            let two = depot_recap(kim.secret.clone()).await;
+            assert_eq!(two.players, 2);
+            assert_eq!(two.most_played[0].players, 2);
+            assert_eq!(two.played_together.len(), 1);
+            assert_eq!(two.played_together[0].players, 2);
+
+            let future = depot
+                .send(client_request(
+                    "/api/v1/social/depot-recap?year=2999",
+                    &sam.secret,
+                ))
+                .await;
+            assert_eq!(future.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        }
+
         #[tokio::test]
         async fn friends_on_the_same_game_make_one_played_together_entry() {
             let Three {

@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT other.user_id AS \"user_id!: i64\", a.game_key AS \"game_key!: String\",\n                  SUM(a.minutes) AS \"minutes!: i64\"\n           FROM activity a\n           JOIN activity_people me ON me.activity_id = a.id AND me.user_id = ?1\n           JOIN activity_people other ON other.activity_id = a.id AND other.user_id <> ?1\n           WHERE a.kind = 'played_together' AND a.started_at >= ?2 AND a.started_at <= ?3\n           GROUP BY other.user_id, a.game_key",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity_people",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "game_key!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "minutes!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "e30cc5909775f97948e8fa8785d086d384bbc59468878f485e535a4da0c629a9"
+}

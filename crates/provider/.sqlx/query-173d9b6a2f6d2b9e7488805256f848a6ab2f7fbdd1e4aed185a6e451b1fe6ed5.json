@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(DISTINCT family_id) AS \"count!: i64\" FROM games\n           WHERE kind = 'game' AND status = 'ready' AND added_at >= ? AND added_at <= ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "173d9b6a2f6d2b9e7488805256f848a6ab2f7fbdd1e4aed185a6e451b1fe6ed5"
+}

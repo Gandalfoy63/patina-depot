@@ -1,0 +1,76 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.game_key, p.game_title, p.game_platform, a.title,\n                  (SELECT COUNT(*) FROM progress_achievements b\n                   WHERE b.game_key = a.game_key AND b.source = a.source AND b.api_name = a.api_name)\n                      AS \"unlocked_by!: i64\",\n                  (SELECT COUNT(*) FROM game_progress q WHERE q.game_key = a.game_key) AS \"players!: i64\"\n           FROM progress_achievements a\n           JOIN game_progress p ON p.user_id = a.user_id AND p.game_key = a.game_key\n           WHERE a.user_id = ? AND a.unlocked_at >= ? AND a.unlocked_at <= ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "game_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "progress_achievements",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "game_title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_progress",
+            "name": "game_title"
+          }
+        }
+      },
+      {
+        "name": "game_platform",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_progress",
+            "name": "game_platform"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "progress_achievements",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "unlocked_by!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "players!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "334f833242ab45b50daeec559ca1a147c84a4b6ebf9953bb7edbc307eaee7932"
+}

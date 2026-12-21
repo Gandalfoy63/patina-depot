@@ -18,4 +18,4 @@ game_id: string | null, is_starting: boolean,
 /**
  * This person created the event: the start offers to host.
  */
-is_host: boolean, } | { "kind": "group_invite", group_id: number, name: string, };
+is_host: boolean, } | { "kind": "group_invite", group_id: number, name: string, } | { "kind": "year_in_review", year: number, };
