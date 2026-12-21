@@ -15,4 +15,17 @@ fetch_metadata: boolean,
 /**
  * Start emulated games in full screen.
  */
-emulators_fullscreen: boolean, };
+emulators_fullscreen: boolean, 
+/**
+ * Background downloads run only in this window, in minutes after local
+ * midnight. Equal values mean any time.
+ */
+download_window_start: number, download_window_end: number, 
+/**
+ * Background downloads wait while a game runs.
+ */
+pause_downloads_while_playing: boolean, 
+/**
+ * KiB per second, 0 for no limit.
+ */
+download_speed_limit: number, };
