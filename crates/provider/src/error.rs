@@ -26,6 +26,8 @@ pub enum ApiError {
     Csrf,
     #[error("the request comes from outside the access mode")]
     OutsideAccessMode,
+    #[error("the object belongs to someone else")]
+    NotYours,
     #[error("invalid input: {0}")]
     InvalidInput(String),
     #[error("conflict: {0}")]
@@ -43,7 +45,7 @@ impl ApiError {
             Self::InvalidKey | Self::NotSignedIn | Self::WrongPassword | Self::NoOwner => {
                 ApiErrorCode::Unauthorized
             }
-            Self::Csrf | Self::OutsideAccessMode => ApiErrorCode::Forbidden,
+            Self::Csrf | Self::OutsideAccessMode | Self::NotYours => ApiErrorCode::Forbidden,
             Self::InvalidInput(_) => ApiErrorCode::InvalidInput,
             Self::Conflict(_) => ApiErrorCode::Conflict,
             Self::RateLimited(_) => ApiErrorCode::RateLimited,
@@ -80,6 +82,7 @@ impl ApiError {
             Self::OutsideAccessMode => {
                 "This Depot does not accept connections from your network.".to_owned()
             }
+            Self::NotYours => "Only the person who wrote this can change it.".to_owned(),
             Self::InvalidInput(message) | Self::Conflict(message) => message.clone(),
             Self::RateLimited(wait) => format!(
                 "Too many attempts. Try again in {} minutes.",

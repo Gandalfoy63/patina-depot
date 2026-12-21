@@ -118,6 +118,7 @@ async fn fulfil(
     crate::live::request_changed(&state, request_id).await;
     // Followers were given the game.
     crate::live::library_changed(&state);
+    crate::live::feed_changed(&state);
     Ok(StatusCode::NO_CONTENT)
 }
 

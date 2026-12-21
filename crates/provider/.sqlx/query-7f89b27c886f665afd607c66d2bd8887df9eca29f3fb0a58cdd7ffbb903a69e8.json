@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO activity_comments (activity_id, user_id, body, created_at) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "7f89b27c886f665afd607c66d2bd8887df9eca29f3fb0a58cdd7ffbb903a69e8"
+}

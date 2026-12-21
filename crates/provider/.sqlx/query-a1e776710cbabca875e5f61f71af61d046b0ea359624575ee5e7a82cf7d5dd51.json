@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO activity (kind, user_id, depot_game_id, game_title, game_platform, created_at)\n             SELECT 'request_fulfilled', f.user_id, ?1, r.title, r.platform, ?2\n             FROM request_followers f JOIN requests r ON r.id = f.request_id\n             WHERE f.request_id = ?3 AND f.is_requester = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "a1e776710cbabca875e5f61f71af61d046b0ea359624575ee5e7a82cf7d5dd51"
+}

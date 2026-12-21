@@ -975,6 +975,7 @@ async fn finish_when_ready(
             set_note(&state.pool, request_id, None).await;
             crate::live::request_changed(state, request_id).await;
             crate::live::library_changed(state);
+            crate::live::feed_changed(state);
             tracing::info!(request_id, "a downloaded request is ready");
         }
         Err(error) => tracing::warn!(?error, request_id, "could not fulfil a downloaded request"),

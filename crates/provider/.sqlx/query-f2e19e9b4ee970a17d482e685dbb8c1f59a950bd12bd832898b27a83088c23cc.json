@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.activity_id AS \"activity_id!\", COUNT(*) AS \"count!: i64\"\n           FROM activity_comments c JOIN users u ON u.id = c.user_id\n           WHERE u.disabled_at IS NULL AND c.activity_id IN (SELECT value FROM json_each(?))\n           GROUP BY c.activity_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "activity_id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity_comments",
+            "name": "activity_id"
+          }
+        }
+      },
+      {
+        "name": "count!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f2e19e9b4ee970a17d482e685dbb8c1f59a950bd12bd832898b27a83088c23cc"
+}

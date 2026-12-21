@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT s.user_id,\n                  MAX(s.started_at, ?3) AS \"from!: i64\", MIN(s.ended_at, ?4) AS \"to!: i64\"\n           FROM play_sessions s\n           JOIN friendships f ON (f.user_id = MIN(s.user_id, ?1) AND f.friend_id = MAX(s.user_id, ?1))\n           JOIN users u ON u.id = s.user_id AND u.disabled_at IS NULL\n           WHERE s.game_key = ?2 AND s.user_id <> ?1\n             AND s.started_at < ?4 AND s.ended_at > ?3\n             AND NOT EXISTS (SELECT 1 FROM hidden_games h WHERE h.user_id = s.user_id AND h.game_key = ?2)",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play_sessions",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "from!: i64",
+        "ordinal": 1,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "to!: i64",
+        "ordinal": 2,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "7c114e87cb7ef1fb55ea51fddfe9c5a45c38b437702c762e006ff5742f0686c2"
+}

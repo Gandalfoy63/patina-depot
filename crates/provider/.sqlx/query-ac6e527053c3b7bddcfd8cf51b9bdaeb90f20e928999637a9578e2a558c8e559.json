@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO activity (kind, user_id, game_key, game_title, game_platform, started_at, ended_at, minutes, created_at)\n         VALUES ('played', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "ac6e527053c3b7bddcfd8cf51b9bdaeb90f20e928999637a9578e2a558c8e559"
+}

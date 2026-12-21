@@ -256,6 +256,12 @@ pub fn library_changed(state: &AppState) {
         .publish(Audience::Everyone, LiveEvent::LibraryChanged);
 }
 
+pub fn feed_changed(state: &AppState) {
+    state
+        .live
+        .publish(Audience::Everyone, LiveEvent::FeedChanged);
+}
+
 /// Announces newly raised health alerts to the people chosen for them.
 pub async fn watch_alerts(state: AppState) {
     let mut last_seen =

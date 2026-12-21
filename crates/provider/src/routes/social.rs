@@ -30,7 +30,7 @@ const MAX_OUTGOING_REQUESTS: i64 = 100;
 /// Shorter play is not worth a session.
 const MIN_SESSION_SECONDS: i64 = 60;
 const RECENT_GAMES: i64 = 10;
-const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
+pub(crate) const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -46,20 +46,20 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-fn invalid(message: &str) -> ApiError {
+pub(crate) fn invalid(message: &str) -> ApiError {
     ApiError::InvalidInput(message.to_owned())
 }
 
-fn visibility(value: &str) -> Visibility {
+pub(crate) fn visibility(value: &str) -> Visibility {
     // The table's CHECK keeps other values out.
     Visibility::parse(value).unwrap_or_default()
 }
 
 #[derive(Debug, Clone, Default)]
-struct ProfileRow {
+pub(crate) struct ProfileRow {
     status_message: String,
     bio: String,
-    privacy: PrivacySettings,
+    pub(crate) privacy: PrivacySettings,
 }
 
 async fn profile_rows(pool: &SqlitePool) -> ApiResult<HashMap<i64, ProfileRow>> {
@@ -236,8 +236,8 @@ fn visible_presence(
 }
 
 /// Everything needed to show people to one viewer, read once.
-struct Directory {
-    viewer: i64,
+pub(crate) struct Directory {
+    pub(crate) viewer: i64,
     relations: Relations,
     profiles: HashMap<i64, ProfileRow>,
     presence: HashMap<i64, PresenceRow>,
@@ -246,7 +246,7 @@ struct Directory {
 }
 
 impl Directory {
-    async fn load(pool: &SqlitePool, viewer: i64) -> ApiResult<Self> {
+    pub(crate) async fn load(pool: &SqlitePool, viewer: i64) -> ApiResult<Self> {
         Ok(Self {
             viewer,
             relations: relations(pool, viewer).await?,
@@ -257,15 +257,19 @@ impl Directory {
         })
     }
 
-    fn allows(&self, user_id: i64, section: Visibility) -> bool {
+    pub(crate) fn allows(&self, user_id: i64, section: Visibility) -> bool {
         section.allows(
             user_id == self.viewer,
             self.relations.friends.contains(&user_id),
         )
     }
 
-    fn profile(&self, user_id: i64) -> ProfileRow {
+    pub(crate) fn profile(&self, user_id: i64) -> ProfileRow {
         self.profiles.get(&user_id).cloned().unwrap_or_default()
+    }
+
+    pub(crate) fn hides(&self, user_id: i64, game_key: &str) -> bool {
+        self.hidden.contains(&(user_id, game_key.to_owned()))
     }
 
     fn person(&self, id: i64, username: String, display_name: String) -> Person {
@@ -292,14 +296,14 @@ impl Directory {
     }
 }
 
-struct UserRow {
-    id: i64,
+pub(crate) struct UserRow {
+    pub(crate) id: i64,
     username: String,
-    display_name: String,
+    pub(crate) display_name: String,
     created_at: i64,
 }
 
-async fn active_users(pool: &SqlitePool) -> ApiResult<Vec<UserRow>> {
+pub(crate) async fn active_users(pool: &SqlitePool) -> ApiResult<Vec<UserRow>> {
     Ok(sqlx::query_as!(
         UserRow,
         "SELECT id, username, display_name, created_at FROM users WHERE disabled_at IS NULL ORDER BY display_name COLLATE NOCASE"
@@ -555,15 +559,16 @@ async fn update_hidden_game(
 }
 
 /// Ends the stored game session when the person stopped or switched games.
-/// A stale report ends where the launcher was last heard from.
+/// A stale report ends where the launcher was last heard from. Returns
+/// whether the feed changed.
 async fn close_session(
     pool: &SqlitePool,
     user_id: i64,
     row: &PresenceRow,
     now: i64,
-) -> ApiResult<()> {
+) -> ApiResult<bool> {
     let Some(game) = row.game.as_ref().filter(|_| row.state == "playing") else {
-        return Ok(());
+        return Ok(false);
     };
     let ended_at = if now - row.reported_at > PRESENCE_STALE_SECONDS {
         row.reported_at
@@ -571,7 +576,7 @@ async fn close_session(
         now
     };
     if ended_at - row.since < MIN_SESSION_SECONDS {
-        return Ok(());
+        return Ok(false);
     }
     sqlx::query!(
         "INSERT INTO play_sessions (user_id, game_key, game_title, game_platform, started_at, ended_at)
@@ -585,7 +590,13 @@ async fn close_session(
     )
     .execute(pool)
     .await?;
-    Ok(())
+    let session = super::feed::PlayedSession {
+        user_id,
+        game,
+        started_at: row.since,
+        ended_at,
+    };
+    super::feed::record_session(pool, &session).await
 }
 
 async fn report_presence(
@@ -609,8 +620,10 @@ async fn report_presence(
             && row.game == report.game
             && now - row.reported_at <= PRESENCE_STALE_SECONDS
     });
-    if let Some(row) = previous.as_ref().filter(|_| !is_same) {
-        close_session(&state.pool, client.user_id, row, now).await?;
+    if let Some(row) = previous.as_ref().filter(|_| !is_same)
+        && close_session(&state.pool, client.user_id, row, now).await?
+    {
+        crate::live::feed_changed(&state);
     }
     let since = match (&previous, is_same) {
         (Some(row), true) => row.since,
@@ -665,7 +678,9 @@ async fn sweep_once(state: &AppState) -> ApiResult<()> {
         if row.state != "playing" || row.reported_at >= stale {
             continue;
         }
-        close_session(&state.pool, user_id, &row, now).await?;
+        if close_session(&state.pool, user_id, &row, now).await? {
+            crate::live::feed_changed(state);
+        }
         sqlx::query!(
             "UPDATE presence SET state = 'online', game_key = NULL, game_title = NULL,
                     game_platform = NULL

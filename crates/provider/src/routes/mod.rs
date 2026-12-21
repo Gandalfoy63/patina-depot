@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod client;
+pub mod feed;
 pub mod imports;
 pub mod lan;
 pub mod library;

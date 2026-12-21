@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO activity_reactions (activity_id, user_id, reaction) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "a6f51fc4184ecbbf8f27fee7648ae2d3003f5a857ffe847adff2aee118f55374"
+}

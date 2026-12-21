@@ -2619,4 +2619,346 @@ mod social {
             .await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
+
+    mod feed {
+        use super::*;
+        use crate::routes::feed::{PlayedSession, record_new_games, record_session};
+        use patina_core::feed::{ActivityKind, Comment, FeedPage, GameReviews};
+        use patina_core::social::PresenceGame;
+
+        async fn feed(depot: &Depot, key: &str) -> FeedPage {
+            let response = depot.send(client_request("/api/v1/social/feed", key)).await;
+            assert_eq!(response.status(), StatusCode::OK);
+            body(response).await
+        }
+
+        fn celeste() -> PresenceGame {
+            PresenceGame {
+                game_key: "pc:celeste".to_owned(),
+                title: "Celeste".to_owned(),
+                platform: "pc".to_owned(),
+            }
+        }
+
+        async fn played(depot: &Depot, user_id: i64, started_at: i64, ended_at: i64) -> bool {
+            let game = celeste();
+            sqlx::query(
+                "INSERT INTO play_sessions (user_id, game_key, game_title, game_platform, started_at, ended_at)
+                 VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            .bind(user_id)
+            .bind(&game.game_key)
+            .bind(&game.title)
+            .bind(&game.platform)
+            .bind(started_at)
+            .bind(ended_at)
+            .execute(&depot.state.pool)
+            .await
+            .unwrap();
+            let session = PlayedSession {
+                user_id,
+                game: &game,
+                started_at,
+                ended_at,
+            };
+            record_session(&depot.state.pool, &session).await.unwrap()
+        }
+
+        struct Three {
+            depot: Depot,
+            sam: CreatedKey,
+            alex: CreatedKey,
+            kim: CreatedKey,
+        }
+
+        /// Sam and Alex are friends; Kim is only in the community.
+        async fn three() -> Three {
+            let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+            let session = depot.sign_in().await;
+            let sam = new_key(&depot, &session, "sam").await;
+            let alex = new_key(&depot, &session, "alex").await;
+            let kim = new_key(&depot, &session, "kim").await;
+            befriend(&depot, &sam.secret, &alex.secret).await;
+            Three {
+                depot,
+                sam,
+                alex,
+                kim,
+            }
+        }
+
+        fn post(body: &str, visibility: &str) -> Value {
+            json!({ "body": body, "game": null, "visibility": visibility })
+        }
+
+        #[tokio::test]
+        async fn posts_reactions_and_comments_follow_privacy() {
+            let Three {
+                depot,
+                sam,
+                alex,
+                kim,
+            } = three().await;
+            let send = |method, uri: &str, key: &str, value: Option<Value>| {
+                send_json(method, uri, key, value.as_ref())
+            };
+            let response = depot
+                .send(send(
+                    Method::POST,
+                    "/api/v1/social/posts",
+                    &sam.secret,
+                    Some(post("Beat the summit", "friends")),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::OK);
+            let friends_post: patina_core::feed::Activity = body(response).await;
+            assert!(friends_post.can_remove);
+            depot
+                .send(send(
+                    Method::POST,
+                    "/api/v1/social/posts",
+                    &sam.secret,
+                    Some(post("Anyone up for netplay?", "community")),
+                ))
+                .await;
+            assert_eq!(feed(&depot, &alex.secret).await.items.len(), 2);
+            let seen_by_kim = feed(&depot, &kim.secret).await.items;
+            assert_eq!(seen_by_kim.len(), 1, "friends posts stay with friends");
+            let community_post = seen_by_kim[0].id;
+
+            let reactions = format!("/api/v1/social/activity/{}/reactions", friends_post.id);
+            let gg = json!({ "reaction": "gg", "is_on": true });
+            let response = depot
+                .send(send(
+                    Method::PUT,
+                    &reactions,
+                    &alex.secret,
+                    Some(gg.clone()),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            let response = depot
+                .send(send(Method::PUT, &reactions, &kim.secret, Some(gg)))
+                .await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            let for_sam = feed(&depot, &sam.secret).await;
+            let entry = for_sam
+                .items
+                .iter()
+                .find(|item| item.id == friends_post.id)
+                .unwrap();
+            assert_eq!(entry.reactions.len(), 1);
+            assert_eq!(entry.reactions[0].count, 1);
+            assert!(!entry.reactions[0].is_mine);
+
+            let comments = format!("/api/v1/social/activity/{}/comments", friends_post.id);
+            let response = depot
+                .send(send(
+                    Method::POST,
+                    &comments,
+                    &alex.secret,
+                    Some(json!({ "body": "Congrats" })),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let listed: Vec<Comment> =
+                body(depot.send(client_request(&comments, &sam.secret)).await).await;
+            assert_eq!(listed.len(), 1);
+            assert!(listed[0].can_delete, "the entry's author moderates it");
+            let response = depot.send(client_request(&comments, &kim.secret)).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            let response = depot
+                .send(send(
+                    Method::POST,
+                    &comments,
+                    &alex.secret,
+                    Some(json!({ "body": "  " })),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+            let response = depot
+                .send(send(
+                    Method::DELETE,
+                    &format!("/api/v1/social/activity/{community_post}"),
+                    &kim.secret,
+                    None,
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+            let response = depot
+                .send(send(
+                    Method::DELETE,
+                    &format!("/api/v1/social/activity/{}", friends_post.id),
+                    &sam.secret,
+                    None,
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            assert_eq!(feed(&depot, &alex.secret).await.items.len(), 1);
+
+            let response = depot
+                .send(send(
+                    Method::POST,
+                    "/api/v1/social/posts",
+                    &sam.secret,
+                    Some(post("Just for me", "me")),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        }
+
+        #[tokio::test]
+        async fn friends_on_the_same_game_make_one_played_together_entry() {
+            let Three {
+                depot,
+                sam,
+                alex,
+                kim,
+            } = three().await;
+            let sam_id = me(&depot, &sam.secret).await.profile.person.id;
+            let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+            let start = crate::db::now_seconds() - 4 * 3600;
+            assert!(played(&depot, sam_id, start, start + 3600).await);
+            assert!(played(&depot, alex_id, start + 600, start + 4200).await);
+
+            let items = feed(&depot, &sam.secret).await.items;
+            assert_eq!(items.len(), 1, "the played entries are told together");
+            let ActivityKind::PlayedTogether {
+                people, minutes, ..
+            } = &items[0].kind
+            else {
+                panic!("expected played together, got {:?}", items[0].kind);
+            };
+            assert_eq!(people.len(), 2);
+            assert_eq!(*minutes, 50);
+            assert!(items[0].can_remove);
+            assert!(
+                feed(&depot, &kim.secret).await.items.is_empty(),
+                "activity defaults to friends"
+            );
+
+            // A short session the same evening adds to Sam's entry.
+            played(&depot, sam_id, start + 7200, start + 7440).await;
+            let hide = json!({ "game_key": "pc:celeste", "is_hidden": true });
+            depot
+                .send(send_json(
+                    Method::PUT,
+                    "/api/v1/social/hidden-games",
+                    &alex.secret,
+                    Some(&hide),
+                ))
+                .await;
+            let items = feed(&depot, &sam.secret).await.items;
+            assert_eq!(items.len(), 1, "without Alex, Sam's own entry shows");
+            let ActivityKind::Played { minutes, .. } = &items[0].kind else {
+                panic!("expected played, got {:?}", items[0].kind);
+            };
+            assert_eq!(*minutes, 64);
+            assert!(
+                feed(&depot, &alex.secret)
+                    .await
+                    .items
+                    .iter()
+                    .all(|item| item
+                        .author
+                        .as_ref()
+                        .is_none_or(|author| author.id != alex_id)),
+                "a hidden game leaves the feed"
+            );
+        }
+
+        #[tokio::test]
+        async fn new_games_follow_game_access() {
+            let Three {
+                depot, sam, alex, ..
+            } = three().await;
+            let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+            let pool = &depot.state.pool;
+            sqlx::query(
+                "INSERT INTO games (id, family_id, title, platform, format, storage_path, folder, source_key,
+                                    status, match_kind, added_at, updated_at)
+                 VALUES ('build-1', 'family-1', 'Celeste', 'pc', 'folder', '/s', 'Celeste', 'Celeste',
+                         'ready', 'manual', 1, 1)",
+            )
+            .execute(pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO game_files (game_id, path, size_bytes, modified_at, blake3)
+                 VALUES ('build-1', 'Celeste.exe', 10, 1, 'aa')",
+            )
+            .execute(pool)
+            .await
+            .unwrap();
+            sqlx::query("UPDATE users SET can_see_all_games = 0 WHERE id = ?")
+                .bind(alex_id)
+                .execute(pool)
+                .await
+                .unwrap();
+            assert!(record_new_games(pool).await.unwrap());
+            assert!(!record_new_games(pool).await.unwrap(), "one entry per game");
+            let items = feed(&depot, &sam.secret).await.items;
+            assert!(matches!(
+                &items[0].kind,
+                ActivityKind::NewGame { depot_game_id, .. } if depot_game_id == "family-1"
+            ));
+            assert!(feed(&depot, &alex.secret).await.items.is_empty());
+        }
+
+        #[tokio::test]
+        async fn reviews_are_one_thumb_per_person() {
+            let Three {
+                depot, sam, alex, ..
+            } = three().await;
+            let review = |is_positive: bool, text: &str| json!({ "game": celeste(), "is_positive": is_positive, "body": text });
+            for (key, value) in [
+                (&sam.secret, review(true, "Tight controls")),
+                (&alex.secret, review(true, "")),
+                (&alex.secret, review(false, "")),
+            ] {
+                let response = depot
+                    .send(send_json(
+                        Method::PUT,
+                        "/api/v1/social/reviews",
+                        key,
+                        Some(&value),
+                    ))
+                    .await;
+                assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            }
+            let uri = "/api/v1/social/reviews?game_key=pc%3Aceleste";
+            let summary: GameReviews =
+                body(depot.send(client_request(uri, &alex.secret)).await).await;
+            assert_eq!((summary.positive, summary.negative), (1, 1));
+            assert!(summary.mine.is_some_and(|mine| !mine.is_positive));
+            assert_eq!(summary.reviews.len(), 1);
+            assert_eq!(summary.reviews[0].body, "Tight controls");
+
+            let response = depot
+                .send(send_json(Method::DELETE, uri, &alex.secret, None))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            let summary: GameReviews =
+                body(depot.send(client_request(uri, &sam.secret)).await).await;
+            assert_eq!((summary.positive, summary.negative), (1, 0));
+
+            let response = depot
+                .send(client_request(
+                    "/api/v1/social/reviews?game_key=nope",
+                    &sam.secret,
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            let response = depot
+                .send(send_json(
+                    Method::PUT,
+                    "/api/v1/social/reviews",
+                    &sam.secret,
+                    Some(&review(true, &"x".repeat(5000))),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    }
 }

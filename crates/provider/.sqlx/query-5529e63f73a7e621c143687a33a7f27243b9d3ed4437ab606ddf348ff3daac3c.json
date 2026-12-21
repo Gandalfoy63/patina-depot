@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE activity SET ended_at = MAX(ended_at, ?1), minutes = minutes + ?2\n         WHERE id = (SELECT id FROM activity\n                     WHERE kind = 'played' AND user_id = ?3 AND game_key = ?4 AND ended_at >= ?5\n                     ORDER BY ended_at DESC LIMIT 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "5529e63f73a7e621c143687a33a7f27243b9d3ed4437ab606ddf348ff3daac3c"
+}

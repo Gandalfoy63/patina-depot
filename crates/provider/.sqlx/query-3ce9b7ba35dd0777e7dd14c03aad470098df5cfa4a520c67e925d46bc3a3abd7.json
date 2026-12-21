@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM reviews WHERE user_id = ? AND game_key = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "3ce9b7ba35dd0777e7dd14c03aad470098df5cfa4a520c67e925d46bc3a3abd7"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO reviews (user_id, game_key, game_title, game_platform, is_positive, body, created_at, updated_at)\n         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)\n         ON CONFLICT (user_id, game_key) DO UPDATE SET game_title = excluded.game_title,\n             game_platform = excluded.game_platform, is_positive = excluded.is_positive,\n             body = excluded.body, updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "07cb0c1b08d4b8877ca7ab0953c660ba812a317925fcad003bd1cf31561fcdb3"
+}

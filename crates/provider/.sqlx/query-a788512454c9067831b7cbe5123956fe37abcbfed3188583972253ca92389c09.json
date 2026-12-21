@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.user_id, c.activity_id, a.user_id AS entry_author\n         FROM activity_comments c JOIN activity a ON a.id = c.activity_id WHERE c.id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity_comments",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "activity_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity_comments",
+            "name": "activity_id"
+          }
+        }
+      },
+      {
+        "name": "entry_author",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a788512454c9067831b7cbe5123956fe37abcbfed3188583972253ca92389c09"
+}

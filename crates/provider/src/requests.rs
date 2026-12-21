@@ -635,6 +635,19 @@ pub async fn fulfil(pool: &SqlitePool, request_id: i64, game_id: Option<&str>) -
     .execute(&mut *transaction)
     .await?;
     if let Some(family_id) = &family_id {
+        // The requester's feed entry; the Depot applies their privacy on read.
+        let now = now_seconds();
+        sqlx::query!(
+            "INSERT INTO activity (kind, user_id, depot_game_id, game_title, game_platform, created_at)
+             SELECT 'request_fulfilled', f.user_id, ?1, r.title, r.platform, ?2
+             FROM request_followers f JOIN requests r ON r.id = f.request_id
+             WHERE f.request_id = ?3 AND f.is_requester = 1",
+            family_id,
+            now,
+            request_id
+        )
+        .execute(&mut *transaction)
+        .await?;
         sqlx::query!(
             "INSERT OR IGNORE INTO user_games (user_id, game_id)
              SELECT f.user_id, ? FROM request_followers f JOIN users u ON u.id = f.user_id

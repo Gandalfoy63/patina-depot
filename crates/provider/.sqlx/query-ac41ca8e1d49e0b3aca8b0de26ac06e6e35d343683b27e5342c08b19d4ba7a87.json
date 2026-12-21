@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM hidden_games WHERE user_id = ?1 AND game_key = ?2)\n               OR EXISTS (SELECT 1 FROM profiles WHERE user_id = ?1 AND is_invisible = 1)\n           AS \"is_private!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "is_private!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ac41ca8e1d49e0b3aca8b0de26ac06e6e35d343683b27e5342c08b19d4ba7a87"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM activity_reactions WHERE activity_id = ? AND user_id = ? AND reaction = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "7810e99a06d6b842dee6e1b7f728a4f15c76cb259943dedd139e93c879557811"
+}

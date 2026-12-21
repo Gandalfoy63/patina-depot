@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO activity (kind, game_key, game_title, game_platform, started_at, ended_at, minutes, created_at)\n                 VALUES ('played_together', ?1, ?2, ?3, ?4, ?5, ?6, ?5) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "78e08daa4eecf8177fb2187bd65f952691f864679d7da0436330eb267a01eacb"
+}

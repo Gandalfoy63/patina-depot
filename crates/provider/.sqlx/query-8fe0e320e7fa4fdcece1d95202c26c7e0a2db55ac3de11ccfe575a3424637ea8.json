@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO activity (kind, depot_game_id, game_title, game_platform, created_at)\n         SELECT 'new_game', g.family_id, MIN(g.title), MIN(g.platform),\n                CASE WHEN EXISTS (SELECT 1 FROM activity WHERE kind = 'new_game')\n                     THEN ?1 ELSE MIN(g.added_at) END\n         FROM games g\n         WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0\n           AND EXISTS (SELECT 1 FROM game_files f WHERE f.game_id = g.id)\n           AND NOT EXISTS (SELECT 1 FROM game_files f WHERE f.game_id = g.id AND f.blake3 IS NULL)\n           AND NOT EXISTS (SELECT 1 FROM activity a WHERE a.kind = 'new_game' AND a.depot_game_id = g.family_id)\n         GROUP BY g.family_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "8fe0e320e7fa4fdcece1d95202c26c7e0a2db55ac3de11ccfe575a3424637ea8"
+}

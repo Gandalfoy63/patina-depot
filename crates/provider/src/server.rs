@@ -39,6 +39,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::requests::client_router())
         .merge(routes::lan::router())
         .merge(routes::social::router())
+        .merge(routes::feed::router())
         .nest(
             "/admin",
             routes::admin::router()
@@ -156,6 +157,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     tokio::spawn(crate::live::watch_alerts(state.clone()));
     tokio::spawn(crate::acquire::pipeline::run(state.clone()));
     tokio::spawn(routes::social::sweep_stale_presence(state.clone()));
+    tokio::spawn(routes::feed::watch_new_games(state.clone()));
     let app = router(state).into_make_service_with_connect_info::<SocketAddr>();
 
     let handle = axum_server::Handle::new();

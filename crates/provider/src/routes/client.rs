@@ -56,7 +56,7 @@ async fn me(State(state): State<AppState>, client: Client) -> ApiResult<Json<MeR
 #[derive(Debug, Clone)]
 pub(crate) struct VisibleBuild {
     pub(crate) id: String,
-    family_id: String,
+    pub(crate) family_id: String,
     title: String,
     platform: String,
     format: String,

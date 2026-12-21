@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE activity SET started_at = MIN(started_at, ?1), ended_at = MAX(ended_at, ?2),\n                        minutes = MAX(minutes, ?3)\n                 WHERE id = ?4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "02098222c6c572c985c32bc9d15855a641b1773928b3112f715545cffdf273f9"
+}

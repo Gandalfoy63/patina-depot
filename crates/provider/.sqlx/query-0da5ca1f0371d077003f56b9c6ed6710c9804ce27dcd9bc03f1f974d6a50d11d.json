@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id FROM activity\n         WHERE kind = 'played_together' AND game_key = ? AND started_at < ? AND ended_at > ?\n         ORDER BY ended_at DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0da5ca1f0371d077003f56b9c6ed6710c9804ce27dcd9bc03f1f974d6a50d11d"
+}
