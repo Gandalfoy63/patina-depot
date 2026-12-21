@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id, game_key, COALESCE(SUM(points), 0) AS \"points!: i64\"\n               FROM progress_achievements\n               WHERE source = 'retroachievements' AND unlocked_at >= ?1\n                 AND (?2 IS NULL OR game_key = ?2)\n               GROUP BY user_id, game_key",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "progress_achievements",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "progress_achievements",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "points!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6507ac4c4a3209b56c2df05a440e3c7711c1fdf8bfb2b96a071524f1e588a3e2"
+}

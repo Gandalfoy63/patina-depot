@@ -10,6 +10,7 @@ pub mod imports;
 pub mod invites;
 pub mod lan;
 pub mod library;
+pub mod progress;
 pub mod requests;
 pub mod saves;
 pub mod screenshots;

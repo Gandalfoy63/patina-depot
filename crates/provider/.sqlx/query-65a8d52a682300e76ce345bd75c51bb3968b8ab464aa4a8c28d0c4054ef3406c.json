@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id, game_key, COUNT(*) AS \"count!: i64\"\n               FROM progress_achievements\n               WHERE unlocked_at >= ?1 AND (?2 IS NULL OR game_key = ?2)\n               GROUP BY user_id, game_key",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "progress_achievements",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "progress_achievements",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "count!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "65a8d52a682300e76ce345bd75c51bb3968b8ab464aa4a8c28d0c4054ef3406c"
+}

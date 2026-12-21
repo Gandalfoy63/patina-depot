@@ -3830,6 +3830,123 @@ mod social {
         }
 
         #[tokio::test]
+        async fn leaderboards_count_reported_progress_and_respect_privacy() {
+            use patina_core::progress::Leaderboard;
+            let Members {
+                depot,
+                sam,
+                alex,
+                kim,
+            } = members().await;
+            let report = |points: i64, count: usize| {
+                let unlocked: Vec<Value> = (0..count)
+                    .map(|number| {
+                        json!({
+                            "source": "retroachievements",
+                            "api_name": format!("{number}"),
+                            "title": format!("Achievement {number}"),
+                            "unlocked_at": crate::db::now_seconds() - 60,
+                            "points": points,
+                        })
+                    })
+                    .collect();
+                json!({ "games": [{
+                    "game": { "game_key": "snes:super metroid", "title": "Super Metroid", "platform": "snes" },
+                    "achievements_total": 64,
+                    "unlocked": unlocked,
+                    "beaten_at": null,
+                }]})
+            };
+            assert_eq!(
+                status(
+                    &depot,
+                    Method::PUT,
+                    "/api/v1/social/progress",
+                    &sam.secret,
+                    Some(&report(10, 3))
+                )
+                .await,
+                StatusCode::NO_CONTENT
+            );
+            // A second report merges: the same unlocks are not counted twice.
+            depot
+                .send(send_json(
+                    Method::PUT,
+                    "/api/v1/social/progress",
+                    &sam.secret,
+                    Some(&report(10, 3)),
+                ))
+                .await;
+            depot
+                .send(send_json(
+                    Method::PUT,
+                    "/api/v1/social/progress",
+                    &alex.secret,
+                    Some(&report(25, 2)),
+                ))
+                .await;
+            let too_many = json!({ "games": [{
+                "game": { "game_key": "snes:super metroid", "title": "Super Metroid", "platform": "snes" },
+                "achievements_total": 0,
+                "unlocked": [{ "source": "steam", "api_name": "A", "title": "A", "unlocked_at": 1, "points": null }],
+                "beaten_at": null,
+            }]});
+            assert_eq!(
+                status(
+                    &depot,
+                    Method::PUT,
+                    "/api/v1/social/progress",
+                    &kim.secret,
+                    Some(&too_many)
+                )
+                .await,
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+
+            let uri = "/api/v1/social/leaderboard?game_key=snes%3Asuper%20metroid&metric=retro_points&period=week";
+            // Stats default to friends: Kim, a stranger, sees nobody.
+            let board: Leaderboard = body(depot.send(client_request(uri, &kim.secret)).await).await;
+            assert!(board.entries.is_empty());
+            let community = json!({
+                "profile": "community", "stats": "community", "activity": "friends",
+                "played_together": "friends", "is_invisible": false,
+            });
+            for key in [&sam.secret, &alex.secret] {
+                assert_eq!(
+                    status(
+                        &depot,
+                        Method::PUT,
+                        "/api/v1/social/privacy",
+                        key,
+                        Some(&community)
+                    )
+                    .await,
+                    StatusCode::NO_CONTENT
+                );
+            }
+            let board: Leaderboard = body(depot.send(client_request(uri, &kim.secret)).await).await;
+            let values: Vec<i64> = board.entries.iter().map(|entry| entry.value).collect();
+            assert_eq!(values, vec![50, 30], "Alex 2 x 25, Sam 3 x 10");
+            let counted = uri.replace("retro_points", "achievements");
+            let board: Leaderboard =
+                body(depot.send(client_request(&counted, &kim.secret)).await).await;
+            assert_eq!(board.entries[0].value, 3);
+
+            // Hiding the game takes it off every board.
+            let hidden = json!({ "game_key": "snes:super metroid", "is_hidden": true });
+            depot
+                .send(send_json(
+                    Method::PUT,
+                    "/api/v1/social/hidden-games",
+                    &alex.secret,
+                    Some(&hidden),
+                ))
+                .await;
+            let board: Leaderboard = body(depot.send(client_request(uri, &kim.secret)).await).await;
+            assert_eq!(board.entries.len(), 1);
+        }
+
+        #[tokio::test]
         async fn the_banner_comes_from_the_group_games() {
             let Members { depot, sam, .. } = members().await;
             let created = json!({ "name": "Retro", "description": "", "banner_game_key": null });

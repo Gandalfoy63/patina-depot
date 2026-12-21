@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO game_progress (user_id, game_key, game_title, game_platform, achievements_total, beaten_at, reported_at)\n             VALUES (?, ?, ?, ?, ?, ?, ?)\n             ON CONFLICT (user_id, game_key) DO UPDATE SET\n                 game_title = excluded.game_title,\n                 achievements_total = MAX(game_progress.achievements_total, excluded.achievements_total),\n                 beaten_at = COALESCE(MIN(game_progress.beaten_at, excluded.beaten_at), game_progress.beaten_at, excluded.beaten_at),\n                 reported_at = excluded.reported_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "95a8105714e4d0ee5c77a777a14c86b5c29eda3985b207f8791c9f3034683721"
+}

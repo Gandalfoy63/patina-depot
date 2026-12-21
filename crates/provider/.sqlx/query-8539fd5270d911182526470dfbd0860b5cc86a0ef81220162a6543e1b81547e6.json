@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO progress_achievements (user_id, game_key, source, api_name, title, points, unlocked_at)\n                 VALUES (?, ?, ?, ?, ?, ?, ?)\n                 ON CONFLICT (user_id, game_key, source, api_name) DO UPDATE SET\n                     title = excluded.title, points = excluded.points,\n                     unlocked_at = MIN(progress_achievements.unlocked_at, excluded.unlocked_at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "8539fd5270d911182526470dfbd0860b5cc86a0ef81220162a6543e1b81547e6"
+}
