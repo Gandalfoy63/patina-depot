@@ -19,7 +19,7 @@ use tower_http::trace::TraceLayer;
 use crate::config::{Config, TlsSource};
 use crate::error::ApiError;
 use crate::state::AppState;
-use crate::{access, db, library, routes, tls};
+use crate::{access, announce, db, library, routes, tls};
 
 /// JSON bodies are small; uploads get their own limit on their own route.
 const MAX_JSON_BODY_BYTES: usize = 64 * 1024;
@@ -116,6 +116,17 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     };
 
     let bind_addr = config.bind_addr;
+    // Kept for the life of the server: dropping it stops the announcement.
+    let _announcement = match &fingerprint {
+        Some(fingerprint)
+            if access_mode == AccessMode::Lan && announce::should_announce(bind_addr) =>
+        {
+            announce::start(&settings.name, bind_addr, fingerprint)
+                .map_err(|error| tracing::warn!(%error, "could not announce the Depot by mDNS"))
+                .ok()
+        }
+        _ => None,
+    };
     let state = AppState::new(pool, config, access_mode, fingerprint.clone());
     std::fs::create_dir_all(state.config.data_dir.join(library::DAT_DIR))
         .context("could not create the DAT folder")?;

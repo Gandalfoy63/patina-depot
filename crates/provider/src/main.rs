@@ -4,6 +4,7 @@
 //! resets the owner account, reading the password from standard input.
 
 mod access;
+mod announce;
 #[cfg(test)]
 mod api_tests;
 mod auth;

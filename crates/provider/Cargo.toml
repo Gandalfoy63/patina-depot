@@ -12,6 +12,7 @@ name = "patina-depot"
 path = "src/main.rs"
 
 [dependencies]
+mdns-sd.workspace = true
 patina-core.workspace = true
 patina-importers.workspace = true
 

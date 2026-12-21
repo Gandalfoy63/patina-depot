@@ -8,6 +8,9 @@ services:
     restart: unless-stopped
     ports:
       - "${PATINA_DEPOT_PORT:-8787}:8787"
+    # LAN mode announces the Depot by mDNS, which does not cross Docker's
+    # bridge network. For launchers to find it after an address change, use
+    # network_mode: host instead of ports.
     environment:
       PATINA_DEPOT_STORAGE_PATHS: /games
       PATINA_DEPOT_PUBLIC_URL: ${PATINA_DEPOT_PUBLIC_URL:?set PATINA_DEPOT_PUBLIC_URL, such as https://192.168.1.20:8787}
