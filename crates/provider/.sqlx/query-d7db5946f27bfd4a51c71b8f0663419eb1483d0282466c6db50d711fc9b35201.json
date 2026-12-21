@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE group_members\n         SET last_read_message_id = (SELECT COALESCE(MAX(id), 0) FROM group_messages WHERE group_id = ?1)\n         WHERE group_id = ?1 AND user_id = ?2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "d7db5946f27bfd4a51c71b8f0663419eb1483d0282466c6db50d711fc9b35201"
+}

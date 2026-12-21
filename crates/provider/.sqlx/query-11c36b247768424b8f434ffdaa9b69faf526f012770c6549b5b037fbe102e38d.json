@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.id AS \"id!\", m.user_id, m.body, m.game_key, m.game_title, m.game_platform,\n                  m.created_at, m.deleted_at\n           FROM group_messages m WHERE m.group_id = ? AND m.id < ?\n           ORDER BY m.id DESC LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_messages",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_messages",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_messages",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "game_title",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_messages",
+            "name": "game_title"
+          }
+        }
+      },
+      {
+        "name": "game_platform",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_messages",
+            "name": "game_platform"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_messages",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "deleted_at",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_messages",
+            "name": "deleted_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "11c36b247768424b8f434ffdaa9b69faf526f012770c6549b5b037fbe102e38d"
+}

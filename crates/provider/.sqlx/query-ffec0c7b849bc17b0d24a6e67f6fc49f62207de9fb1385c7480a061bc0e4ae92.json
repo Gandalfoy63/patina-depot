@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO group_games (group_id, game_key, title, platform, added_by, added_at)\n             VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "ffec0c7b849bc17b0d24a6e67f6fc49f62207de9fb1385c7480a061bc0e4ae92"
+}

@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT game_key, title, platform, added_by, added_at FROM group_games\n         WHERE group_id = ? ORDER BY title COLLATE NOCASE",
+  "describe": {
+    "columns": [
+      {
+        "name": "game_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_games",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_games",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "platform",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_games",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "name": "added_by",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_games",
+            "name": "added_by"
+          }
+        }
+      },
+      {
+        "name": "added_at",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_games",
+            "name": "added_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b8de8a763dcaeab01d4cebe77f29141382e6fa53ad7e74bf4f20ea21aa95f750"
+}

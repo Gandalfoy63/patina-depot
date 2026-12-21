@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT group_id FROM group_members WHERE user_id = ?1\n         UNION SELECT group_id FROM group_invites WHERE user_id = ?1",
+  "describe": {
+    "columns": [
+      {
+        "name": "group_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_members",
+            "name": "group_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8b4ddafc2fb2d9fce36df0b46acdfdfe52f4fdb31b4ddf8c779fbc2735aff9be"
+}

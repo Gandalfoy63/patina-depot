@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO group_invites (group_id, user_id, invited_by, created_at) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "9301e08061d4d5cf36e2e622675b68e8842820fefa63a78aed0be82ed1423cbc"
+}

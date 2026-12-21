@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM group_games WHERE group_id = ? AND game_key = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "522eb0f7c6cf95501ef6ecb7b4bb8c92877f4403dad06dea2ec5f49b22de06e6"
+}

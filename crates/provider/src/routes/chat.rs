@@ -26,7 +26,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::live::Audience;
 use crate::state::AppState;
 
-const RATE_WINDOW_SECONDS: i64 = 60;
+pub(crate) const RATE_WINDOW_SECONDS: i64 = 60;
 const MAX_OPEN_REPORTS: i64 = 500;
 
 pub fn client_router() -> Router<AppState> {
@@ -134,7 +134,7 @@ pub(crate) async fn can_send_between(
 }
 
 /// Why the owner stops this key sending, if they do.
-async fn chat_limit(
+pub(crate) async fn chat_limit(
     pool: &SqlitePool,
     client: &Client,
 ) -> ApiResult<(Option<ChatLimit>, Option<i64>)> {

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE groups SET banner_game_key = NULL WHERE id = ? AND banner_game_key = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "6791b5d0b31588bae91f3ea46122975bc5cd2c96ba7eb0a52801cc42d468a5fd"
+}

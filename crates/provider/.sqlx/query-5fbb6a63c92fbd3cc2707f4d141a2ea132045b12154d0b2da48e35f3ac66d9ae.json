@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE group_members SET role = 'moderator' WHERE group_id = ? AND user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "5fbb6a63c92fbd3cc2707f4d141a2ea132045b12154d0b2da48e35f3ac66d9ae"
+}

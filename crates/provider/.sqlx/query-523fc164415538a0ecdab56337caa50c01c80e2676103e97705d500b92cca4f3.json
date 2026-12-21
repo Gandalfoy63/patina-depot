@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM group_invites WHERE group_id = ? AND user_id = ?) AS \"is_invited!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "is_invited!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "523fc164415538a0ecdab56337caa50c01c80e2676103e97705d500b92cca4f3"
+}

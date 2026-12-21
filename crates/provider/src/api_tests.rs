@@ -3513,6 +3513,218 @@ mod social {
             assert!(waiting(&depot, &alex.secret).await.is_empty());
         }
     }
+
+    mod groups {
+        use super::*;
+        use patina_core::groups::{GroupDetail, GroupMessagePage, GroupRole, GroupSummary};
+
+        struct Members {
+            depot: Depot,
+            sam: CreatedKey,
+            alex: CreatedKey,
+            kim: CreatedKey,
+        }
+
+        async fn members() -> Members {
+            let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+            let session = depot.sign_in().await;
+            let sam = new_key(&depot, &session, "sam").await;
+            let alex = new_key(&depot, &session, "alex").await;
+            let kim = new_key(&depot, &session, "kim").await;
+            Members {
+                depot,
+                sam,
+                alex,
+                kim,
+            }
+        }
+
+        async fn status(
+            depot: &Depot,
+            method: Method,
+            uri: &str,
+            key: &str,
+            value: Option<&Value>,
+        ) -> StatusCode {
+            depot
+                .send(send_json(method, uri, key, value))
+                .await
+                .status()
+        }
+
+        #[tokio::test]
+        async fn groups_are_private_to_members_and_invitees() {
+            let Members {
+                depot,
+                sam,
+                alex,
+                kim,
+            } = members().await;
+            let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+            let kim_id = me(&depot, &kim.secret).await.profile.person.id;
+            let created =
+                json!({ "name": "Friday racers", "description": "", "banner_game_key": null });
+            let response = depot
+                .send(send_json(
+                    Method::POST,
+                    "/api/v1/social/groups",
+                    &sam.secret,
+                    Some(&created),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let group: GroupSummary = body(response).await;
+            assert_eq!(group.my_role, Some(GroupRole::Owner));
+            let uri = format!("/api/v1/social/groups/{}", group.id);
+
+            assert_eq!(
+                status(&depot, Method::GET, &uri, &kim.secret, None).await,
+                StatusCode::NOT_FOUND
+            );
+            let invite = format!("{uri}/invites/{alex_id}");
+            assert_eq!(
+                status(&depot, Method::POST, &invite, &sam.secret, None).await,
+                StatusCode::CREATED
+            );
+            let listed: Vec<GroupSummary> = body(
+                depot
+                    .send(client_request("/api/v1/social/groups", &alex.secret))
+                    .await,
+            )
+            .await;
+            assert_eq!(listed[0].my_role, None, "invited, not in yet");
+            let messages = format!("{uri}/messages");
+            assert_eq!(
+                status(&depot, Method::GET, &messages, &alex.secret, None).await,
+                StatusCode::NOT_FOUND
+            );
+            assert_eq!(
+                status(
+                    &depot,
+                    Method::POST,
+                    &format!("{uri}/join"),
+                    &alex.secret,
+                    None
+                )
+                .await,
+                StatusCode::OK
+            );
+
+            // A member cannot invite; a moderator can.
+            let invite_kim = format!("{uri}/invites/{kim_id}");
+            assert_eq!(
+                status(&depot, Method::POST, &invite_kim, &alex.secret, None).await,
+                StatusCode::FORBIDDEN
+            );
+            let promote = json!({ "role": "moderator" });
+            let role = format!("{uri}/members/{alex_id}/role");
+            assert_eq!(
+                status(&depot, Method::PUT, &role, &sam.secret, Some(&promote)).await,
+                StatusCode::NO_CONTENT
+            );
+            assert_eq!(
+                status(&depot, Method::POST, &invite_kim, &alex.secret, None).await,
+                StatusCode::CREATED
+            );
+
+            let hello = json!({ "body": "Race at nine?", "game": null });
+            assert_eq!(
+                status(&depot, Method::POST, &messages, &sam.secret, Some(&hello)).await,
+                StatusCode::CREATED
+            );
+            let listed: Vec<GroupSummary> = body(
+                depot
+                    .send(client_request("/api/v1/social/groups", &alex.secret))
+                    .await,
+            )
+            .await;
+            assert_eq!(listed[0].unread, 1);
+            let page: GroupMessagePage =
+                body(depot.send(client_request(&messages, &alex.secret)).await).await;
+            assert_eq!(page.messages[0].body, "Race at nine?");
+
+            // The moderator cannot remove the owner; the owner cannot leave.
+            let sam_id = me(&depot, &sam.secret).await.profile.person.id;
+            let remove_sam = format!("{uri}/members/{sam_id}");
+            assert_eq!(
+                status(&depot, Method::DELETE, &remove_sam, &alex.secret, None).await,
+                StatusCode::FORBIDDEN
+            );
+            assert_eq!(
+                status(&depot, Method::DELETE, &remove_sam, &sam.secret, None).await,
+                StatusCode::CONFLICT
+            );
+
+            // Handing over makes the old owner a moderator.
+            let handover = json!({ "role": "owner" });
+            assert_eq!(
+                status(&depot, Method::PUT, &role, &sam.secret, Some(&handover)).await,
+                StatusCode::NO_CONTENT
+            );
+            let detail: GroupDetail =
+                body(depot.send(client_request(&uri, &sam.secret)).await).await;
+            assert_eq!(detail.summary.my_role, Some(GroupRole::Moderator));
+            assert_eq!(detail.invited.len(), 1, "Kim is still invited");
+            assert_eq!(
+                status(&depot, Method::DELETE, &uri, &sam.secret, None).await,
+                StatusCode::FORBIDDEN
+            );
+            assert_eq!(
+                status(&depot, Method::DELETE, &uri, &alex.secret, None).await,
+                StatusCode::NO_CONTENT
+            );
+            assert_eq!(
+                status(&depot, Method::GET, &uri, &kim.secret, None).await,
+                StatusCode::NOT_FOUND
+            );
+        }
+
+        #[tokio::test]
+        async fn the_banner_comes_from_the_group_games() {
+            let Members { depot, sam, .. } = members().await;
+            let created = json!({ "name": "Retro", "description": "", "banner_game_key": null });
+            let group: GroupSummary = body(
+                depot
+                    .send(send_json(
+                        Method::POST,
+                        "/api/v1/social/groups",
+                        &sam.secret,
+                        Some(&created),
+                    ))
+                    .await,
+            )
+            .await;
+            let uri = format!("/api/v1/social/groups/{}", group.id);
+            let banner = json!({ "name": "Retro", "description": "", "banner_game_key": "snes:super metroid" });
+            assert_eq!(
+                status(&depot, Method::PUT, &uri, &sam.secret, Some(&banner)).await,
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+            let game = json!({
+                "game": { "game_key": "snes:super metroid", "title": "Super Metroid", "platform": "snes" },
+                "is_added": true,
+            });
+            assert_eq!(
+                status(
+                    &depot,
+                    Method::PUT,
+                    &format!("{uri}/games"),
+                    &sam.secret,
+                    Some(&game)
+                )
+                .await,
+                StatusCode::NO_CONTENT
+            );
+            assert_eq!(
+                status(&depot, Method::PUT, &uri, &sam.secret, Some(&banner)).await,
+                StatusCode::OK
+            );
+            let detail: GroupDetail =
+                body(depot.send(client_request(&uri, &sam.secret)).await).await;
+            assert_eq!(detail.summary.banner.unwrap().title, "Super Metroid");
+            assert_eq!(detail.games.len(), 1);
+        }
+    }
 }
 
 mod discord {
