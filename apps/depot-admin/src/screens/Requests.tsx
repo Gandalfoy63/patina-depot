@@ -30,6 +30,9 @@ export function Requests() {
   const { t } = useI18n();
   const errorMessage = useErrorMessage();
   const requests = useQuery({ queryKey: keys.requests, queryFn: api.requests });
+  // Loaded with the page, so the Mark ready dialog opens with its game list
+  // in place and focused.
+  useQuery({ queryKey: keys.games, queryFn: api.games });
   const [fulfilling, setFulfilling] = useState<AdminRequest | null>(null);
   const [declining, setDeclining] = useState<AdminRequest | null>(null);
 
