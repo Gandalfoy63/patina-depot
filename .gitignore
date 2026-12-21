@@ -2,6 +2,7 @@
 /target/
 node_modules/
 dist/
+/release/
 crates/launcher/gen/
 
 # Secrets: never committed
