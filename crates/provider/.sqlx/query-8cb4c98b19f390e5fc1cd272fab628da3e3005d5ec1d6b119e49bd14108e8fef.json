@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT guid FROM release_blocklist WHERE request_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "guid",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_blocklist",
+            "name": "guid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8cb4c98b19f390e5fc1cd272fab628da3e3005d5ec1d6b119e49bd14108e8fef"
+}

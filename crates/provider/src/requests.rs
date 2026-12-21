@@ -461,6 +461,15 @@ pub async fn for_owner(pool: &SqlitePool) -> ApiResult<Vec<AdminRequest>> {
     )
     .fetch_all(pool)
     .await?;
+    let notes: HashMap<i64, String> = sqlx::query!(
+        r#"SELECT id AS "id!", acquisition_note AS "note!" FROM requests
+           WHERE acquisition_note IS NOT NULL"#
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|row| (row.id, row.note))
+    .collect();
     let followers = sqlx::query!(
         r#"SELECT f.request_id, f.user_id, u.display_name, f.is_requester AS "is_requester: bool",
                   f.note, f.followed_at
@@ -501,6 +510,9 @@ pub async fn for_owner(pool: &SqlitePool) -> ApiResult<Vec<AdminRequest>> {
             progress: row.progress.map(|progress| progress as f32),
             game_id: row.game_id,
             decline_reason: row.decline_reason,
+            acquisition_note: notes.get(&row.id).and_then(|note| {
+                serde_json::from_value(serde_json::Value::String(note.clone())).ok()
+            }),
             followers: followers_by_request.remove(&row.id).unwrap_or_default(),
             events: events.remove(&row.id).unwrap_or_default(),
             created_at: row.created_at,
@@ -519,6 +531,25 @@ async fn current(
         .await?
         .ok_or(ApiError::NotFound)?;
     Ok((parse_status(&row.status), parse_kind(&row.kind)))
+}
+
+/// Moves an open request from one of `from` to `to`, with its timeline
+/// step. Returns false when it was not in one of `from` (someone answered
+/// it meanwhile).
+pub async fn advance(
+    pool: &SqlitePool,
+    request_id: i64,
+    from: &[RequestStatus],
+    to: RequestStatus,
+) -> ApiResult<bool> {
+    let mut transaction = pool.begin().await?;
+    let (status, _) = current(&mut transaction, request_id).await?;
+    if !from.contains(&status) {
+        return Ok(false);
+    }
+    set_status(&mut transaction, request_id, to, now_seconds()).await?;
+    transaction.commit().await?;
+    Ok(true)
 }
 
 /// The owner agrees to get it. Only a new request can be approved.

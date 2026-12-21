@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!\", title, source, size_bytes, seeders, published_at, score, rejections,\n                  is_grabbed AS \"is_grabbed: bool\"\n           FROM request_releases WHERE request_id = ? ORDER BY rejections != '[]', score DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "request_releases",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "request_releases",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "source",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "request_releases",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "name": "size_bytes",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "request_releases",
+            "name": "size_bytes"
+          }
+        }
+      },
+      {
+        "name": "seeders",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "request_releases",
+            "name": "seeders"
+          }
+        }
+      },
+      {
+        "name": "published_at",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "request_releases",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "name": "score",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "request_releases",
+            "name": "score"
+          }
+        }
+      },
+      {
+        "name": "rejections",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "request_releases",
+            "name": "rejections"
+          }
+        }
+      },
+      {
+        "name": "is_grabbed: bool",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "request_releases",
+            "name": "is_grabbed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5e1fb948e855a1d5b4f4d22713b06763553109d17cbcc2f26ac3b4bcc837c7ab"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!\" FROM request_releases\n           WHERE request_id = ? AND rejections = '[]' ORDER BY score DESC, seeders DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "request_releases",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "677cc6242d2b800c7fc32a19a0e5dd4c0bb0c0f0a53c3a4bfcd494c2e6c5b30f"
+}

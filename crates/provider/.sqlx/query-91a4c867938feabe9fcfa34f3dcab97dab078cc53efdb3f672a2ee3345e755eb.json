@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE requests SET grabbed_at = ?, acquisition_note = NULL, progress = 0 WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "91a4c867938feabe9fcfa34f3dcab97dab078cc53efdb3f672a2ee3345e755eb"
+}

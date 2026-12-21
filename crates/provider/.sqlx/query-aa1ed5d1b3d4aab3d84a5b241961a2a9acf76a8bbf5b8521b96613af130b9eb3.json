@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO release_blocklist (request_id, guid, title, blocked_at)\n         SELECT request_id, guid, title, ? FROM request_releases WHERE request_id = ? AND is_grabbed = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "aa1ed5d1b3d4aab3d84a5b241961a2a9acf76a8bbf5b8521b96613af130b9eb3"
+}

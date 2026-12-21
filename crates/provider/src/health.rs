@@ -24,6 +24,8 @@ fn kind_text(kind: AlertKind) -> &'static str {
         AlertKind::ScanFailed => "scan_failed",
         AlertKind::BackupFailed => "backup_failed",
         AlertKind::ImportFailed => "import_failed",
+        AlertKind::SearchUnavailable => "search_unavailable",
+        AlertKind::DownloaderUnavailable => "downloader_unavailable",
     }
 }
 
@@ -34,6 +36,8 @@ pub(crate) fn parse_kind(text: &str) -> Option<AlertKind> {
         "scan_failed" => Some(AlertKind::ScanFailed),
         "backup_failed" => Some(AlertKind::BackupFailed),
         "import_failed" => Some(AlertKind::ImportFailed),
+        "search_unavailable" => Some(AlertKind::SearchUnavailable),
+        "downloader_unavailable" => Some(AlertKind::DownloaderUnavailable),
         _ => None,
     }
 }

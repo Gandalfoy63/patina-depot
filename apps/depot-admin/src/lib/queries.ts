@@ -13,6 +13,8 @@ export const keys = {
   settings: ["settings"] as const,
   setupReports: ["setup-reports"] as const,
   requests: ["requests"] as const,
+  acquisition: ["acquisition"] as const,
+  releases: (requestId: number) => ["requests", requestId, "releases"] as const,
   imports: ["imports"] as const,
 };
 

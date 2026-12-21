@@ -49,7 +49,7 @@ impl ImportActivity {
     }
 
     /// Marks `name` as importing unless it already is.
-    fn start(&self, name: &str) -> bool {
+    pub fn start(&self, name: &str) -> bool {
         let mut states = self.0.lock().expect("never poisoned");
         if matches!(states.get(name), Some(ImportState::Importing)) {
             return false;
@@ -396,35 +396,50 @@ async fn start_import(
         ));
     }
     tokio::spawn(async move {
-        let job_name = name.clone();
-        let outcome = tokio::task::spawn_blocking(move || {
-            imports::import(&config.dir, &job_name, &request, config.max_bytes)
-        })
-        .await;
-        match outcome {
-            Ok(Ok(_)) => {
-                tracing::info!(name, "imported");
-                resolve_alert(&state, &name).await;
-                scan_after_import(&state).await;
-                state.import_activity.set(&name, None);
-            }
-            Ok(Err(error)) => {
-                tracing::warn!(name, %error, "import failed");
-                let reason = format!("{}.", capitalize(&error.to_string()));
-                state
-                    .import_activity
-                    .set(&name, Some(ImportState::Failed { reason }));
-                raise_alert(&state, &name).await;
-            }
-            Err(error) => {
-                tracing::error!(name, %error, "the import thread failed");
-                let reason = "The import stopped unexpectedly. Check the Depot log.".to_owned();
-                state
-                    .import_activity
-                    .set(&name, Some(ImportState::Failed { reason }));
-                raise_alert(&state, &name).await;
-            }
-        }
+        let _ = run_import(&state, config, name, request).await;
     });
     Ok(StatusCode::ACCEPTED)
+}
+
+/// Imports an inbox item the caller marked as importing: records the
+/// outcome for the Imports page, raises or clears its alert, and scans so
+/// the game shows up. Returns the game's new folder.
+pub async fn run_import(
+    state: &AppState,
+    config: ImportConfig,
+    name: String,
+    request: ImportRequest,
+) -> Option<std::path::PathBuf> {
+    let job_name = name.clone();
+    let outcome = tokio::task::spawn_blocking(move || {
+        imports::import(&config.dir, &job_name, &request, config.max_bytes)
+    })
+    .await;
+    match outcome {
+        Ok(Ok(folder)) => {
+            tracing::info!(name, "imported");
+            resolve_alert(state, &name).await;
+            scan_after_import(state).await;
+            state.import_activity.set(&name, None);
+            Some(folder)
+        }
+        Ok(Err(error)) => {
+            tracing::warn!(name, %error, "import failed");
+            let reason = format!("{}.", capitalize(&error.to_string()));
+            state
+                .import_activity
+                .set(&name, Some(ImportState::Failed { reason }));
+            raise_alert(state, &name).await;
+            None
+        }
+        Err(error) => {
+            tracing::error!(name, %error, "the import thread failed");
+            let reason = "The import stopped unexpectedly. Check the Depot log.".to_owned();
+            state
+                .import_activity
+                .set(&name, Some(ImportState::Failed { reason }));
+            raise_alert(state, &name).await;
+            None
+        }
+    }
 }

@@ -5,6 +5,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use patina_core::acquisition::{AcquisitionStatus, GrabRelease, ReleaseCandidate};
 use patina_core::requests::{
     AdminRequest, CreateRequest, DeclineRequest, DepotRequest, FulfilRequest, OpenRequest,
 };
@@ -28,6 +29,10 @@ pub fn admin_router() -> Router<AppState> {
         .route("/requests/{request_id}/approve", post(approve))
         .route("/requests/{request_id}/decline", post(decline))
         .route("/requests/{request_id}/fulfil", post(fulfil))
+        .route("/requests/{request_id}/releases", get(releases))
+        .route("/requests/{request_id}/search", post(search))
+        .route("/requests/{request_id}/grab", post(grab))
+        .route("/acquisition", get(acquisition_status))
 }
 
 async fn list(State(state): State<AppState>, client: Client) -> ApiResult<Json<Vec<DepotRequest>>> {
@@ -88,6 +93,7 @@ async fn approve(
 ) -> ApiResult<StatusCode> {
     requests::approve(&state.pool, request_id).await?;
     crate::live::request_changed(&state, request_id).await;
+    crate::acquire::pipeline::start(&state, request_id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -113,4 +119,43 @@ async fn fulfil(
     // Followers were given the game.
     crate::live::library_changed(&state);
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn acquisition_status(
+    State(state): State<AppState>,
+    _owner: Owner,
+) -> Json<AcquisitionStatus> {
+    Json(match &state.acquisition {
+        Some(acquisition) => acquisition.status(),
+        None => crate::acquire::pipeline::disabled_status(&state),
+    })
+}
+
+async fn releases(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Path(request_id): Path<i64>,
+) -> ApiResult<Json<Vec<ReleaseCandidate>>> {
+    Ok(Json(
+        crate::acquire::pipeline::candidates(&state.pool, request_id).await?,
+    ))
+}
+
+async fn search(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Path(request_id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    crate::acquire::pipeline::search_now(&state, request_id).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn grab(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Path(request_id): Path<i64>,
+    Json(body): Json<GrabRelease>,
+) -> ApiResult<StatusCode> {
+    crate::acquire::pipeline::grab_by_owner(&state, request_id, body.release_id).await?;
+    Ok(StatusCode::ACCEPTED)
 }

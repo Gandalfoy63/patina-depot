@@ -1,3 +1,4 @@
+import type { AcquisitionStatus } from "@patina/bindings/AcquisitionStatus";
 import type { AdminGame } from "@patina/bindings/AdminGame";
 import type { AdminRequest } from "@patina/bindings/AdminRequest";
 import type { AdminSession } from "@patina/bindings/AdminSession";
@@ -12,6 +13,7 @@ import type { ExecutableCandidate } from "@patina/bindings/ExecutableCandidate";
 import type { ImportInbox } from "@patina/bindings/ImportInbox";
 import type { ImportRequest } from "@patina/bindings/ImportRequest";
 import type { LibraryStatus } from "@patina/bindings/LibraryStatus";
+import type { ReleaseCandidate } from "@patina/bindings/ReleaseCandidate";
 import type { SetupReport } from "@patina/bindings/SetupReport";
 import type { UpdateGameRequest } from "@patina/bindings/UpdateGameRequest";
 import type { UpdateSettingsRequest } from "@patina/bindings/UpdateSettingsRequest";
@@ -178,6 +180,12 @@ export const api = {
     request<void>("POST", `/requests/${requestId}/decline`, { reason }),
   fulfilRequest: (requestId: number, gameId: string | null) =>
     request<void>("POST", `/requests/${requestId}/fulfil`, { game_id: gameId }),
+  acquisition: () => request<AcquisitionStatus>("GET", "/acquisition"),
+  requestReleases: (requestId: number) =>
+    request<ReleaseCandidate[]>("GET", `/requests/${requestId}/releases`),
+  searchRequest: (requestId: number) => request<void>("POST", `/requests/${requestId}/search`),
+  grabRelease: (requestId: number, releaseId: number) =>
+    request<void>("POST", `/requests/${requestId}/grab`, { release_id: releaseId }),
   acceptSetupReport: (reportId: number) => request<void>("POST", `/setup-reports/${reportId}`),
   dismissSetupReport: (reportId: number) => request<void>("DELETE", `/setup-reports/${reportId}`),
   imports: () => request<ImportInbox>("GET", "/imports"),

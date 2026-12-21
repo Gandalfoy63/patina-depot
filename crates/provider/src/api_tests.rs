@@ -46,6 +46,7 @@ impl Depot {
             admin_dir: None,
             backup: None,
             import: None,
+            acquisition: None,
         };
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE request_releases SET is_grabbed = (id = ?) WHERE request_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "4dfbb26934b6fc3e6677fd09c311f376ffc7e94902d35f6666769f832ae47421"
+}

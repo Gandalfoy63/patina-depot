@@ -1,4 +1,5 @@
 import type { AdminRequest } from "@patina/bindings/AdminRequest";
+import type { ReleaseCandidate } from "@patina/bindings/ReleaseCandidate";
 import type { RequestStatus } from "@patina/bindings/RequestStatus";
 import {
   Badge,
@@ -8,18 +9,32 @@ import {
   ErrorState,
   Field,
   Input,
+  Progress,
   Select,
   Skeleton,
 } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CircleCheck, CircleX, Inbox, PackageCheck, X } from "lucide-react";
+import {
+  Check,
+  CircleCheck,
+  CircleX,
+  Download,
+  Inbox,
+  ListFilter,
+  PackageCheck,
+  Search,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../i18n/I18n";
 import { api } from "../lib/api";
-import { formatDate } from "../lib/format";
+import { formatBytes, formatDate } from "../lib/format";
 import { keys, useErrorMessage } from "../lib/queries";
 
 const SKELETON_ROWS = 2;
+/** While something is being searched or downloaded, the page follows it. */
+const ACTIVE_REFRESH_MS = 10_000;
+const ACTIVE_STATUSES: RequestStatus[] = ["searching", "found", "downloading", "importing"];
 const MAX_REASON_CHARACTERS = 300;
 
 function isOpen(status: RequestStatus): boolean {
@@ -29,7 +44,17 @@ function isOpen(status: RequestStatus): boolean {
 export function Requests() {
   const { t } = useI18n();
   const errorMessage = useErrorMessage();
-  const requests = useQuery({ queryKey: keys.requests, queryFn: api.requests });
+  const requests = useQuery({
+    queryKey: keys.requests,
+    queryFn: api.requests,
+    refetchInterval: (query) =>
+      query.state.data?.some((request) => ACTIVE_STATUSES.includes(request.status))
+        ? ACTIVE_REFRESH_MS
+        : false,
+  });
+  const acquisition = useQuery({ queryKey: keys.acquisition, queryFn: api.acquisition });
+  const canSearch = acquisition.data?.is_enabled === true;
+  const [browsing, setBrowsing] = useState<AdminRequest | null>(null);
   // Loaded with the page, so the Mark ready dialog opens with its game list
   // in place and focused.
   useQuery({ queryKey: keys.games, queryFn: api.games });
@@ -84,12 +109,15 @@ export function Requests() {
               request={request}
               onFulfil={() => setFulfilling(request)}
               onDecline={() => setDeclining(request)}
+              canSearch={canSearch}
+              onBrowse={() => setBrowsing(request)}
             />
           ))}
         </section>
       ))}
       {fulfilling && <FulfilDialog request={fulfilling} onClose={() => setFulfilling(null)} />}
       {declining && <DeclineDialog request={declining} onClose={() => setDeclining(null)} />}
+      {browsing && <ReleasesDialog request={browsing} onClose={() => setBrowsing(null)} />}
     </>
   );
 }
@@ -111,12 +139,16 @@ function requestTitle(request: AdminRequest, t: ReturnType<typeof useI18n>["t"])
 
 function RequestCard({
   request,
+  canSearch,
   onFulfil,
   onDecline,
+  onBrowse,
 }: {
   request: AdminRequest;
+  canSearch: boolean;
   onFulfil: () => void;
   onDecline: () => void;
+  onBrowse: () => void;
 }) {
   const { t, locale } = useI18n();
   const errorMessage = useErrorMessage();
@@ -125,6 +157,15 @@ function RequestCard({
     mutationFn: () => api.approveRequest(request.id),
     onSuccess: refresh,
   });
+  const search = useMutation({
+    mutationFn: () => api.searchRequest(request.id),
+    onSuccess: refresh,
+  });
+  const isSearchable =
+    canSearch &&
+    request.kind === "game" &&
+    (request.status === "approved" || request.status === "searching");
+  const failure = approve.error ?? search.error;
 
   return (
     <article className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
@@ -147,12 +188,33 @@ function RequestCard({
                 {t("action-approve-request")}
               </Button>
             )}
+            {isSearchable && (
+              <>
+                <Button icon={ListFilter} variant="ghost" onClick={onBrowse}>
+                  {t("action-see-releases")}
+                </Button>
+                <Button icon={Search} isLoading={search.isPending} onClick={() => search.mutate()}>
+                  {t("action-search-now")}
+                </Button>
+              </>
+            )}
             <Button icon={PackageCheck} disabled={approve.isPending} onClick={onFulfil}>
               {t("action-mark-ready")}
             </Button>
           </>
         )}
       </header>
+      {request.status === "downloading" && request.progress !== null && (
+        <div className="flex items-center gap-3">
+          <Progress value={request.progress} label={t("request-download-progress")} />
+          <span className="text-fg-muted text-sm tabular-nums">
+            {Math.round(request.progress * 100)}%
+          </span>
+        </div>
+      )}
+      {request.acquisition_note && isOpen(request.status) && (
+        <p className="text-fg-muted">{t(`acquisition-note-${request.acquisition_note}`)}</p>
+      )}
       <ul className="flex flex-col gap-1">
         {request.followers.map((follower) => (
           <li key={follower.user_id} className="flex flex-col">
@@ -182,9 +244,9 @@ function RequestCard({
       {request.status === "declined" && request.decline_reason && (
         <p className="text-fg-muted">{t("request-reason", { reason: request.decline_reason })}</p>
       )}
-      {approve.isError && (
+      {failure && (
         <p role="alert" className="text-danger">
-          {errorMessage(approve.error)}
+          {errorMessage(failure)}
         </p>
       )}
     </article>
@@ -352,6 +414,133 @@ function DeclineDialog({ request, onClose }: { request: AdminRequest; onClose: (
           </p>
         )}
       </div>
+    </Dialog>
+  );
+}
+
+function ReleaseRow({
+  release,
+  request,
+  canGrab,
+  onGrabbed,
+}: {
+  release: ReleaseCandidate;
+  request: AdminRequest;
+  canGrab: boolean;
+  onGrabbed: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const errorMessage = useErrorMessage();
+  const grab = useMutation({
+    mutationFn: () => api.grabRelease(request.id, release.id),
+    onSuccess: onGrabbed,
+  });
+  const details = [
+    release.source,
+    release.size_bytes === null ? null : formatBytes(release.size_bytes, locale),
+    release.seeders === null ? null : t("release-seeders", { count: release.seeders }),
+    release.published_at === null ? null : formatDate(release.published_at, locale),
+  ].filter((part) => part !== null);
+  return (
+    <li className="flex flex-col gap-2 px-4 py-3">
+      <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="break-words font-semibold">{release.title}</span>
+          <span className="text-fg-muted text-sm tabular-nums">{details.join(" · ")}</span>
+        </div>
+        {release.is_grabbed ? (
+          <Badge tone="info" icon={Download}>
+            {t("release-grabbed")}
+          </Badge>
+        ) : release.rejections.length === 0 ? (
+          <Badge tone="success" icon={Check}>
+            {t("release-score", { score: release.score })}
+          </Badge>
+        ) : null}
+        {canGrab && !release.is_grabbed && (
+          <Button
+            size="sm"
+            icon={Download}
+            isLoading={grab.isPending}
+            onClick={() => grab.mutate()}
+          >
+            {t("action-download-release")}
+          </Button>
+        )}
+      </div>
+      {release.rejections.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {release.rejections.map((rejection) => (
+            <Badge key={rejection} icon={CircleX}>
+              {t(`rejection-${rejection}`)}
+            </Badge>
+          ))}
+        </div>
+      )}
+      {grab.isError && (
+        <p role="alert" className="text-danger">
+          {errorMessage(grab.error)}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** Every release the last search found, with why each was turned down. */
+function ReleasesDialog({ request, onClose }: { request: AdminRequest; onClose: () => void }) {
+  const { t } = useI18n();
+  const errorMessage = useErrorMessage();
+  const refresh = useRefreshRequests();
+  const releases = useQuery({
+    queryKey: keys.releases(request.id),
+    queryFn: () => api.requestReleases(request.id),
+  });
+  const canGrab = request.status === "searching";
+  return (
+    <Dialog
+      isOpen
+      size="lg"
+      title={t("releases-title", { title: requestTitle(request, t) })}
+      closeLabel={t("action-close")}
+      onClose={onClose}
+      footer={
+        <Button variant="ghost" onClick={onClose}>
+          {t("action-close")}
+        </Button>
+      }
+    >
+      <p className="text-fg-muted">{t("releases-description")}</p>
+      {releases.isPending && <Skeleton className="h-40" />}
+      {releases.isError && (
+        <ErrorState
+          title={t("releases-error")}
+          message={errorMessage(releases.error)}
+          action={<Button onClick={() => void releases.refetch()}>{t("action-retry")}</Button>}
+        />
+      )}
+      {releases.data?.length === 0 && (
+        <EmptyState
+          icon={Search}
+          title={t("releases-empty")}
+          description={t("releases-empty-help")}
+        />
+      )}
+      {releases.data && releases.data.length > 0 && (
+        <ul className="flex max-h-[60vh] flex-col divide-y divide-border overflow-y-auto rounded-md border border-border">
+          {releases.data.map((release) => (
+            <ReleaseRow
+              key={release.id}
+              release={release}
+              request={request}
+              canGrab={canGrab}
+              onGrabbed={() => {
+                refresh();
+                onClose();
+              }}
+            />
+          ))}
+        </ul>
+      )}
     </Dialog>
   );
 }

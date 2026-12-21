@@ -28,6 +28,8 @@ pub struct Inner {
     pub import_activity: ImportActivity,
     pub dat_matches: DatMatches,
     pub live: crate::live::Hub,
+    /// Searching and downloading, when configured.
+    pub acquisition: Option<Arc<crate::acquire::pipeline::Acquisition>>,
 }
 
 impl std::ops::Deref for AppState {
@@ -45,6 +47,12 @@ impl AppState {
         access_mode: AccessMode,
         certificate_fingerprint: Option<String>,
     ) -> Self {
+        let acquisition = match (&config.acquisition, &config.import) {
+            (Some(acquisition), Some(import)) => Some(Arc::new(
+                crate::acquire::pipeline::Acquisition::new(acquisition.clone(), import.clone()),
+            )),
+            _ => None,
+        };
         let key_policy = if access_mode == AccessMode::Public {
             limiter::CLIENT_KEYS_PUBLIC
         } else {
@@ -66,6 +74,7 @@ impl AppState {
             import_activity: ImportActivity::default(),
             dat_matches: DatMatches::default(),
             live: crate::live::Hub::default(),
+            acquisition,
         }))
     }
 }

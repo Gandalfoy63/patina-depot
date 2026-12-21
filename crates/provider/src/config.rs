@@ -34,6 +34,24 @@ const MAX_BACKUP_INTERVAL_HOURS: u32 = 24 * 30;
 const DEFAULT_BACKUP_KEEP: u32 = 7;
 const MAX_BACKUP_KEEP: u32 = 365;
 
+const PROWLARR_URL: &str = "PATINA_DEPOT_PROWLARR_URL";
+const PROWLARR_API_KEY: &str = "PATINA_DEPOT_PROWLARR_API_KEY";
+const PROWLARR_API_KEY_FILE: &str = "PATINA_DEPOT_PROWLARR_API_KEY_FILE";
+const TORZNAB_URLS: &str = "PATINA_DEPOT_TORZNAB_URLS";
+const TORZNAB_URLS_FILE: &str = "PATINA_DEPOT_TORZNAB_URLS_FILE";
+const FLARESOLVERR_URL: &str = "PATINA_DEPOT_FLARESOLVERR_URL";
+const QBITTORRENT_URL: &str = "PATINA_DEPOT_QBITTORRENT_URL";
+const QBITTORRENT_API_KEY: &str = "PATINA_DEPOT_QBITTORRENT_API_KEY";
+const QBITTORRENT_API_KEY_FILE: &str = "PATINA_DEPOT_QBITTORRENT_API_KEY_FILE";
+const QBITTORRENT_USERNAME: &str = "PATINA_DEPOT_QBITTORRENT_USERNAME";
+const QBITTORRENT_PASSWORD: &str = "PATINA_DEPOT_QBITTORRENT_PASSWORD";
+const QBITTORRENT_PASSWORD_FILE: &str = "PATINA_DEPOT_QBITTORRENT_PASSWORD_FILE";
+const QBITTORRENT_CATEGORY: &str = "PATINA_DEPOT_QBITTORRENT_CATEGORY";
+const DOWNLOADS_PATH_MAP: &str = "PATINA_DEPOT_DOWNLOADS_PATH_MAP";
+
+const DEFAULT_QBITTORRENT_CATEGORY: &str = "patina";
+const MAX_CATEGORY_CHARACTERS: usize = 64;
+
 const DEFAULT_LOG_FILTER: &str = "info";
 
 #[derive(Debug, Clone)]
@@ -55,6 +73,72 @@ pub struct Config {
     /// Uploads and imports; off when no folder is set. Its `library`
     /// folder is also in `storage_paths`.
     pub import: Option<ImportConfig>,
+    /// Searching and downloading approved requests; off unless a search
+    /// source, qBittorrent and the import folder are all set.
+    pub acquisition: Option<AcquisitionConfig>,
+}
+
+/// A key or password: never printed, not even in debug output.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Secret(..)")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcquisitionConfig {
+    pub prowlarr: Option<ProwlarrConfig>,
+    /// Full Torznab feed URLs, keys included: secrets as a whole.
+    pub torznab_feeds: Vec<Secret>,
+    /// Torznab feeds go through it when set.
+    pub flaresolverr_url: Option<String>,
+    pub qbittorrent: QbittorrentConfig,
+    /// Where qBittorrent's download folder is on the Depot's machine, when
+    /// the two see it under different paths (containers).
+    pub path_map: Option<PathMap>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProwlarrConfig {
+    pub url: String,
+    pub api_key: Secret,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QbittorrentConfig {
+    pub url: String,
+    pub auth: QbittorrentAuth,
+    pub category: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QbittorrentAuth {
+    /// qBittorrent 5.2 and later.
+    ApiKey(Secret),
+    Password {
+        username: String,
+        password: Secret,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathMap {
+    /// The folder as qBittorrent names it.
+    pub remote: String,
+    pub local: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,6 +211,28 @@ impl<F: Fn(&str) -> Result<String, VarError>> Reader<F> {
         }
     }
 
+    /// A secret from `name`, or from the file `file_name` points at (Docker
+    /// secrets). Both set is an error: one would be ignored.
+    fn secret(&mut self, name: &'static str, file_name: &'static str) -> Option<String> {
+        let direct = self.optional(name);
+        let file = self.optional(file_name);
+        match (direct, file) {
+            (Some(_), Some(_)) => {
+                self.invalid.push(file_name);
+                None
+            }
+            (Some(value), None) => Some(value.trim().to_owned()),
+            (None, Some(path)) => match std::fs::read_to_string(path.trim()) {
+                Ok(value) if !value.trim().is_empty() => Some(value.trim().to_owned()),
+                _ => {
+                    self.invalid.push(file_name);
+                    None
+                }
+            },
+            (None, None) => None,
+        }
+    }
+
     fn required(&mut self, name: &'static str) -> Option<String> {
         let value = self.optional(name);
         if value.is_none() && !self.invalid.contains(&name) {
@@ -161,6 +267,177 @@ fn https_url(value: &str) -> Option<String> {
         && !rest.contains(['?', '#', '@', ' '])
         && rest.trim_end_matches('/').split('/').count() == 1;
     is_plain_host.then(|| value.trim_end_matches('/').to_owned())
+}
+
+/// An `http` or `https` service address, optionally with a base path, and
+/// with no credentials, query or fragment in it.
+fn service_url(value: &str) -> Option<String> {
+    let rest = value
+        .strip_prefix("https://")
+        .or_else(|| value.strip_prefix("http://"))?;
+    let host = rest.split('/').next().unwrap_or_default();
+    let is_plain = !host.is_empty() && !rest.contains(['?', '#', '@', ' ']);
+    is_plain.then(|| value.trim_end_matches('/').to_owned())
+}
+
+/// A Torznab feed: a service address whose query carries its key.
+fn feed_url(value: &str) -> Option<String> {
+    let rest = value
+        .strip_prefix("https://")
+        .or_else(|| value.strip_prefix("http://"))?;
+    let host = rest.split(['/', '?']).next().unwrap_or_default();
+    (!host.is_empty() && !host.contains('@') && !rest.contains([' ', '#']))
+        .then(|| value.to_owned())
+}
+
+/// `remote=local`: qBittorrent's download folder, then the same folder here.
+fn path_map(value: &str) -> Option<PathMap> {
+    let (remote, local) = value.split_once('=')?;
+    let remote = remote.trim();
+    let local = absolute_path(local.trim())?;
+    let is_remote_absolute = remote.starts_with('/')
+        || remote
+            .get(1..3)
+            .is_some_and(|drive| drive == ":\\" || drive == ":/");
+    is_remote_absolute.then(|| PathMap {
+        remote: remote.trim_end_matches(['/', '\\']).to_owned(),
+        local,
+    })
+}
+
+fn category(value: &str) -> Option<String> {
+    let is_valid = !value.is_empty()
+        && value.chars().count() <= MAX_CATEGORY_CHARACTERS
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'));
+    is_valid.then(|| value.to_owned())
+}
+
+/// Searching and downloading: every part or none. Returns the settings and
+/// whether what was given is valid.
+fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+    has_import: bool,
+    is_import_given: bool,
+) -> (Option<AcquisitionConfig>, bool) {
+    let invalid_before = reader.invalid.len();
+    let missing_before = reader.missing.len();
+
+    let prowlarr_value = reader.optional(PROWLARR_URL);
+    let prowlarr_url = reader.parsed(PROWLARR_URL, prowlarr_value.clone(), service_url);
+    let prowlarr_key = reader.secret(PROWLARR_API_KEY, PROWLARR_API_KEY_FILE);
+    let prowlarr = match (prowlarr_url, prowlarr_key) {
+        (Some(url), Some(key)) => Some(ProwlarrConfig {
+            url,
+            api_key: Secret::new(key),
+        }),
+        (Some(_), None) => {
+            reader.missing.push(PROWLARR_API_KEY);
+            None
+        }
+        (None, Some(_)) if prowlarr_value.is_none() => {
+            reader.missing.push(PROWLARR_URL);
+            None
+        }
+        _ => None,
+    };
+
+    let feeds_value = reader.secret(TORZNAB_URLS, TORZNAB_URLS_FILE);
+    let torznab_feeds = match feeds_value {
+        None => Vec::new(),
+        Some(value) => {
+            let feeds: Option<Vec<Secret>> = value
+                .split([',', '\n'])
+                .map(str::trim)
+                .filter(|feed| !feed.is_empty())
+                .map(|feed| feed_url(feed).map(Secret::new))
+                .collect();
+            feeds.unwrap_or_else(|| {
+                reader.invalid.push(TORZNAB_URLS);
+                Vec::new()
+            })
+        }
+    };
+
+    let flaresolverr_value = reader.optional(FLARESOLVERR_URL);
+    let flaresolverr_url = reader.parsed(FLARESOLVERR_URL, flaresolverr_value, service_url);
+
+    let qbittorrent_value = reader.optional(QBITTORRENT_URL);
+    let qbittorrent_url = reader.parsed(QBITTORRENT_URL, qbittorrent_value.clone(), service_url);
+    let api_key = reader.secret(QBITTORRENT_API_KEY, QBITTORRENT_API_KEY_FILE);
+    let username = reader.optional(QBITTORRENT_USERNAME);
+    let password = reader.secret(QBITTORRENT_PASSWORD, QBITTORRENT_PASSWORD_FILE);
+    let auth = match (api_key, username, password) {
+        (Some(key), None, None) => Some(QbittorrentAuth::ApiKey(Secret::new(key))),
+        (None, Some(username), Some(password)) => Some(QbittorrentAuth::Password {
+            username: username.trim().to_owned(),
+            password: Secret::new(password),
+        }),
+        (None, None, None) => None,
+        (None, Some(_), None) => {
+            reader.missing.push(QBITTORRENT_PASSWORD);
+            None
+        }
+        (None, None, Some(_)) => {
+            reader.missing.push(QBITTORRENT_USERNAME);
+            None
+        }
+        // A key and a password: one would be ignored.
+        (Some(_), _, _) => {
+            reader.invalid.push(QBITTORRENT_API_KEY);
+            None
+        }
+    };
+    let category_value = reader.optional(QBITTORRENT_CATEGORY);
+    let category = match category_value {
+        None => Some(DEFAULT_QBITTORRENT_CATEGORY.to_owned()),
+        value => reader.parsed(QBITTORRENT_CATEGORY, value, category),
+    };
+    let map_value = reader.optional(DOWNLOADS_PATH_MAP);
+    let path_map = reader.parsed(DOWNLOADS_PATH_MAP, map_value, path_map);
+
+    let has_search = prowlarr.is_some() || !torznab_feeds.is_empty();
+    let is_any_given = has_search || qbittorrent_value.is_some();
+    let qbittorrent = match (qbittorrent_url, auth, category) {
+        (Some(url), Some(auth), Some(category)) => Some(QbittorrentConfig {
+            url,
+            auth,
+            category,
+        }),
+        (Some(_), None, _)
+            if !reader.missing.contains(&QBITTORRENT_PASSWORD)
+                && !reader.missing.contains(&QBITTORRENT_USERNAME)
+                && !reader.invalid.contains(&QBITTORRENT_API_KEY) =>
+        {
+            reader.missing.push(QBITTORRENT_API_KEY);
+            None
+        }
+        _ => None,
+    };
+    if is_any_given {
+        if !has_search && reader.invalid.len() == invalid_before && prowlarr_value.is_none() {
+            reader.missing.push(PROWLARR_URL);
+        }
+        if qbittorrent_value.is_none() {
+            reader.missing.push(QBITTORRENT_URL);
+        }
+        if !has_import && !is_import_given {
+            reader.missing.push(IMPORT_DIR);
+        }
+    }
+    let is_ok = reader.invalid.len() == invalid_before && reader.missing.len() == missing_before;
+    let acquisition = match qbittorrent {
+        Some(qbittorrent) if has_search && has_import && is_ok => Some(AcquisitionConfig {
+            prowlarr,
+            torznab_feeds,
+            flaresolverr_url,
+            qbittorrent,
+            path_map,
+        }),
+        _ => None,
+    };
+    (acquisition, is_ok)
 }
 
 impl Config {
@@ -303,6 +580,9 @@ impl Config {
             keep: keep.unwrap_or(DEFAULT_BACKUP_KEEP),
         });
 
+        let (acquisition, is_acquisition_ok) =
+            read_acquisition(&mut reader, import.is_some(), import_value.is_some());
+
         let Reader {
             missing, invalid, ..
         } = reader;
@@ -312,6 +592,7 @@ impl Config {
                     && is_admin_dir_ok
                     && is_backup_ok
                     && is_import_ok
+                    && is_acquisition_ok
                     && invalid.is_empty()
                     && missing.is_empty() =>
             {
@@ -325,6 +606,7 @@ impl Config {
                     admin_dir,
                     backup,
                     import,
+                    acquisition,
                 })
             }
             _ => Err(ConfigError { missing, invalid }),
@@ -512,5 +794,123 @@ mod tests {
         ])))
         .unwrap_err();
         assert_eq!(error.invalid, vec![IMPORT_DIR, MAX_IMPORT_GB]);
+    }
+
+    const SEARCH_AND_DOWNLOAD: [(&str, &str); 5] = [
+        (IMPORT_DIR, "/srv/imports"),
+        (PROWLARR_URL, "http://prowlarr:9696/"),
+        (PROWLARR_API_KEY, "prowlarr-test-key"),
+        (QBITTORRENT_URL, "http://qbittorrent:8080"),
+        (QBITTORRENT_API_KEY, "qbt_testkey"),
+    ];
+
+    #[test]
+    fn reads_search_and_download_settings() {
+        let config = Config::from_lookup(lookup_from(&with(&SEARCH_AND_DOWNLOAD)))
+            .expect("configuration is valid");
+        let acquisition = config.acquisition.expect("acquisition is on");
+        let prowlarr = acquisition.prowlarr.expect("Prowlarr");
+        assert_eq!(prowlarr.url, "http://prowlarr:9696");
+        assert_eq!(prowlarr.api_key.expose(), "prowlarr-test-key");
+        assert_eq!(
+            acquisition.qbittorrent.category,
+            DEFAULT_QBITTORRENT_CATEGORY
+        );
+        assert_eq!(
+            acquisition.qbittorrent.auth,
+            QbittorrentAuth::ApiKey(Secret::new("qbt_testkey"))
+        );
+        let printed = format!("{:?}", acquisition.qbittorrent);
+        assert!(!printed.contains("qbt_testkey"), "secrets never print");
+    }
+
+    #[test]
+    fn acquisition_is_off_unless_configured() {
+        let config = Config::from_lookup(lookup_from(&MINIMAL)).expect("configuration is valid");
+        assert_eq!(config.acquisition, None);
+    }
+
+    #[test]
+    fn names_what_acquisition_is_missing() {
+        let error = Config::from_lookup(lookup_from(&with(&[(
+            QBITTORRENT_URL,
+            "http://qbittorrent:8080",
+        )])))
+        .unwrap_err();
+        assert_eq!(
+            error.missing,
+            vec![QBITTORRENT_API_KEY, PROWLARR_URL, IMPORT_DIR]
+        );
+
+        let error = Config::from_lookup(lookup_from(&with(&[
+            (IMPORT_DIR, "/srv/imports"),
+            (
+                TORZNAB_URLS,
+                "http://jackett:9117/api/v2.0/indexers/all/results/torznab/api?apikey=k",
+            ),
+            (QBITTORRENT_URL, "http://qbittorrent:8080"),
+            (QBITTORRENT_USERNAME, "admin"),
+        ])))
+        .unwrap_err();
+        assert_eq!(error.missing, vec![QBITTORRENT_PASSWORD]);
+    }
+
+    #[test]
+    fn reads_secrets_from_files_and_refuses_two_sources() {
+        let folder = tempfile::tempdir().unwrap();
+        let key_file = folder.path().join("prowlarr_key");
+        std::fs::write(&key_file, "from-a-file\n").unwrap();
+        let key_path = key_file.to_str().unwrap().to_owned();
+        let mut pairs: Vec<(&str, &str)> = with(&SEARCH_AND_DOWNLOAD)
+            .into_iter()
+            .filter(|(name, _)| *name != PROWLARR_API_KEY)
+            .collect();
+        pairs.push((PROWLARR_API_KEY_FILE, &key_path));
+        let config = Config::from_lookup(lookup_from(&pairs)).expect("configuration is valid");
+        let prowlarr = config
+            .acquisition
+            .and_then(|acquisition| acquisition.prowlarr);
+        assert_eq!(
+            prowlarr
+                .map(|prowlarr| prowlarr.api_key.expose().to_owned())
+                .as_deref(),
+            Some("from-a-file")
+        );
+
+        pairs.push((PROWLARR_API_KEY, "and-direct"));
+        let error = Config::from_lookup(lookup_from(&pairs)).unwrap_err();
+        assert_eq!(error.invalid, vec![PROWLARR_API_KEY_FILE]);
+    }
+
+    #[test]
+    fn rejects_credentials_in_service_addresses() {
+        let mut pairs = with(&SEARCH_AND_DOWNLOAD);
+        pairs.retain(|(name, _)| *name != QBITTORRENT_URL);
+        pairs.push((QBITTORRENT_URL, "http://admin:secret@qbittorrent:8080"));
+        let error = Config::from_lookup(lookup_from(&pairs)).unwrap_err();
+        assert_eq!(error.invalid, vec![QBITTORRENT_URL]);
+        assert!(!error.to_string().contains("secret"));
+    }
+
+    #[test]
+    fn reads_the_downloads_path_map() {
+        let mut pairs = with(&SEARCH_AND_DOWNLOAD);
+        pairs.push((DOWNLOADS_PATH_MAP, "/downloads/=/mnt/tank/downloads"));
+        let config = Config::from_lookup(lookup_from(&pairs)).expect("configuration is valid");
+        assert_eq!(
+            config
+                .acquisition
+                .and_then(|acquisition| acquisition.path_map),
+            Some(PathMap {
+                remote: "/downloads".to_owned(),
+                local: PathBuf::from("/mnt/tank/downloads"),
+            })
+        );
+        let mut bad = with(&SEARCH_AND_DOWNLOAD);
+        bad.push((DOWNLOADS_PATH_MAP, "downloads=relative"));
+        assert_eq!(
+            Config::from_lookup(lookup_from(&bad)).unwrap_err().invalid,
+            vec![DOWNLOADS_PATH_MAP]
+        );
     }
 }

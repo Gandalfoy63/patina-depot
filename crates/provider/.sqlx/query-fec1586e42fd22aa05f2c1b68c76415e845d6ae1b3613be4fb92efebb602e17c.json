@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM request_releases WHERE request_id = ? AND is_grabbed = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "fec1586e42fd22aa05f2c1b68c76415e845d6ae1b3613be4fb92efebb602e17c"
+}
