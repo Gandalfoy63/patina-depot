@@ -10,4 +10,4 @@ export type LiveEvent = { "type": "request_changed", request_id: number, title: 
 /**
  * A new message from them, worth a notification.
  */
-is_new_message: boolean, } | { "type": "friend_request_received", user_id: number, } | { "type": "alert", kind: AlertKind, };
+is_new_message: boolean, } | { "type": "invite_received", invite_id: number, } | { "type": "friend_request_received", user_id: number, } | { "type": "alert", kind: AlertKind, };

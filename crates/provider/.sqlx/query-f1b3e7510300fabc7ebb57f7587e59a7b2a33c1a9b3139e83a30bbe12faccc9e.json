@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE invites SET closed_at = ? WHERE from_user_id = ? AND to_user_id = ?\n               AND game_key = ? AND closed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "f1b3e7510300fabc7ebb57f7587e59a7b2a33c1a9b3139e83a30bbe12faccc9e"
+}

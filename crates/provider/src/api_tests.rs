@@ -3199,4 +3199,87 @@ mod social {
             );
         }
     }
+
+    mod invites {
+        use super::*;
+        use patina_core::netplay::GameInvite;
+
+        fn invite(to: &[i64], netplay: Option<Value>) -> Value {
+            json!({
+                "to_user_ids": to,
+                "game": { "game_key": "snes:super mario world", "title": "Super Mario World", "platform": "snes" },
+                "netplay": netplay,
+            })
+        }
+
+        async fn waiting(depot: &Depot, key: &str) -> Vec<GameInvite> {
+            body(
+                depot
+                    .send(client_request("/api/v1/social/invites", key))
+                    .await,
+            )
+            .await
+        }
+
+        #[tokio::test]
+        async fn friends_invite_each_other_to_netplay() {
+            let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+            let session = depot.sign_in().await;
+            let sam = new_key(&depot, &session, "sam").await;
+            let alex = new_key(&depot, &session, "alex").await;
+            let kim = new_key(&depot, &session, "kim").await;
+            let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+            let kim_id = me(&depot, &kim.secret).await.profile.person.id;
+            befriend(&depot, &sam.secret, &alex.secret).await;
+            let host = json!({ "address": "100.64.0.7", "port": 55435 });
+
+            let send = |value: Value| {
+                send_json(
+                    Method::POST,
+                    "/api/v1/social/invites",
+                    &sam.secret,
+                    Some(&value),
+                )
+            };
+            let response = depot.send(send(invite(&[kim_id], None))).await;
+            assert_eq!(response.status(), StatusCode::CONFLICT, "only friends");
+            let response = depot
+                .send(send(invite(
+                    &[alex_id],
+                    Some(json!({ "address": "127.0.0.1", "port": 55435 })),
+                )))
+                .await;
+            assert_eq!(
+                response.status(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "a loopback host helps nobody"
+            );
+            let response = depot
+                .send(send(invite(&[alex_id], Some(host.clone()))))
+                .await;
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let response = depot.send(send(invite(&[alex_id], Some(host)))).await;
+            assert_eq!(response.status(), StatusCode::CREATED);
+
+            let invites = waiting(&depot, &alex.secret).await;
+            assert_eq!(invites.len(), 1, "a new invite replaces the old one");
+            let netplay = invites[0].netplay.as_ref().unwrap();
+            assert_eq!(
+                (netplay.address.as_str(), netplay.port),
+                ("100.64.0.7", 55435)
+            );
+            assert!(waiting(&depot, &kim.secret).await.is_empty());
+
+            let close = format!("/api/v1/social/invites/{}", invites[0].id);
+            let response = depot
+                .send(send_json(Method::DELETE, &close, &kim.secret, None))
+                .await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "not theirs");
+            let response = depot
+                .send(send_json(Method::DELETE, &close, &alex.secret, None))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            assert!(waiting(&depot, &alex.secret).await.is_empty());
+        }
+    }
 }

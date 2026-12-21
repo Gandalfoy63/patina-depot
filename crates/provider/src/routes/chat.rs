@@ -123,7 +123,11 @@ async fn has_blocked(pool: &SqlitePool, blocker: i64, blocked: i64) -> ApiResult
     .await?)
 }
 
-async fn can_send_between(pool: &SqlitePool, viewer: i64, other: i64) -> ApiResult<bool> {
+pub(crate) async fn can_send_between(
+    pool: &SqlitePool,
+    viewer: i64,
+    other: i64,
+) -> ApiResult<bool> {
     Ok(is_friend(pool, viewer, other).await?
         && !has_blocked(pool, viewer, other).await?
         && !has_blocked(pool, other, viewer).await?)

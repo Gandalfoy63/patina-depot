@@ -3,6 +3,7 @@ pub mod chat;
 pub mod client;
 pub mod feed;
 pub mod imports;
+pub mod invites;
 pub mod lan;
 pub mod library;
 pub mod requests;

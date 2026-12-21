@@ -41,6 +41,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::social::router())
         .merge(routes::feed::router())
         .merge(routes::chat::client_router())
+        .merge(routes::invites::router())
         .nest(
             "/admin",
             routes::admin::router()

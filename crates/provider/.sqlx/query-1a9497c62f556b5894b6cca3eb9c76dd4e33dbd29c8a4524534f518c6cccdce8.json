@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE invites SET closed_at = COALESCE(closed_at, ?1)\n         WHERE id = ?2 AND (to_user_id = ?3 OR from_user_id = ?3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "1a9497c62f556b5894b6cca3eb9c76dd4e33dbd29c8a4524534f518c6cccdce8"
+}
