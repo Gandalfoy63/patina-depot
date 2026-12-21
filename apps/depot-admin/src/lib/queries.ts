@@ -7,6 +7,7 @@ export const keys = {
   dashboard: ["dashboard"] as const,
   library: ["library"] as const,
   games: ["games"] as const,
+  systemFiles: ["system-files"] as const,
   executables: (gameId: string) => ["executables", gameId] as const,
   users: ["users"] as const,
   settings: ["settings"] as const,

@@ -7,8 +7,12 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use patina_core::api::{DepotGame, DepotGameDetail, DepotGameFile, MeResponse, SetupReportRequest};
+use patina_core::api::{
+    DepotGame, DepotGameDetail, DepotGameFile, DepotSystemFile, DepotSystemFileDetail, MeResponse,
+    SetupReportRequest,
+};
 use patina_core::manifest::{LaunchManifest, SetupManifest};
+use patina_core::system::SystemFileKind;
 use serde::Deserialize;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
@@ -28,6 +32,12 @@ pub fn router() -> Router<AppState> {
         .route("/games/{game_id}", get(game_detail))
         .route("/games/{game_id}/file", get(download_file))
         .route("/games/{game_id}/setup-reports", post(submit_setup_report))
+        .route("/system-files", get(list_system_files))
+        .route("/system-files/{system_file_id}", get(system_file_detail))
+        .route(
+            "/system-files/{system_file_id}/file",
+            get(download_system_file),
+        )
 }
 
 async fn me(State(state): State<AppState>, client: Client) -> ApiResult<Json<MeResponse>> {
@@ -48,7 +58,7 @@ async fn visible_games(pool: &sqlx::SqlitePool, user_id: i64) -> ApiResult<Vec<D
                   COALESCE(SUM(f.size_bytes), 0) AS "size_bytes!: i64", COUNT(f.path) AS "file_count!: i64"
            FROM games g JOIN users u ON u.id = ?
            JOIN game_files f ON f.game_id = g.id
-           WHERE g.status = 'ready' AND g.is_missing = 0
+           WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0
              AND NOT EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = g.id AND h.blake3 IS NULL)
              AND (u.can_see_all_games = 1
                   OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.id))
@@ -100,19 +110,7 @@ async fn game_detail(
     )
     .fetch_one(&state.pool)
     .await?;
-    let files = sqlx::query!(
-        r#"SELECT path, size_bytes, blake3 AS "blake3!" FROM game_files WHERE game_id = ? ORDER BY path"#,
-        game_id
-    )
-    .fetch_all(&state.pool)
-    .await?
-    .into_iter()
-    .map(|file| DepotGameFile {
-        path: file.path,
-        size_bytes: file.size_bytes,
-        blake3: file.blake3,
-    })
-    .collect();
+    let files = recorded_files(&state.pool, &game_id).await?;
     let arguments: Vec<String> = serde_json::from_str(&row.arguments).unwrap_or_default();
     let setup: Option<SetupManifest> = row
         .setup
@@ -128,6 +126,24 @@ async fn game_detail(
         },
         setup,
     }))
+}
+
+/// Every file of a game or system file set, with its checksum. Only called
+/// for fully hashed entries.
+async fn recorded_files(pool: &sqlx::SqlitePool, game_id: &str) -> ApiResult<Vec<DepotGameFile>> {
+    Ok(sqlx::query!(
+        r#"SELECT path, size_bytes, blake3 AS "blake3!" FROM game_files WHERE game_id = ? ORDER BY path"#,
+        game_id
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|file| DepotGameFile {
+        path: file.path,
+        size_bytes: file.size_bytes,
+        blake3: file.blake3,
+    })
+    .collect())
 }
 
 #[derive(Debug, Deserialize)]
@@ -151,17 +167,29 @@ async fn download_file(
     if !library::is_visible(&state.pool, client.user_id, &game_id).await? {
         return Err(ApiError::NotFound);
     }
+    serve_recorded_file(&state, &client, game_id, query.path, request).await
+}
+
+/// Serves a file a scan recorded and hashed, for a game or system files the
+/// caller has already checked the key may see.
+async fn serve_recorded_file(
+    state: &AppState,
+    client: &Client,
+    game_id: String,
+    path: String,
+    request: Request,
+) -> ApiResult<Response> {
     let row = sqlx::query!(
         r#"SELECT g.storage_path, g.folder, f.blake3 AS "blake3!"
            FROM game_files f JOIN games g ON g.id = f.game_id
            WHERE f.game_id = ? AND f.path = ? AND f.blake3 IS NOT NULL"#,
         game_id,
-        query.path
+        path
     )
     .fetch_optional(&state.pool)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let (storage_path, folder, path) = (row.storage_path, row.folder, query.path);
+    let (storage_path, folder) = (row.storage_path, row.folder);
     let full = tokio::task::spawn_blocking(move || {
         library::resolve_file(&storage_path, &folder, &path)
     })
@@ -207,6 +235,100 @@ async fn download_file(
     .execute(&state.pool)
     .await?;
     Ok(response)
+}
+
+/// System files the user may download: present, fully hashed, and for a
+/// platform the user can play (all games, or one allowed game of it).
+async fn visible_system_files(
+    pool: &sqlx::SqlitePool,
+    user_id: i64,
+) -> ApiResult<Vec<(DepotSystemFile, String)>> {
+    let rows = sqlx::query!(
+        r#"SELECT s.id AS "id!", s.kind, s.platform, s.updated_at,
+                  COALESCE(SUM(f.size_bytes), 0) AS "size_bytes!: i64", COUNT(f.path) AS "file_count!: i64"
+           FROM games s JOIN users u ON u.id = ?
+           JOIN game_files f ON f.game_id = s.id
+           WHERE s.kind != 'game' AND s.is_missing = 0
+             AND NOT EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = s.id AND h.blake3 IS NULL)
+             AND (u.can_see_all_games = 1
+                  OR EXISTS (SELECT 1 FROM user_games ug JOIN games g ON g.id = ug.game_id
+                             WHERE ug.user_id = u.id AND g.kind = 'game' AND g.platform = s.platform
+                               AND g.status = 'ready' AND g.is_missing = 0))
+           GROUP BY s.id
+           ORDER BY s.kind, s.storage_path"#,
+        user_id
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut seen = Vec::new();
+    let mut files = Vec::new();
+    for row in rows {
+        let Some(kind) = SystemFileKind::from_text(&row.kind) else {
+            continue;
+        };
+        // One per kind: with the same folder on two storage paths, the first wins.
+        if seen.contains(&kind) {
+            continue;
+        }
+        seen.push(kind);
+        files.push((
+            DepotSystemFile {
+                id: row.id,
+                kind,
+                size_bytes: row.size_bytes,
+                file_count: u32::try_from(row.file_count).unwrap_or(u32::MAX),
+                updated_at: row.updated_at,
+            },
+            row.platform,
+        ));
+    }
+    Ok(files)
+}
+
+async fn find_system_file(
+    state: &AppState,
+    client: &Client,
+    system_file_id: &str,
+) -> ApiResult<DepotSystemFile> {
+    visible_system_files(&state.pool, client.user_id)
+        .await?
+        .into_iter()
+        .map(|(file, _)| file)
+        .find(|file| file.id == system_file_id)
+        .ok_or(ApiError::NotFound)
+}
+
+async fn list_system_files(
+    State(state): State<AppState>,
+    client: Client,
+) -> ApiResult<Json<Vec<DepotSystemFile>>> {
+    let files = visible_system_files(&state.pool, client.user_id).await?;
+    Ok(Json(files.into_iter().map(|(file, _)| file).collect()))
+}
+
+async fn system_file_detail(
+    State(state): State<AppState>,
+    client: Client,
+    Path(system_file_id): Path<String>,
+) -> ApiResult<Json<DepotSystemFileDetail>> {
+    let system_file = find_system_file(&state, &client, &system_file_id).await?;
+    let files = recorded_files(&state.pool, &system_file_id).await?;
+    Ok(Json(DepotSystemFileDetail { system_file, files }))
+}
+
+async fn download_system_file(
+    State(state): State<AppState>,
+    client: Client,
+    Path(system_file_id): Path<String>,
+    Query(query): Query<FileQuery>,
+    request: Request,
+) -> ApiResult<Response> {
+    state
+        .downloads
+        .take(client.key_id, Instant::now())
+        .map_err(ApiError::RateLimited)?;
+    find_system_file(&state, &client, &system_file_id).await?;
+    serve_recorded_file(&state, &client, system_file_id, query.path, request).await
 }
 
 const MAX_OPEN_REPORTS_PER_USER: i64 = 20;

@@ -228,6 +228,25 @@ action-import = Import
 field-platform = Platform
 field-format = Format
 field-format-help = The file type the emulator opens. Several fit this platform.
+system-files-title = System files
+system-files-help = Product keys, firmware and BIOS in each platform's system folder. A person gets them only when they can play a game of that platform.
+system-files-error = Could not load the system files.
+system-files-empty = No system files yet. Import keys, firmware or a BIOS from Imports.
+system-files-count = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}
+system-files-shared = Shared with launchers
+system-files-hashing = Computing checksums
+field-import-what = What it is
+imports-what-game = A game
+imports-dialog-title-system = Import system files
+imports-dialog-help-system = Check what { $name } is.
+imports-guess-system = { $kind }, { $size }
+imports-system-help = The files go to the platform's system folder and replace what is there. Launchers can download them when they can play that platform.
+system-kind-switch_keys = Switch product keys
+system-kind-switch_firmware = Switch firmware
+system-kind-ps2_bios = PlayStation 2 BIOS
 imports-description = Add games by uploading them or by putting them in the inbox folder. The Depot unpacks archives safely and files each game in its own library.
 imports-error = Could not load the import inbox.
 imports-off-title = Imports are off

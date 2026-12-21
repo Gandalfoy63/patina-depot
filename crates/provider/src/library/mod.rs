@@ -93,6 +93,9 @@ pub fn load_dats(data_dir: &Path) -> (DatIndex, Vec<String>) {
     (DatIndex::new(&dats), failures)
 }
 
+/// The `kind` of a row that is a game; other rows hold system files.
+pub const GAME_KIND: &str = "game";
+
 /// Scans every storage path, then hashes new or changed files. Only one scan
 /// runs at a time; a second call while one runs returns `false`.
 pub async fn scan(state: &AppState) -> bool {
@@ -208,6 +211,9 @@ pub async fn merge(pool: &SqlitePool, root: &Path, games: &[FoundGame]) -> Resul
                 };
                 let status = status_text(status);
                 let match_kind = match_text(game.match_kind);
+                let kind = game
+                    .system_kind
+                    .map_or(GAME_KIND, patina_core::system::SystemFileKind::as_text);
                 let arguments = serde_json::to_string(&game.arguments).expect("strings serialize");
                 let setup = game
                     .setup
@@ -215,8 +221,8 @@ pub async fn merge(pool: &SqlitePool, root: &Path, games: &[FoundGame]) -> Resul
                     .map(|setup| serde_json::to_string(setup).expect("setup serializes"));
                 let inserted = sqlx::query!(
                     "INSERT INTO games (id, title, platform, format, storage_path, folder, source_key, version,
-                         executable, arguments, setup, status, match_kind, added_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         executable, arguments, setup, status, match_kind, kind, added_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON CONFLICT (id) DO NOTHING",
                     id,
                     game.title,
@@ -231,6 +237,7 @@ pub async fn merge(pool: &SqlitePool, root: &Path, games: &[FoundGame]) -> Resul
                     setup,
                     status,
                     match_kind,
+                    kind,
                     now,
                     now
                 )
@@ -398,7 +405,7 @@ pub async fn is_visible(
     let visible = sqlx::query_scalar!(
         r#"SELECT EXISTS (
              SELECT 1 FROM games g, users u
-             WHERE g.id = ? AND u.id = ?
+             WHERE g.id = ? AND u.id = ? AND g.kind = 'game'
                AND g.status = 'ready' AND g.is_missing = 0
                AND NOT EXISTS (SELECT 1 FROM game_files f WHERE f.game_id = g.id AND f.blake3 IS NULL)
                AND EXISTS (SELECT 1 FROM game_files f WHERE f.game_id = g.id)

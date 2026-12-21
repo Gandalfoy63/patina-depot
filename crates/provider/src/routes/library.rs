@@ -8,11 +8,12 @@ use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use patina_core::api::{
-    AdminGame, Dashboard, ExecutableCandidate, GameStatus, LibraryStatus, MatchKind, PendingWork,
-    PopularGame, SetupReport, UpdateGameRequest, UserActivity,
+    AdminGame, AdminSystemFile, Dashboard, ExecutableCandidate, GameStatus, LibraryStatus,
+    MatchKind, PendingWork, PopularGame, SetupReport, UpdateGameRequest, UserActivity,
 };
 use patina_core::manifest::SetupManifest;
 use patina_core::platform::Platform;
+use patina_core::system::SystemFileKind;
 
 use crate::auth::Owner;
 use crate::db::now_seconds;
@@ -40,6 +41,7 @@ pub fn router() -> Router<AppState> {
             post(accept_setup_report).delete(dismiss_setup_report),
         )
         .route("/dashboard", get(dashboard))
+        .route("/system-files", get(list_system_files))
 }
 
 async fn load_status(state: &AppState) -> ApiResult<LibraryStatus> {
@@ -87,7 +89,7 @@ async fn load_games(pool: &sqlx::SqlitePool, only: Option<&str>) -> ApiResult<Ve
                   COUNT(f.path) AS "file_count!: i64",
                   COUNT(f.blake3) AS "hashed_count!: i64"
            FROM games g LEFT JOIN game_files f ON f.game_id = g.id
-           WHERE ?1 IS NULL OR g.id = ?1
+           WHERE (?1 IS NULL OR g.id = ?1) AND g.kind = 'game'
            GROUP BY g.id
            ORDER BY g.status = 'ready', g.title COLLATE NOCASE"#,
         only
@@ -230,7 +232,7 @@ async fn update_game(
     sqlx::query!(
         "UPDATE games SET title = ?, version = ?, executable = ?, arguments = ?, setup = ?, status = ?,
              match_kind = ?, updated_at = ?
-         WHERE id = ?",
+         WHERE id = ? AND kind = 'game'",
         title,
         version,
         executable,
@@ -353,6 +355,43 @@ fn count(value: i64) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
 
+/// Every system file set the scans found, for the owner.
+async fn list_system_files(
+    State(state): State<AppState>,
+    _owner: Owner,
+) -> ApiResult<Json<Vec<AdminSystemFile>>> {
+    let rows = sqlx::query!(
+        r#"SELECT g.id AS "id!", g.kind, g.storage_path, g.folder, g.is_missing AS "is_missing: bool",
+                  COALESCE(SUM(f.size_bytes), 0) AS "size_bytes!: i64",
+                  COUNT(f.path) AS "file_count!: i64",
+                  COUNT(f.blake3) AS "hashed_count!: i64"
+           FROM games g LEFT JOIN game_files f ON f.game_id = g.id
+           WHERE g.kind != 'game'
+           GROUP BY g.id
+           ORDER BY g.kind, g.storage_path"#
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(
+        rows.into_iter()
+            .filter_map(|row| {
+                Some(AdminSystemFile {
+                    id: row.id,
+                    kind: SystemFileKind::from_text(&row.kind)?,
+                    location: FsPath::new(&row.storage_path)
+                        .join(&row.folder)
+                        .display()
+                        .to_string(),
+                    size_bytes: row.size_bytes,
+                    file_count: u32::try_from(row.file_count).unwrap_or(u32::MAX),
+                    is_hashed: row.hashed_count == row.file_count,
+                    is_missing: row.is_missing,
+                })
+            })
+            .collect(),
+    ))
+}
+
 async fn dashboard(State(state): State<AppState>, _owner: Owner) -> ApiResult<Json<Dashboard>> {
     let since = now_seconds() - DASHBOARD_DAYS * SECONDS_PER_DAY;
     let users = sqlx::query!(
@@ -379,7 +418,7 @@ async fn dashboard(State(state): State<AppState>, _owner: Owner) -> ApiResult<Js
     let popular = sqlx::query!(
         r#"SELECT g.id AS "id!", g.title, g.platform, COUNT(DISTINCT d.user_id) AS "downloaders!: i64"
            FROM downloads d JOIN games g ON g.id = d.game_id
-           WHERE d.requested_at >= ?
+           WHERE d.requested_at >= ? AND g.kind = 'game'
            GROUP BY g.id ORDER BY 4 DESC, g.title LIMIT ?"#,
         since,
         POPULAR_GAMES
@@ -397,11 +436,11 @@ async fn dashboard(State(state): State<AppState>, _owner: Owner) -> ApiResult<Js
 
     let pending = sqlx::query!(
         r#"SELECT
-             (SELECT COUNT(*) FROM games WHERE status = 'review' AND is_missing = 0) AS "review!: i64",
-             (SELECT COUNT(*) FROM games WHERE platform = 'pc' AND executable IS NULL AND is_missing = 0) AS "no_executable!: i64",
-             (SELECT COUNT(*) FROM games WHERE platform = 'pc' AND setup IS NULL AND status = 'ready' AND is_missing = 0) AS "no_setup!: i64",
+             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND status = 'review' AND is_missing = 0) AS "review!: i64",
+             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND platform = 'pc' AND executable IS NULL AND is_missing = 0) AS "no_executable!: i64",
+             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND platform = 'pc' AND setup IS NULL AND status = 'ready' AND is_missing = 0) AS "no_setup!: i64",
              (SELECT COUNT(*) FROM setup_reports WHERE resolved_at IS NULL) AS "reports!: i64",
-             (SELECT COUNT(*) FROM games WHERE is_missing = 0) AS "games!: i64",
+             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND is_missing = 0) AS "games!: i64",
              (SELECT COALESCE(SUM(f.size_bytes), 0) FROM game_files f JOIN games g ON g.id = f.game_id WHERE g.is_missing = 0) AS "bytes!: i64""#
     )
     .fetch_one(&state.pool)

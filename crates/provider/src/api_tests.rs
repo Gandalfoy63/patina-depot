@@ -555,6 +555,8 @@ struct Library {
 }
 
 const PC_GAME_EXE: &[u8] = b"MZ patina quest executable";
+/// Not a real BIOS: the Depot serves system files without reading them.
+const PS2_BIOS_STAND_IN: &[u8] = b"stand-in for a dumped bios";
 
 async fn library() -> Library {
     let storage = tempfile::tempdir().unwrap();
@@ -567,6 +569,7 @@ async fn library() -> Library {
     write("pc/native/Patina Quest/data/level1.pak", &[7_u8; 4096]);
     write("pc/native/Patina Quest/unins000.exe", b"MZ uninstaller");
     write("gba/gba/Homebrew Demo.gba", b"homebrew rom bytes");
+    write("ps2/system/bios/scph-test.bin", PS2_BIOS_STAND_IN);
     let depot = Depot::with_storage(AccessMode::Lan, vec![storage.path().to_path_buf()])
         .await
         .with_owner()
@@ -1262,4 +1265,166 @@ async fn imports_are_off_without_a_folder() {
         .send(upload_request("a.gba", &session, b"x".to_vec()))
         .await;
     assert_eq!(response.status(), StatusCode::CONFLICT);
+}
+
+// System files: listed and served only to people who can play the platform.
+
+impl Library {
+    async fn client_system_files(&self) -> Vec<patina_core::api::DepotSystemFile> {
+        body(
+            self.depot
+                .send(client_request("/api/v1/system-files", &self.key))
+                .await,
+        )
+        .await
+    }
+
+    async fn limit_access_to(&self, game_ids: &[&str]) {
+        let users: Vec<DepotUser> = body(
+            self.depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/users",
+                    &self.session,
+                    None,
+                ))
+                .await,
+        )
+        .await;
+        let response = self
+            .depot
+            .send(admin_request(
+                Method::PUT,
+                &format!("/api/v1/admin/users/{}/access", users[0].id),
+                &self.session,
+                Some(&json!({ "can_see_all_games": false, "game_ids": game_ids })),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+}
+
+fn system_file_request(id: &str, path: &str, key: &str) -> Request<Body> {
+    client_request(
+        &format!(
+            "/api/v1/system-files/{id}/file?path={}",
+            crate::validate::percent_encode(path)
+        ),
+        key,
+    )
+}
+
+#[tokio::test]
+async fn system_files_are_served_to_people_who_see_all_games() {
+    let library = library().await;
+    assert_eq!(
+        library.admin_games().await.len(),
+        2,
+        "system files are not games"
+    );
+    assert!(library.client_games().await.is_empty());
+
+    let files = library.client_system_files().await;
+    let [bios] = files.as_slice() else {
+        panic!("one system file: {files:?}")
+    };
+    assert_eq!(bios.kind, patina_core::system::SystemFileKind::Ps2Bios);
+    let detail: patina_core::api::DepotSystemFileDetail = body(
+        library
+            .depot
+            .send(client_request(
+                &format!("/api/v1/system-files/{}", bios.id),
+                &library.key,
+            ))
+            .await,
+    )
+    .await;
+    assert_eq!(detail.files.len(), 1);
+    let response = library
+        .depot
+        .send(system_file_request(
+            &bios.id,
+            &detail.files[0].path,
+            &library.key,
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let checksum = response.headers()[crate::routes::client::CHECKSUM_HEADER]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(checksum, detail.files[0].blake3);
+    assert_eq!(bytes_of(response).await, PS2_BIOS_STAND_IN);
+
+    // A system file id is not a game id.
+    let as_game = library
+        .depot
+        .send(client_request(
+            &format!("/api/v1/games/{}", bios.id),
+            &library.key,
+        ))
+        .await;
+    assert_eq!(as_game.status(), StatusCode::NOT_FOUND);
+
+    let admin: Vec<patina_core::api::AdminSystemFile> = body(
+        library
+            .depot
+            .send(admin_request(
+                Method::GET,
+                "/api/v1/admin/system-files",
+                &library.session,
+                None,
+            ))
+            .await,
+    )
+    .await;
+    assert_eq!(admin.len(), 1);
+    assert!(admin[0].is_hashed);
+}
+
+#[tokio::test]
+async fn system_files_follow_the_platforms_a_person_can_play() {
+    let library = library().await;
+    let bios_id = library.client_system_files().await[0].id.clone();
+    let demo = library.game_id("Homebrew Demo").await;
+    let response = library
+        .patch_game(&demo, json!({ "status": "ready" }))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // A Game Boy Advance game does not open PlayStation 2 system files.
+    library.limit_access_to(&[&demo]).await;
+    assert!(library.client_system_files().await.is_empty());
+    let hidden = library
+        .depot
+        .send(system_file_request(&bios_id, "scph-test.bin", &library.key))
+        .await;
+    assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
+    let detail = library
+        .depot
+        .send(client_request(
+            &format!("/api/v1/system-files/{bios_id}"),
+            &library.key,
+        ))
+        .await;
+    assert_eq!(detail.status(), StatusCode::NOT_FOUND);
+
+    // A PlayStation 2 game does.
+    let ps2_game = library
+        ._storage
+        .path()
+        .join("ps2/iso/Ps2 Demo/Ps2 Demo.iso");
+    std::fs::create_dir_all(ps2_game.parent().unwrap()).unwrap();
+    std::fs::write(&ps2_game, [0_u8; 4096]).unwrap();
+    assert!(crate::library::scan(&library.depot.state).await);
+    crate::library::hash_pending(&library.depot.state).await;
+    let ps2_id = library.game_id("Ps2 Demo").await;
+    let response = library
+        .patch_game(&ps2_id, json!({ "status": "ready" }))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    library.limit_access_to(&[&demo, &ps2_id]).await;
+    let files = library.client_system_files().await;
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].id, bios_id);
 }

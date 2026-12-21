@@ -1,5 +1,6 @@
 import type { AdminGame } from "@patina/bindings/AdminGame";
 import type { AdminSession } from "@patina/bindings/AdminSession";
+import type { AdminSystemFile } from "@patina/bindings/AdminSystemFile";
 import type { ApiErrorBody } from "@patina/bindings/ApiErrorBody";
 import type { ApiErrorCode } from "@patina/bindings/ApiErrorCode";
 import type { CreatedKey } from "@patina/bindings/CreatedKey";
@@ -133,6 +134,7 @@ export const api = {
   library: () => request<LibraryStatus>("GET", "/library"),
   scan: () => request<void>("POST", "/library/scan"),
   games: () => request<AdminGame[]>("GET", "/games"),
+  systemFiles: () => request<AdminSystemFile[]>("GET", "/system-files"),
   updateGame: (gameId: string, change: Partial<UpdateGameRequest>) =>
     request<AdminGame>("PATCH", `/games/${encodeURIComponent(gameId)}`, {
       title: null,

@@ -1,0 +1,76 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT s.id AS \"id!\", s.kind, s.platform, s.updated_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\", COUNT(f.path) AS \"file_count!: i64\"\n           FROM games s JOIN users u ON u.id = ?\n           JOIN game_files f ON f.game_id = s.id\n           WHERE s.kind != 'game' AND s.is_missing = 0\n             AND NOT EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = s.id AND h.blake3 IS NULL)\n             AND (u.can_see_all_games = 1\n                  OR EXISTS (SELECT 1 FROM user_games ug JOIN games g ON g.id = ug.game_id\n                             WHERE ug.user_id = u.id AND g.kind = 'game' AND g.platform = s.platform\n                               AND g.status = 'ready' AND g.is_missing = 0))\n           GROUP BY s.id\n           ORDER BY s.kind, s.storage_path",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "platform",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "size_bytes!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "file_count!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "442b4aa119dabef96584a6547fbb944582bbbf6fd80180a37d66bab58b28f8f7"
+}

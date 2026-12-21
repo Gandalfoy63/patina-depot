@@ -1,6 +1,7 @@
 import type { ImportInbox } from "@patina/bindings/ImportInbox";
 import type { ImportItem } from "@patina/bindings/ImportItem";
 import type { Platform } from "@patina/bindings/Platform";
+import type { SystemFileKind } from "@patina/bindings/SystemFileKind";
 import {
   Badge,
   Button,
@@ -121,6 +122,7 @@ export function Imports() {
             <ImportDialog
               item={choosing}
               platforms={inbox.data.platforms}
+              systemKinds={inbox.data.system_kinds}
               onClose={() => setChoosing(null)}
               onImported={() => {
                 setChoosing(null);
@@ -285,11 +287,16 @@ function InboxRow({
           <span className="text-fg-muted">
             {isImporting
               ? t("imports-importing")
-              : t("imports-guess", {
-                  title: item.guess.title,
-                  platform: guess,
-                  size: formatBytes(item.size_bytes, locale),
-                })}
+              : item.guess.system_kind
+                ? t("imports-guess-system", {
+                    kind: t(`system-kind-${item.guess.system_kind}`),
+                    size: formatBytes(item.size_bytes, locale),
+                  })
+                : t("imports-guess", {
+                    title: item.guess.title,
+                    platform: guess,
+                    size: formatBytes(item.size_bytes, locale),
+                  })}
           </span>
         </div>
         {isImporting ? (
@@ -336,20 +343,27 @@ function InboxRow({
   );
 }
 
+/** The "What is it" value for an ordinary game. */
+const GAME = "game";
+
 function ImportDialog({
   item,
   platforms,
+  systemKinds,
   onClose,
   onImported,
 }: {
   item: ImportItem;
   platforms: ImportInbox["platforms"];
+  systemKinds: ImportInbox["system_kinds"];
   onClose: () => void;
   onImported: () => void;
 }) {
   const { t } = useI18n();
   const errorMessage = useErrorMessage();
   const client = useQueryClient();
+  const [what, setWhat] = useState<SystemFileKind | typeof GAME>(item.guess.system_kind ?? GAME);
+  const systemKind = systemKinds.find((choice) => choice.kind === what);
   const [title, setTitle] = useState(item.guess.title);
   const [platform, setPlatform] = useState<Platform | "">(item.guess.platform ?? "");
   const formats = platforms.find((choice) => choice.platform === platform)?.formats ?? [];
@@ -359,17 +373,31 @@ function ImportDialog({
 
   const start = useMutation({
     mutationFn: () =>
-      api.startImport(item.name, {
-        title: title.trim(),
-        platform: platform as Platform,
-        format: chosenFormat,
-      }),
+      api.startImport(
+        item.name,
+        systemKind
+          ? { title: "", platform: systemKind.platform, format: "", system_kind: systemKind.kind }
+          : {
+              title: title.trim(),
+              platform: platform as Platform,
+              format: chosenFormat,
+              system_kind: null,
+            },
+      ),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: keys.imports });
       onImported();
     },
   });
-  const canImport = title.trim() !== "" && platform !== "" && chosenFormat !== "";
+  const canImport =
+    systemKind !== undefined || (title.trim() !== "" && platform !== "" && chosenFormat !== "");
+  const whatOptions = [
+    { value: GAME, label: t("imports-what-game") },
+    ...systemKinds.map((choice) => ({
+      value: choice.kind,
+      label: t(`system-kind-${choice.kind}`),
+    })),
+  ];
 
   const platformOptions = [
     { value: "", label: t("imports-choose-platform") },
@@ -386,7 +414,7 @@ function ImportDialog({
   return (
     <Dialog
       isOpen
-      title={t("imports-dialog-title")}
+      title={t(systemKind ? "imports-dialog-title-system" : "imports-dialog-title")}
       closeLabel={t("action-close")}
       onClose={onClose}
       footer={
@@ -406,34 +434,57 @@ function ImportDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-fg-muted">{t("imports-dialog-help", { name: item.name })}</p>
-        <Field label={t("field-title")}>
-          {(id) => (
-            <Input
-              id={id}
-              data-autofocus
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field label={t("field-platform")}>
+        <p className="text-fg-muted">
+          {t(systemKind ? "imports-dialog-help-system" : "imports-dialog-help", {
+            name: item.name,
+          })}
+        </p>
+        <Field label={t("field-import-what")}>
           {(id) => (
             <Select
               id={id}
-              options={platformOptions}
-              value={platform}
-              onChange={(value) => {
-                setPlatform(value as Platform | "");
-                setFormat("");
-              }}
+              data-autofocus={systemKind !== undefined || undefined}
+              options={whatOptions}
+              value={what}
+              onChange={(value) => setWhat(value as SystemFileKind | typeof GAME)}
             />
           )}
         </Field>
-        {formats.length > 1 && (
-          <Field label={t("field-format")} description={t("field-format-help")}>
-            {(id) => <Select id={id} options={formatOptions} value={format} onChange={setFormat} />}
-          </Field>
+        {systemKind ? (
+          <p className="text-fg-muted">{t("imports-system-help")}</p>
+        ) : (
+          <>
+            <Field label={t("field-title")}>
+              {(id) => (
+                <Input
+                  id={id}
+                  data-autofocus
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label={t("field-platform")}>
+              {(id) => (
+                <Select
+                  id={id}
+                  options={platformOptions}
+                  value={platform}
+                  onChange={(value) => {
+                    setPlatform(value as Platform | "");
+                    setFormat("");
+                  }}
+                />
+              )}
+            </Field>
+            {formats.length > 1 && (
+              <Field label={t("field-format")} description={t("field-format-help")}>
+                {(id) => (
+                  <Select id={id} options={formatOptions} value={format} onChange={setFormat} />
+                )}
+              </Field>
+            )}
+          </>
         )}
         {start.error && (
           <p role="alert" className="text-danger">

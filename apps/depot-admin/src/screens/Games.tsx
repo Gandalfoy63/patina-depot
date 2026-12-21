@@ -1,4 +1,5 @@
 import type { AdminGame } from "@patina/bindings/AdminGame";
+import type { AdminSystemFile } from "@patina/bindings/AdminSystemFile";
 import type { ExecutableCandidate } from "@patina/bindings/ExecutableCandidate";
 import type { UpdateGameRequest } from "@patina/bindings/UpdateGameRequest";
 import {
@@ -14,7 +15,15 @@ import {
   Tabs,
 } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, Gamepad2, Pencil, Search, TriangleAlert } from "lucide-react";
+import {
+  CircleCheck,
+  Cpu,
+  Gamepad2,
+  LoaderCircle,
+  Pencil,
+  Search,
+  TriangleAlert,
+} from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useI18n } from "../i18n/I18n";
@@ -111,7 +120,73 @@ export function Games() {
         </ul>
       )}
       {editing && <GameEditor key={editing.id} game={editing} onClose={() => setEditingId(null)} />}
+      <SystemFiles />
     </>
+  );
+}
+
+/** Keys, firmware and BIOS the scans found under each platform's system folder. */
+function SystemFiles() {
+  const { t } = useI18n();
+  const errorMessage = useErrorMessage();
+  const files = useQuery({ queryKey: keys.systemFiles, queryFn: api.systemFiles });
+
+  return (
+    <section aria-labelledby="system-files-heading" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 id="system-files-heading" className="text-lg font-semibold">
+          {t("system-files-title")}
+        </h2>
+        <p className="text-fg-muted">{t("system-files-help")}</p>
+      </div>
+      {files.isPending && <Skeleton className="h-14" />}
+      {files.isError && (
+        <ErrorState
+          title={t("system-files-error")}
+          message={errorMessage(files.error)}
+          action={<Button onClick={() => void files.refetch()}>{t("action-retry")}</Button>}
+        />
+      )}
+      {files.isSuccess && files.data.length === 0 && (
+        <EmptyState icon={Cpu} title={t("system-files-empty")} />
+      )}
+      {files.isSuccess && files.data.length > 0 && (
+        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+          {files.data.map((file) => (
+            <SystemFileRow key={file.id} file={file} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function SystemFileRow({ file }: { file: AdminSystemFile }) {
+  const { t, locale } = useI18n();
+  return (
+    <li className="flex items-center gap-4 px-4 py-3">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-semibold">{t(`system-kind-${file.kind}`)}</span>
+        <span className="truncate text-fg-muted">
+          {t("system-files-count", { count: file.file_count })} ·{" "}
+          {formatBytes(file.size_bytes, locale)}
+        </span>
+        <span className="truncate font-mono text-fg-subtle text-xs">{file.location}</span>
+      </div>
+      {file.is_missing ? (
+        <Badge tone="danger" icon={TriangleAlert}>
+          {t("games-filter-missing")}
+        </Badge>
+      ) : file.is_hashed ? (
+        <Badge tone="success" icon={CircleCheck}>
+          {t("system-files-shared")}
+        </Badge>
+      ) : (
+        <Badge tone="info" icon={LoaderCircle}>
+          {t("system-files-hashing")}
+        </Badge>
+      )}
+    </li>
   );
 }
 

@@ -11,7 +11,10 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::routing::{get, post, put};
 use futures_util::StreamExt;
-use patina_core::api::{AlertKind, ImportInbox, ImportItem, ImportRequest, ImportState};
+use patina_core::api::{
+    AlertKind, ImportInbox, ImportItem, ImportRequest, ImportState, ImportSystemKind,
+};
+use patina_core::system::SystemFileKind;
 use tokio::io::AsyncWriteExt;
 use tower_http::limit::RequestBodyLimitLayer;
 
@@ -177,6 +180,7 @@ async fn list(State(state): State<AppState>, _owner: Owner) -> ApiResult<Json<Im
             max_bytes: 0,
             items: Vec::new(),
             platforms: Vec::new(),
+            system_kinds: Vec::new(),
         }));
     };
     let max_bytes = i64::try_from(config.max_bytes).unwrap_or(i64::MAX);
@@ -201,6 +205,7 @@ async fn list(State(state): State<AppState>, _owner: Owner) -> ApiResult<Json<Im
                     platform: None,
                     format: None,
                     is_verified: false,
+                    system_kind: None,
                 },
                 name,
                 size_bytes: 0,
@@ -215,6 +220,13 @@ async fn list(State(state): State<AppState>, _owner: Owner) -> ApiResult<Json<Im
         max_bytes,
         items,
         platforms: imports::platform_choices(),
+        system_kinds: SystemFileKind::ALL
+            .into_iter()
+            .map(|kind| ImportSystemKind {
+                kind,
+                platform: kind.platform(),
+            })
+            .collect(),
     }))
 }
 

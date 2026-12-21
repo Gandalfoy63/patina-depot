@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO games (id, title, platform, format, storage_path, folder, source_key, version,\n                         executable, arguments, setup, status, match_kind, kind, added_at, updated_at)\n                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n                     ON CONFLICT (id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 16
+    },
+    "nullable": []
+  },
+  "hash": "8d9e181ec6e9977eae8015496d00624f4c8041aaefa3c1be1d26cb34578632e2"
+}

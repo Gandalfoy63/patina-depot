@@ -228,6 +228,25 @@ action-import = Importer
 field-platform = Plateforme
 field-format = Format
 field-format-help = Le type de fichier que l'émulateur ouvre. Plusieurs conviennent à cette plateforme.
+system-files-title = Fichiers système
+system-files-help = Clés produit, firmware et BIOS du dossier système de chaque plateforme. Une personne ne les reçoit que si elle peut jouer à un jeu de cette plateforme.
+system-files-error = Impossible de charger les fichiers système.
+system-files-empty = Aucun fichier système pour l'instant. Importez des clés, un firmware ou un BIOS depuis Imports.
+system-files-count = { $count ->
+    [one] { $count } fichier
+   *[other] { $count } fichiers
+}
+system-files-shared = Partagés avec les launchers
+system-files-hashing = Calcul des sommes de contrôle
+field-import-what = Ce que c'est
+imports-what-game = Un jeu
+imports-dialog-title-system = Importer des fichiers système
+imports-dialog-help-system = Vérifiez ce qu'est { $name }.
+imports-guess-system = { $kind }, { $size }
+imports-system-help = Les fichiers vont dans le dossier système de la plateforme et remplacent ce qui s'y trouve. Les launchers peuvent les télécharger s'ils ont accès à cette plateforme.
+system-kind-switch_keys = Clés produit Switch
+system-kind-switch_firmware = Firmware Switch
+system-kind-ps2_bios = BIOS PlayStation 2
 imports-description = Ajoutez des jeux en les envoyant ou en les plaçant dans le dossier d'arrivée. Le Depot décompresse les archives en sécurité et range chaque jeu dans sa propre bibliothèque.
 imports-error = Impossible de charger le dossier d'arrivée.
 imports-off-title = Les imports sont désactivés

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT\n             (SELECT COUNT(*) FROM games WHERE status = 'review' AND is_missing = 0) AS \"review!: i64\",\n             (SELECT COUNT(*) FROM games WHERE platform = 'pc' AND executable IS NULL AND is_missing = 0) AS \"no_executable!: i64\",\n             (SELECT COUNT(*) FROM games WHERE platform = 'pc' AND setup IS NULL AND status = 'ready' AND is_missing = 0) AS \"no_setup!: i64\",\n             (SELECT COUNT(*) FROM setup_reports WHERE resolved_at IS NULL) AS \"reports!: i64\",\n             (SELECT COUNT(*) FROM games WHERE is_missing = 0) AS \"games!: i64\",\n             (SELECT COALESCE(SUM(f.size_bytes), 0) FROM game_files f JOIN games g ON g.id = f.game_id WHERE g.is_missing = 0) AS \"bytes!: i64\"",
+  "query": "SELECT\n             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND status = 'review' AND is_missing = 0) AS \"review!: i64\",\n             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND platform = 'pc' AND executable IS NULL AND is_missing = 0) AS \"no_executable!: i64\",\n             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND platform = 'pc' AND setup IS NULL AND status = 'ready' AND is_missing = 0) AS \"no_setup!: i64\",\n             (SELECT COUNT(*) FROM setup_reports WHERE resolved_at IS NULL) AS \"reports!: i64\",\n             (SELECT COUNT(*) FROM games WHERE kind = 'game' AND is_missing = 0) AS \"games!: i64\",\n             (SELECT COALESCE(SUM(f.size_bytes), 0) FROM game_files f JOIN games g ON g.id = f.game_id WHERE g.is_missing = 0) AS \"bytes!: i64\"",
   "describe": {
     "columns": [
       {
@@ -52,5 +52,5 @@
       false
     ]
   },
-  "hash": "c1b758e90c7e06dae86ca5e32699593c870ac22f6f50f218c649c2089bdc176c"
+  "hash": "575976045a2e98e7d336c82c49e20419e825491bcbc9a1098496a18781760f30"
 }

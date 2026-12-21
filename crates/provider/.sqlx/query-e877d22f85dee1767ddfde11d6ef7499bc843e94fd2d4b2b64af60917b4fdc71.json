@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.id AS \"id!\", g.title, g.platform, COUNT(DISTINCT d.user_id) AS \"downloaders!: i64\"\n           FROM downloads d JOIN games g ON g.id = d.game_id\n           WHERE d.requested_at >= ?\n           GROUP BY g.id ORDER BY 4 DESC, g.title LIMIT ?",
+  "query": "SELECT g.id AS \"id!\", g.title, g.platform, COUNT(DISTINCT d.user_id) AS \"downloaders!: i64\"\n           FROM downloads d JOIN games g ON g.id = d.game_id\n           WHERE d.requested_at >= ? AND g.kind = 'game'\n           GROUP BY g.id ORDER BY 4 DESC, g.title LIMIT ?",
   "describe": {
     "columns": [
       {
@@ -53,5 +53,5 @@
       false
     ]
   },
-  "hash": "abc0a3a521eb9c79098ac11babbc0d8d776ae38d2ce164c2ffe6f8ca33e3a4f0"
+  "hash": "e877d22f85dee1767ddfde11d6ef7499bc843e94fd2d4b2b64af60917b4fdc71"
 }

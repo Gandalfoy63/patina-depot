@@ -12,6 +12,7 @@ use std::time::UNIX_EPOCH;
 use patina_core::api::MatchKind;
 use patina_core::manifest::{GameManifest, MANIFEST_DIR, MANIFEST_FILE};
 use patina_core::platform::Platform;
+use patina_core::system::{SYSTEM_FOLDER, SystemFileKind};
 use patina_importers::dat::Dat;
 use patina_importers::rom_folder::{RomFolderSource, clean_title, game_files};
 use patina_importers::{LaunchTarget, LibrarySource, hashing};
@@ -47,6 +48,8 @@ pub struct FoundGame {
     pub setup: Option<patina_core::manifest::SetupManifest>,
     pub match_kind: MatchKind,
     pub files: Vec<FoundFile>,
+    /// Set for system files (keys, firmware, BIOS) rather than a game.
+    pub system_kind: Option<SystemFileKind>,
 }
 
 #[derive(Debug, Default)]
@@ -198,6 +201,7 @@ fn manifest_games(root: &Path, discovery: &mut Discovery) -> Vec<PathBuf> {
             setup: manifest.setup,
             match_kind: MatchKind::Manual,
             files,
+            system_kind: None,
         });
     }
     claimed
@@ -248,6 +252,7 @@ fn pc_games(root: &Path, claimed: &[PathBuf], discovery: &mut Discovery) {
                 setup: None,
                 match_kind: MatchKind::Title,
                 files,
+                system_kind: None,
             });
         }
     }
@@ -266,7 +271,7 @@ fn rom_games(root: &Path, dats: &DatIndex, discovery: &mut Discovery) {
         let Some(LaunchTarget::Rom { path: main }) = game.launch else {
             continue;
         };
-        if main.starts_with(&pc_root) {
+        if main.starts_with(&pc_root) || is_in_system_folder(root, &main) {
             continue;
         }
         let Some(folder_path) = main.parent() else {
@@ -306,6 +311,53 @@ fn rom_games(root: &Path, dats: &DatIndex, discovery: &mut Discovery) {
             setup: None,
             match_kind,
             files,
+            system_kind: None,
+        });
+    }
+}
+
+/// True for files under `<root>/<platform>/system/`: BIOS images and
+/// firmware are not games, even when their extension looks like one.
+fn is_in_system_folder(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root)
+        .ok()
+        .and_then(|inside| inside.components().nth(1))
+        .is_some_and(|second| second.as_os_str() == SYSTEM_FOLDER)
+}
+
+/// `<root>/<platform>/system/<kind>/`, one entry per kind with files in it.
+fn system_files(root: &Path, discovery: &mut Discovery) {
+    for kind in SystemFileKind::ALL {
+        let folder_path = root
+            .join(kind.platform().info().folder)
+            .join(SYSTEM_FOLDER)
+            .join(kind.folder());
+        // A link could point anywhere: only a real folder counts.
+        let is_folder = std::fs::symlink_metadata(&folder_path).is_ok_and(|meta| meta.is_dir());
+        if !is_folder {
+            continue;
+        }
+        let Some(folder) = relative(root, &folder_path) else {
+            continue;
+        };
+        let files = folder_files(&folder_path, &mut discovery.failures);
+        if files.is_empty() {
+            continue;
+        }
+        discovery.games.push(FoundGame {
+            manifest_id: None,
+            source_key: folder.clone(),
+            folder,
+            title: kind.as_text().to_owned(),
+            platform: kind.platform(),
+            format: SYSTEM_FOLDER.to_owned(),
+            version: None,
+            executable: None,
+            arguments: Vec::new(),
+            setup: None,
+            match_kind: MatchKind::Manual,
+            files,
+            system_kind: Some(kind),
         });
     }
 }
@@ -315,6 +367,7 @@ pub fn discover(root: &Path, dats: &DatIndex) -> Discovery {
     let claimed = manifest_games(root, &mut discovery);
     pc_games(root, &claimed, &mut discovery);
     rom_games(root, dats, &mut discovery);
+    system_files(root, &mut discovery);
     discovery
 }
 
@@ -467,5 +520,43 @@ mod tests {
             .map(|file| file.path.as_str())
             .collect();
         assert_eq!(paths, ["game.exe"]);
+    }
+
+    #[test]
+    fn finds_system_files_and_never_takes_them_for_games() {
+        let root = tempfile::tempdir().unwrap();
+        let bios_size = 4 * 1024 * 1024;
+        write(
+            &root.path().join("ps2/system/bios/scph-test.bin"),
+            &vec![0_u8; bios_size],
+        );
+        write(
+            &root.path().join("ps2/system/bios/scph-test.cue"),
+            b"FILE \"scph-test.bin\" BINARY",
+        );
+        write(
+            &root.path().join("gba/gba/Patina Test (World).gba"),
+            &gba_rom(b"PATINATEST"),
+        );
+
+        let found = discover(root.path(), &DatIndex::default());
+        let systems: Vec<_> = found
+            .games
+            .iter()
+            .filter(|game| game.system_kind.is_some())
+            .collect();
+        assert_eq!(systems.len(), 1, "{:?}", found.games);
+        let bios = systems[0];
+        assert_eq!(bios.system_kind, Some(SystemFileKind::Ps2Bios));
+        assert_eq!(bios.platform, Platform::Ps2);
+        assert_eq!(bios.folder, "ps2/system/bios");
+        assert_eq!(bios.files.len(), 2);
+        let games: Vec<_> = found
+            .games
+            .iter()
+            .filter(|game| game.system_kind.is_none())
+            .collect();
+        assert_eq!(games.len(), 1, "only the ROM is a game: {games:?}");
+        assert_eq!(games[0].platform, Platform::Gba);
     }
 }

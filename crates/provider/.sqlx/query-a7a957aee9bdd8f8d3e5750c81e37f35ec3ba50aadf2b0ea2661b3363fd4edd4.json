@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.id AS \"id!\", g.title, g.platform, g.format, g.version, g.status, g.match_kind,\n                  g.is_missing AS \"is_missing: bool\", g.executable, g.arguments, g.setup,\n                  g.storage_path, g.folder, g.added_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\",\n                  COUNT(f.path) AS \"file_count!: i64\",\n                  COUNT(f.blake3) AS \"hashed_count!: i64\"\n           FROM games g LEFT JOIN game_files f ON f.game_id = g.id\n           WHERE ?1 IS NULL OR g.id = ?1\n           GROUP BY g.id\n           ORDER BY g.status = 'ready', g.title COLLATE NOCASE",
+  "query": "SELECT g.id AS \"id!\", g.title, g.platform, g.format, g.version, g.status, g.match_kind,\n                  g.is_missing AS \"is_missing: bool\", g.executable, g.arguments, g.setup,\n                  g.storage_path, g.folder, g.added_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\",\n                  COUNT(f.path) AS \"file_count!: i64\",\n                  COUNT(f.blake3) AS \"hashed_count!: i64\"\n           FROM games g LEFT JOIN game_files f ON f.game_id = g.id\n           WHERE (?1 IS NULL OR g.id = ?1) AND g.kind = 'game'\n           GROUP BY g.id\n           ORDER BY g.status = 'ready', g.title COLLATE NOCASE",
   "describe": {
     "columns": [
       {
@@ -199,5 +199,5 @@
       false
     ]
   },
-  "hash": "4c8ed211d2d3b107b6b46148cd13a68057f3fec93d6702b2915c6d8715a758dd"
+  "hash": "a7a957aee9bdd8f8d3e5750c81e37f35ec3ba50aadf2b0ea2661b3363fd4edd4"
 }

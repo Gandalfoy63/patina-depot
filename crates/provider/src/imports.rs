@@ -14,6 +14,7 @@ use patina_core::api::{ImportGuess, ImportPlatform, ImportRequest};
 use patina_core::game::Store;
 use patina_core::manifest::{CURRENT_SCHEMA_VERSION, GameManifest, MANIFEST_DIR, MANIFEST_FILE};
 use patina_core::platform::{PLATFORMS, Platform};
+use patina_core::system::{SYSTEM_FOLDER, SystemFileKind};
 use patina_importers::archive::{self, ArchiveError, ArchiveKind};
 use patina_importers::library_folder::{folder_name, game_folder};
 use patina_importers::rom_detect;
@@ -30,6 +31,8 @@ const MAX_NAME_CHARACTERS: usize = 200;
 const MAX_TITLE_CHARACTERS: usize = 200;
 const PC_FORMAT: &str = "native";
 const CONTENT_DIR: &str = "content";
+/// Where replaced system files wait in the work folder until it is removed.
+const PREVIOUS_DIR: &str = "previous";
 /// Larger files are not hashed for the inbox: a disc image of several GB
 /// would hold the page for too long. They are matched by name only.
 const MAX_DAT_HASH_BYTES: u64 = 1024 * 1024 * 1024;
@@ -236,12 +239,53 @@ pub fn guess(path: &Path, name: &str, is_folder: bool) -> ImportGuess {
             None => guess_from_files(&[path.to_owned()]),
         }
     };
+    if let Some(kind) = system_kind_of(path, name, is_folder) {
+        return ImportGuess {
+            title,
+            platform: Some(kind.platform()),
+            format: None,
+            is_verified: false,
+            system_kind: Some(kind),
+        };
+    }
     ImportGuess {
         title,
         platform,
         format,
         is_verified: false,
+        system_kind: None,
     }
+}
+
+/// Key files by name, PlayStation 2 BIOS dumps by their usual `SCPH` name,
+/// and firmware by its `.nca` files. Blocking: lists a folder or a zip.
+fn system_kind_of(path: &Path, name: &str, is_folder: bool) -> Option<SystemFileKind> {
+    let lower = name.to_ascii_lowercase();
+    if !is_folder && lower.ends_with(".keys") {
+        return Some(SystemFileKind::SwitchKeys);
+    }
+    if !is_folder && lower.contains("scph") && lower.ends_with(".bin") {
+        return Some(SystemFileKind::Ps2Bios);
+    }
+    let names: Vec<PathBuf> = if is_folder {
+        walkdir::WalkDir::new(path)
+            .max_depth(GUESS_DEPTH)
+            .into_iter()
+            .filter_map(Result::ok)
+            .map(walkdir::DirEntry::into_path)
+            .collect()
+    } else if ArchiveKind::of(path) == Some(ArchiveKind::Zip) {
+        zip_entry_names(path)
+    } else {
+        return None;
+    };
+    let is_firmware = names.iter().any(|entry| {
+        entry
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .ends_with(".nca")
+    });
+    is_firmware.then_some(SystemFileKind::SwitchFirmware)
 }
 
 /// A DAT match, kept while the file keeps its size and modified time.
@@ -292,6 +336,7 @@ impl DatMatches {
 /// to hash while the page waits. Switch dumps are never in DATs.
 pub fn is_dat_candidate(guess: &ImportGuess, metadata: &std::fs::Metadata) -> bool {
     metadata.is_file()
+        && guess.system_kind.is_none()
         && metadata.len() <= MAX_DAT_HASH_BYTES
         && guess
             .platform
@@ -326,7 +371,15 @@ pub fn platform_choices() -> Vec<ImportPlatform> {
 }
 
 /// Checks the owner's choice against the platform table.
-pub fn validate_request(request: &ImportRequest) -> Result<(String, String), ImportError> {
+pub fn validate_request(request: &ImportRequest) -> Result<ImportTarget, ImportError> {
+    if let Some(kind) = request.system_kind {
+        if kind.platform() != request.platform {
+            return Err(ImportError::InvalidRequest(
+                "These system files belong to another platform.",
+            ));
+        }
+        return Ok(ImportTarget::SystemFiles(kind));
+    }
     let title = request.title.trim().to_owned();
     if title.is_empty() || title.chars().count() > MAX_TITLE_CHARACTERS {
         return Err(ImportError::InvalidRequest(
@@ -345,7 +398,29 @@ pub fn validate_request(request: &ImportRequest) -> Result<(String, String), Imp
             "Pick a format this platform uses.",
         ));
     }
-    Ok((title, format))
+    Ok(ImportTarget::Game { title, format })
+}
+
+/// What an import becomes, once the owner's choice is checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportTarget {
+    Game { title: String, format: String },
+    SystemFiles(SystemFileKind),
+}
+
+impl ImportTarget {
+    /// Where it goes in the Depot's library folder.
+    fn folder(&self, library: &Path, platform: Platform) -> PathBuf {
+        match self {
+            Self::Game { title, format } => {
+                game_folder(library, platform, format, &folder_name(title))
+            }
+            Self::SystemFiles(kind) => library
+                .join(platform.info().folder)
+                .join(SYSTEM_FOLDER)
+                .join(kind.folder()),
+        }
+    }
 }
 
 /// A folder holding exactly one folder is that folder: archives often wrap
@@ -366,15 +441,12 @@ pub fn import(
     request: &ImportRequest,
     max_bytes: u64,
 ) -> Result<PathBuf, ImportError> {
-    let (title, format) = validate_request(request)?;
+    let import_target = validate_request(request)?;
     let (source, metadata) = inbox_entry(import_dir, name)?;
-    let target = game_folder(
-        &import_dir.join(LIBRARY_DIR),
-        request.platform,
-        &format,
-        &folder_name(&title),
-    );
-    if target.exists() {
+    let target = import_target.folder(&import_dir.join(LIBRARY_DIR), request.platform);
+    let is_system_files = matches!(import_target, ImportTarget::SystemFiles(_));
+    // New system files replace the old ones; a game never overwrites another.
+    if target.exists() && !is_system_files {
         return Err(ImportError::AlreadyImported);
     }
 
@@ -398,8 +470,15 @@ pub fn import(
             None => std::fs::rename(&source, content.join(name))?,
         }
         let root = content_root(&content)?;
-        write_manifest(&root, &title, request.platform, &format)?;
+        // System files carry no manifest: the folder says what they are.
+        if let ImportTarget::Game { title, format } = &import_target {
+            write_manifest(&root, title, request.platform, format)?;
+        }
         std::fs::create_dir_all(target.parent().expect("a game folder has a parent"))?;
+        if is_system_files && std::fs::symlink_metadata(&target).is_ok() {
+            // Moved into the work folder, which is removed below.
+            std::fs::rename(&target, work.join(PREVIOUS_DIR))?;
+        }
         std::fs::rename(&root, &target)?;
         if archive_kind.is_some() {
             std::fs::remove_file(&source)?;
@@ -471,6 +550,7 @@ mod tests {
             title: title.to_owned(),
             platform,
             format: format.to_owned(),
+            system_kind: None,
         }
     }
 
@@ -697,5 +777,77 @@ mod tests {
         assert_eq!(single_top_folder(&loose), None);
         let escaping: Vec<PathBuf> = ["../../escaped.txt"].iter().map(PathBuf::from).collect();
         assert_eq!(single_top_folder(&escaping), None);
+    }
+
+    #[test]
+    fn imports_system_files_into_the_system_folder_without_a_manifest() {
+        let dir = import_dir();
+        write_zip(
+            &dir.path().join(INBOX_DIR).join("firmware.zip"),
+            &[
+                ("Firmware 19.0.1/a.nca", b"one"),
+                ("Firmware 19.0.1/b.cnmt.nca", b"two"),
+            ],
+        );
+        let guessed = guess(
+            &dir.path().join(INBOX_DIR).join("firmware.zip"),
+            "firmware.zip",
+            false,
+        );
+        assert_eq!(guessed.system_kind, Some(SystemFileKind::SwitchFirmware));
+        let request = ImportRequest {
+            title: String::new(),
+            platform: Platform::Switch,
+            format: String::new(),
+            system_kind: Some(SystemFileKind::SwitchFirmware),
+        };
+        let target = import(dir.path(), "firmware.zip", &request, LIMIT).unwrap();
+        assert_eq!(target, dir.path().join("library/switch/system/firmware"));
+        assert!(target.join("a.nca").is_file());
+        assert!(!target.join(MANIFEST_DIR).exists());
+
+        // A newer firmware replaces the old one entirely.
+        write_zip(
+            &dir.path().join(INBOX_DIR).join("newer.zip"),
+            &[("c.nca", b"three")],
+        );
+        let target = import(dir.path(), "newer.zip", &request, LIMIT).unwrap();
+        assert!(target.join("c.nca").is_file());
+        assert!(!target.join("a.nca").exists());
+        assert_eq!(
+            std::fs::read_dir(dir.path().join(WORK_DIR))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn refuses_system_files_for_another_platform() {
+        let request = ImportRequest {
+            title: String::new(),
+            platform: Platform::Ps2,
+            format: String::new(),
+            system_kind: Some(SystemFileKind::SwitchFirmware),
+        };
+        assert!(matches!(
+            validate_request(&request),
+            Err(ImportError::InvalidRequest(_))
+        ));
+    }
+
+    #[test]
+    fn knows_key_files_and_bios_dumps_by_name() {
+        // Names only: tests never write key files.
+        let missing = Path::new("/nonexistent");
+        assert_eq!(
+            system_kind_of(missing, "prod.keys", false),
+            Some(SystemFileKind::SwitchKeys)
+        );
+        assert_eq!(
+            system_kind_of(missing, "SCPH-70012.bin", false),
+            Some(SystemFileKind::Ps2Bios)
+        );
+        assert_eq!(system_kind_of(missing, "Game (USA).bin", false), None);
     }
 }
