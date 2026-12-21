@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id, r.message_id, r.created_at AS reported_at, m.body, m.created_at AS sent_at,\n                  m.deleted_at, m.from_user_id, f.display_name AS from_name,\n                  m.to_user_id, t.display_name AS to_name\n           FROM chat_reports r\n           JOIN messages m ON m.id = r.message_id\n           JOIN users f ON f.id = m.from_user_id\n           JOIN users t ON t.id = m.to_user_id\n           WHERE r.resolved_at IS NULL\n           ORDER BY r.created_at",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "chat_reports",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "message_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "chat_reports",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "name": "reported_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "chat_reports",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "sent_at",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "deleted_at",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "name": "from_user_id",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "from_user_id"
+          }
+        }
+      },
+      {
+        "name": "from_name",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "to_user_id",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "to_user_id"
+          }
+        }
+      },
+      {
+        "name": "to_name",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f91d0be27add16e01f3ca7bf99e5a5e9b3d15429e3ae207df18a2c31ac44bc24"
+}

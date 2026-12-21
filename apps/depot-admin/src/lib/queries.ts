@@ -12,6 +12,7 @@ export const keys = {
   users: ["users"] as const,
   settings: ["settings"] as const,
   setupReports: ["setup-reports"] as const,
+  chatReports: ["chat-reports"] as const,
   requests: ["requests"] as const,
   acquisition: ["acquisition"] as const,
   releases: (requestId: number) => ["requests", requestId, "releases"] as const,

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE chat_reports SET resolved_at = COALESCE(resolved_at, ?) WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "9b1826a16aba9872819501d735eb9aca976df06e31624b1a8d108206c24911cb"
+}

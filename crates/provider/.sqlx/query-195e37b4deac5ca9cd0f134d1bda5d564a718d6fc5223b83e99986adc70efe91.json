@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT CASE WHEN user_id = ?1 THEN friend_id ELSE user_id END AS \"id!: i64\"\n           FROM friendships WHERE user_id = ?1 OR friend_id = ?1\n           UNION\n           SELECT CASE WHEN from_user_id = ?1 THEN to_user_id ELSE from_user_id END\n           FROM messages WHERE from_user_id = ?1 OR to_user_id = ?1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "195e37b4deac5ca9cd0f134d1bda5d564a718d6fc5223b83e99986adc70efe91"
+}

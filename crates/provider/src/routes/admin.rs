@@ -13,12 +13,16 @@ use patina_core::api::{
     DepotUser, LoginRequest, UpdateSettingsRequest, UpdateUserRequest, UserAccessRequest,
 };
 
+use patina_core::chat::{MAX_MUTE_HOURS, UpdateKeyRequest};
+
 use crate::access::ClientIp;
 use crate::auth::{self, Owner, SESSION_COOKIE, secrets};
 use crate::db::{self, now_seconds};
 use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
 use crate::validate;
+
+const SECONDS_PER_HOUR: i64 = 60 * 60;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -30,7 +34,7 @@ pub fn router() -> Router<AppState> {
         .route("/users/{user_id}", patch(update_user).delete(delete_user))
         .route("/users/{user_id}/keys", post(create_key))
         .route("/users/{user_id}/access", put(update_access))
-        .route("/keys/{key_id}", delete(revoke_key))
+        .route("/keys/{key_id}", delete(revoke_key).patch(update_key))
         .route("/settings", get(read_settings).put(update_settings))
 }
 
@@ -90,13 +94,14 @@ pub async fn load_users(pool: &sqlx::SqlitePool) -> ApiResult<Vec<DepotUser>> {
     let users = sqlx::query!(
         r#"SELECT id AS "id!", username, display_name, created_at, disabled_at,
                   can_see_all_games AS "can_see_all_games: bool",
-                  receives_alerts AS "receives_alerts: bool"
+                  receives_alerts AS "receives_alerts: bool", chat_muted_until
            FROM users ORDER BY username"#
     )
     .fetch_all(pool)
     .await?;
     let keys = sqlx::query!(
-        r#"SELECT id AS "id!", user_id, label, created_at, last_seen_at, revoked_at
+        r#"SELECT id AS "id!", user_id, label, created_at, last_seen_at, revoked_at,
+                  can_chat AS "can_chat: bool"
            FROM client_keys ORDER BY created_at"#
     )
     .fetch_all(pool)
@@ -122,6 +127,7 @@ pub async fn load_users(pool: &sqlx::SqlitePool) -> ApiResult<Vec<DepotUser>> {
                 created_at: key.created_at,
                 last_seen_at: key.last_seen_at,
                 revoked_at: key.revoked_at,
+                can_chat: key.can_chat,
             });
     }
     Ok(users
@@ -131,6 +137,7 @@ pub async fn load_users(pool: &sqlx::SqlitePool) -> ApiResult<Vec<DepotUser>> {
             game_ids: games_by_user.remove(&user.id).unwrap_or_default(),
             can_see_all_games: user.can_see_all_games,
             receives_alerts: user.receives_alerts,
+            chat_muted_until: user.chat_muted_until.filter(|until| *until > now_seconds()),
             id: user.id,
             username: user.username,
             display_name: user.display_name,
@@ -202,6 +209,21 @@ async fn update_user(
         sqlx::query!(
             "UPDATE users SET disabled_at = ? WHERE id = ?",
             disabled_at,
+            user_id
+        )
+        .execute(&state.pool)
+        .await?;
+    }
+    if let Some(hours) = request.mute_chat_hours {
+        if hours > MAX_MUTE_HOURS {
+            return Err(ApiError::InvalidInput(format!(
+                "Mute for at most {MAX_MUTE_HOURS} hours."
+            )));
+        }
+        let muted_until = (hours > 0).then(|| now_seconds() + i64::from(hours) * SECONDS_PER_HOUR);
+        sqlx::query!(
+            "UPDATE users SET chat_muted_until = ? WHERE id = ?",
+            muted_until,
             user_id
         )
         .execute(&state.pool)
@@ -329,6 +351,7 @@ async fn create_key(
                 created_at: now,
                 last_seen_at: None,
                 revoked_at: None,
+                can_chat: true,
             },
             secret,
             link,
@@ -350,6 +373,25 @@ async fn revoke_key(
     .execute(&state.pool)
     .await?;
     if revoked.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn update_key(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Path(key_id): Path<i64>,
+    Json(request): Json<UpdateKeyRequest>,
+) -> ApiResult<StatusCode> {
+    let updated = sqlx::query!(
+        "UPDATE client_keys SET can_chat = ? WHERE id = ?",
+        request.can_chat,
+        key_id
+    )
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ? AND to_user_id = ? AND deleted_at IS NULL)\n           AS \"is_received!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "is_received!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "483238fcb2759a02867b2c633d609e44a429a28576c9177af0300ed7acfe8bb6"
+}

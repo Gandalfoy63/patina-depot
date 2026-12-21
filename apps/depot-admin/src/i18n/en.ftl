@@ -363,3 +363,26 @@ acquisition-reachable = Answering
 acquisition-unreachable = Not answering
 acquisition-unknown = Not checked yet
 acquisition-error = The search and download status could not be loaded
+
+# Chat moderation
+nav-chat-reports = Chat reports
+chat-reports-description = Messages people reported to you. You never see a conversation, only what someone reported.
+chat-reports-error = The reports could not be loaded
+chat-reports-empty = No reported messages
+chat-report-between = From { $from } to { $to }
+chat-report-dates = Sent { $sent }, reported { $reported }
+chat-report-delete = Delete message
+chat-report-already-deleted = The sender deleted this message already.
+chat-report-mute-help = To stop someone sending messages, mute them on the Users page, or turn chat off for one of their keys.
+user-chat = Chat
+user-chat-help = They can message their friends.
+user-chat-muted-until = Muted until { $date }: they can read but not send.
+action-unmute = Unmute
+action-mute-hours = { $hours ->
+    [1] Mute 1 hour
+    [24] Mute 1 day
+    [168] Mute 1 week
+   *[other] Mute { $hours } hours
+}
+action-turn-chat-off = Turn chat off
+action-turn-chat-on = Turn chat on

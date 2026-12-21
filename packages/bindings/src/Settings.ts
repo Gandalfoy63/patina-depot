@@ -95,4 +95,8 @@ rumble_strength: number,
 /**
  * Play without recording playtime, presence or activity.
  */
-pause_tracking: boolean, notify_friends: boolean, };
+pause_tracking: boolean, notify_friends: boolean, 
+/**
+ * Desktop notifications for chat messages.
+ */
+notify_chat: boolean, };

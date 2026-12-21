@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!\", username, display_name, created_at, disabled_at,\n                  can_see_all_games AS \"can_see_all_games: bool\",\n                  receives_alerts AS \"receives_alerts: bool\"\n           FROM users ORDER BY username",
+  "query": "SELECT id AS \"id!\", username, display_name, created_at, disabled_at,\n                  can_see_all_games AS \"can_see_all_games: bool\",\n                  receives_alerts AS \"receives_alerts: bool\", chat_muted_until\n           FROM users ORDER BY username",
   "describe": {
     "columns": [
       {
@@ -79,6 +79,17 @@
             "name": "receives_alerts"
           }
         }
+      },
+      {
+        "name": "chat_muted_until",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "chat_muted_until"
+          }
+        }
       }
     ],
     "parameters": {
@@ -91,8 +102,9 @@
       false,
       true,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "ea90ae3b229693c0ae690eefee32c73020398ce436856b06df035cdba5271ebc"
+  "hash": "1434ccc4841766959a4596d3b7e32002f78d3b9009d59bd4e6158de0064b77b6"
 }

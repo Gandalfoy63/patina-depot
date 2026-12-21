@@ -2,6 +2,7 @@ import { Button, cx, Logo } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ClipboardCheck,
+  Flag,
   FolderInput,
   Gamepad2,
   Inbox,
@@ -52,6 +53,12 @@ export function Shell({ username }: { username: string }) {
       label: t("nav-setup-reports"),
       icon: ClipboardCheck,
       count: pending?.setup_reports,
+    },
+    {
+      to: "/chat-reports",
+      label: t("nav-chat-reports"),
+      icon: Flag,
+      count: pending?.chat_reports,
     },
     { to: "/settings", label: t("nav-settings"), icon: Settings },
   ];

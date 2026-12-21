@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE messages SET body = '', game_key = NULL, game_title = NULL, game_platform = NULL,\n                deleted_at = COALESCE(deleted_at, ?)\n         WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "c57f0e12fcd12d1a360075aae184aefdf7b0d72333376a66617b600fe26c5bce"
+}

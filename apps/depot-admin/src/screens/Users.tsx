@@ -13,7 +13,17 @@ import {
   Switch,
 } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Copy, KeyRound, Lock, Trash2, UserPlus, Users as UsersIcon } from "lucide-react";
+import {
+  Ban,
+  Copy,
+  KeyRound,
+  Lock,
+  MessageSquare,
+  MessageSquareOff,
+  Trash2,
+  UserPlus,
+  Users as UsersIcon,
+} from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useI18n } from "../i18n/I18n";
 import { api } from "../lib/api";
@@ -152,6 +162,9 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Mute lengths the owner picks from: an hour, a day, a week. */
+const MUTE_HOURS = [1, 24, 168];
+
 function UserCard({ user }: { user: DepotUser }) {
   const { t, locale } = useI18n();
   const errorMessage = useErrorMessage();
@@ -169,8 +182,17 @@ function UserCard({ user }: { user: DepotUser }) {
     onSuccess: refresh,
   });
   const revoke = useMutation({ mutationFn: api.revokeKey, onSuccess: refresh });
+  const keyChat = useMutation({
+    mutationFn: ({ keyId, canChat }: { keyId: number; canChat: boolean }) =>
+      api.setKeyChat(keyId, canChat),
+    onSuccess: refresh,
+  });
+  const mute = useMutation({
+    mutationFn: (hours: number) => api.updateUser(user.id, { mute_chat_hours: hours }),
+    onSuccess: refresh,
+  });
   const activeKeys = user.keys.filter((key) => key.revoked_at === null);
-  const failure = toggle.error ?? alerts.error ?? revoke.error;
+  const failure = toggle.error ?? alerts.error ?? revoke.error ?? keyChat.error ?? mute.error;
 
   return (
     <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
@@ -206,6 +228,35 @@ function UserCard({ user }: { user: DepotUser }) {
         disabled={alerts.isPending}
         onChange={(checked) => alerts.mutate(checked)}
       />
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <span className="font-semibold">{t("user-chat")}</span>
+          <span className="text-fg-muted">
+            {user.chat_muted_until
+              ? t("user-chat-muted-until", { date: formatDate(user.chat_muted_until, locale) })
+              : t("user-chat-help")}
+          </span>
+        </div>
+        {user.chat_muted_until ? (
+          <Button size="sm" isLoading={mute.isPending} onClick={() => mute.mutate(0)}>
+            {t("action-unmute")}
+          </Button>
+        ) : (
+          <div className="flex gap-2">
+            {MUTE_HOURS.map((hours) => (
+              <Button
+                key={hours}
+                size="sm"
+                isLoading={mute.isPending && mute.variables === hours}
+                disabled={mute.isPending}
+                onClick={() => mute.mutate(hours)}
+              >
+                {t("action-mute-hours", { hours })}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">{t("keys-title")}</h3>
@@ -226,6 +277,15 @@ function UserCard({ user }: { user: DepotUser }) {
                     ? t("key-last-seen", { date: formatDate(key.last_seen_at, locale) })
                     : t("key-never-used")}
                 </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={key.can_chat ? MessageSquareOff : MessageSquare}
+                  isLoading={keyChat.isPending && keyChat.variables?.keyId === key.id}
+                  onClick={() => keyChat.mutate({ keyId: key.id, canChat: !key.can_chat })}
+                >
+                  {key.can_chat ? t("action-turn-chat-off") : t("action-turn-chat-on")}
+                </Button>
                 <Button
                   size="sm"
                   variant="danger"

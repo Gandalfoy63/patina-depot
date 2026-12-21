@@ -363,3 +363,26 @@ acquisition-reachable = Répond
 acquisition-unreachable = Ne répond pas
 acquisition-unknown = Pas encore vérifié
 acquisition-error = L'état de la recherche et du téléchargement n'a pas pu être chargé
+
+# Modération de la discussion
+nav-chat-reports = Signalements
+chat-reports-description = Les messages qu'on vous a signalés. Vous ne voyez jamais une conversation, seulement ce qui a été signalé.
+chat-reports-error = Impossible de charger les signalements
+chat-reports-empty = Aucun message signalé
+chat-report-between = De { $from } à { $to }
+chat-report-dates = Envoyé le { $sent }, signalé le { $reported }
+chat-report-delete = Supprimer le message
+chat-report-already-deleted = L'expéditeur a déjà supprimé ce message.
+chat-report-mute-help = Pour empêcher quelqu'un d'écrire, coupez sa discussion sur la page Utilisateurs, ou désactivez la discussion pour l'une de ses clés.
+user-chat = Discussion
+user-chat-help = Cette personne peut écrire à ses amis.
+user-chat-muted-until = Coupée jusqu'au { $date } : lecture possible, envoi impossible.
+action-unmute = Rétablir
+action-mute-hours = { $hours ->
+    [1] Couper 1 heure
+    [24] Couper 1 jour
+    [168] Couper 1 semaine
+   *[other] Couper { $hours } heures
+}
+action-turn-chat-off = Désactiver la discussion
+action-turn-chat-on = Activer la discussion

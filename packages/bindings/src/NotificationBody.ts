@@ -6,4 +6,4 @@ export type NotificationBody = { "kind": "request_changed", request_id: number, 
 /**
  * The library game, for its page.
  */
-game_id: string, title: string, to_version: string | null, } | { "kind": "depot_alert", alert: AlertKind, } | { "kind": "friend_request", user_id: number, display_name: string, };
+game_id: string, title: string, to_version: string | null, } | { "kind": "depot_alert", alert: AlertKind, } | { "kind": "friend_request", user_id: number, display_name: string, } | { "kind": "chat_message", user_id: number, display_name: string, };

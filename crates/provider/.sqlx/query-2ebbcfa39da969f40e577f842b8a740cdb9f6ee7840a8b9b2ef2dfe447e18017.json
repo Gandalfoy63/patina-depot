@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT k.can_chat AS \"can_chat: bool\", u.chat_muted_until\n           FROM client_keys k JOIN users u ON u.id = k.user_id WHERE k.id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "can_chat: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "client_keys",
+            "name": "can_chat"
+          }
+        }
+      },
+      {
+        "name": "chat_muted_until",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "chat_muted_until"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "2ebbcfa39da969f40e577f842b8a740cdb9f6ee7840a8b9b2ef2dfe447e18017"
+}

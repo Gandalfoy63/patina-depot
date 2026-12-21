@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT from_user_id, to_user_id FROM messages WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "from_user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "from_user_id"
+          }
+        }
+      },
+      {
+        "name": "to_user_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "to_user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "05bfc5b7d382aec29c40c3ede040cd4c5fbc72280faf993a7918cd3d7c49c24f"
+}

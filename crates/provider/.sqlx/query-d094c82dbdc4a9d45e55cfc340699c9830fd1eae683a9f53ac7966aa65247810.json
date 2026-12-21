@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!\", user_id, label, created_at, last_seen_at, revoked_at\n           FROM client_keys ORDER BY created_at",
+  "query": "SELECT id AS \"id!\", user_id, label, created_at, last_seen_at, revoked_at,\n                  can_chat AS \"can_chat: bool\"\n           FROM client_keys ORDER BY created_at",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "revoked_at"
           }
         }
+      },
+      {
+        "name": "can_chat: bool",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "client_keys",
+            "name": "can_chat"
+          }
+        }
       }
     ],
     "parameters": {
@@ -79,8 +90,9 @@
       false,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "f4de6546866bcd3cf5601f2d0b2b876f56df01a15358f4b59d82fa4159700bd2"
+  "hash": "d094c82dbdc4a9d45e55cfc340699c9830fd1eae683a9f53ac7966aa65247810"
 }

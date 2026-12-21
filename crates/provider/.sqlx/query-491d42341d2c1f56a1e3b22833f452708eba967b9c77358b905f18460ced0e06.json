@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT from_user_id, to_user_id FROM messages WHERE id = ? AND (from_user_id = ?2 OR to_user_id = ?2)",
+  "describe": {
+    "columns": [
+      {
+        "name": "from_user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "from_user_id"
+          }
+        }
+      },
+      {
+        "name": "to_user_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "to_user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "491d42341d2c1f56a1e3b22833f452708eba967b9c77358b905f18460ced0e06"
+}

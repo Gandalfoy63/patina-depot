@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { I18nProvider } from "./i18n/I18n";
 import { ApiError, api, setCsrfToken } from "./lib/api";
 import { keys } from "./lib/queries";
+import { ChatReports } from "./screens/ChatReports";
 import { Dashboard } from "./screens/Dashboard";
 import { Games } from "./screens/Games";
 import { Imports } from "./screens/Imports";
@@ -54,6 +55,7 @@ function Gate() {
         <Route path="users" element={<Users />} />
         <Route path="requests" element={<Requests />} />
         <Route path="setup-reports" element={<SetupReports />} />
+        <Route path="chat-reports" element={<ChatReports />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

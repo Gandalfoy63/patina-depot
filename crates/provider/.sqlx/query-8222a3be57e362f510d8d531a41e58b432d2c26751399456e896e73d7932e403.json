@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM chat_blocks WHERE user_id = ? AND blocked_user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8222a3be57e362f510d8d531a41e58b432d2c26751399456e896e73d7932e403"
+}

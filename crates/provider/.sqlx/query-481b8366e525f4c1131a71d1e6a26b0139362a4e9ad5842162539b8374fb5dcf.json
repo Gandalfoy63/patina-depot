@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE client_keys SET can_chat = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "481b8366e525f4c1131a71d1e6a26b0139362a4e9ad5842162539b8374fb5dcf"
+}

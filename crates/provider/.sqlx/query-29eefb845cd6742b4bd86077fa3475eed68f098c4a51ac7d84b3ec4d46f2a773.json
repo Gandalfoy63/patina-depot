@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM chat_blocks WHERE user_id = ? AND blocked_user_id = ?) AS \"has_blocked!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "has_blocked!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "29eefb845cd6742b4bd86077fa3475eed68f098c4a51ac7d84b3ec4d46f2a773"
+}

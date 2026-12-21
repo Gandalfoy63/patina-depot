@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO chat_blocks (user_id, blocked_user_id, created_at) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "f0bbe04fc8b9b2a652d35301ea03e629a3f5a8c5418380e7250882cadf93d94b"
+}

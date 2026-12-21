@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?) AS \"is_friend!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "is_friend!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "151fc1a20a92df27f1d2eabac8e8c7d998e6b9de83c3e681e76e5ee6a44dd270"
+}

@@ -9,4 +9,8 @@ can_see_all_games: boolean, game_ids: Array<string>,
 /**
  * Their launchers show the Depot's health alerts.
  */
-receives_alerts: boolean, };
+receives_alerts: boolean, 
+/**
+ * Unix seconds; they cannot send messages before then.
+ */
+chat_muted_until: number | null, };

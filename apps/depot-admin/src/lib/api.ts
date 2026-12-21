@@ -5,6 +5,7 @@ import type { AdminSession } from "@patina/bindings/AdminSession";
 import type { AdminSystemFile } from "@patina/bindings/AdminSystemFile";
 import type { ApiErrorBody } from "@patina/bindings/ApiErrorBody";
 import type { ApiErrorCode } from "@patina/bindings/ApiErrorCode";
+import type { ChatReport } from "@patina/bindings/ChatReport";
 import type { CreatedKey } from "@patina/bindings/CreatedKey";
 import type { Dashboard } from "@patina/bindings/Dashboard";
 import type { DepotSettings } from "@patina/bindings/DepotSettings";
@@ -16,6 +17,7 @@ import type { LibraryStatus } from "@patina/bindings/LibraryStatus";
 import type { ReleaseCandidate } from "@patina/bindings/ReleaseCandidate";
 import type { SetupReport } from "@patina/bindings/SetupReport";
 import type { UpdateGameRequest } from "@patina/bindings/UpdateGameRequest";
+import type { UpdateKeyRequest } from "@patina/bindings/UpdateKeyRequest";
 import type { UpdateSettingsRequest } from "@patina/bindings/UpdateSettingsRequest";
 import type { UpdateUserRequest } from "@patina/bindings/UpdateUserRequest";
 
@@ -159,6 +161,7 @@ export const api = {
       display_name: null,
       is_disabled: null,
       receives_alerts: null,
+      mute_chat_hours: null,
       ...change,
     } satisfies UpdateUserRequest),
   deleteUser: (userId: number) => request<void>("DELETE", `/users/${userId}`),
@@ -170,6 +173,11 @@ export const api = {
   createKey: (userId: number, label: string) =>
     request<CreatedKey>("POST", `/users/${userId}/keys`, { label }),
   revokeKey: (keyId: number) => request<void>("DELETE", `/keys/${keyId}`),
+  setKeyChat: (keyId: number, canChat: boolean) =>
+    request<void>("PATCH", `/keys/${keyId}`, { can_chat: canChat } satisfies UpdateKeyRequest),
+  chatReports: () => request<ChatReport[]>("GET", "/chat/reports"),
+  dismissChatReport: (reportId: number) => request<void>("DELETE", `/chat/reports/${reportId}`),
+  removeChatMessage: (messageId: number) => request<void>("DELETE", `/chat/messages/${messageId}`),
   settings: () => request<DepotSettings>("GET", "/settings"),
   updateSettings: (settings: UpdateSettingsRequest) =>
     request<DepotSettings>("PUT", "/settings", settings),

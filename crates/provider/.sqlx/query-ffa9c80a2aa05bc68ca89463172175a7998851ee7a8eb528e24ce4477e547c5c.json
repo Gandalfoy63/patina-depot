@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"count!: i64\" FROM messages m JOIN users u ON u.id = m.from_user_id\n           WHERE m.to_user_id = ? AND m.read_at IS NULL AND m.deleted_at IS NULL\n             AND u.disabled_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ffa9c80a2aa05bc68ca89463172175a7998851ee7a8eb528e24ce4477e547c5c"
+}

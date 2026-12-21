@@ -2961,4 +2961,242 @@ mod social {
             assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
         }
     }
+
+    mod chat {
+        use super::*;
+        use patina_core::chat::{ChatMessage, ChatPage, ChatReport, ChatStatus, Conversation};
+
+        fn message(text: &str) -> Value {
+            json!({ "body": text, "game": null })
+        }
+
+        async fn send_to(depot: &Depot, key: &str, user_id: i64, text: &str) -> StatusCode {
+            depot
+                .send(send_json(
+                    Method::POST,
+                    &format!("/api/v1/chat/conversations/{user_id}"),
+                    key,
+                    Some(&message(text)),
+                ))
+                .await
+                .status()
+        }
+
+        #[tokio::test]
+        async fn friends_message_read_delete_and_block() {
+            let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+            let session = depot.sign_in().await;
+            let sam = new_key(&depot, &session, "sam").await;
+            let alex = new_key(&depot, &session, "alex").await;
+            let sam_id = me(&depot, &sam.secret).await.profile.person.id;
+            let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+
+            assert_eq!(
+                send_to(&depot, &sam.secret, alex_id, "Hi").await,
+                StatusCode::CONFLICT,
+                "only friends message each other"
+            );
+            befriend(&depot, &sam.secret, &alex.secret).await;
+            assert_eq!(
+                send_to(&depot, &sam.secret, alex_id, "Netplay tonight?").await,
+                StatusCode::CREATED
+            );
+            assert_eq!(
+                send_to(&depot, &sam.secret, alex_id, " ").await,
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+            assert_eq!(
+                send_to(&depot, &sam.secret, sam_id, "Me").await,
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+
+            let status: ChatStatus = body(
+                depot
+                    .send(client_request("/api/v1/chat/status", &alex.secret))
+                    .await,
+            )
+            .await;
+            assert_eq!(status.unread, 1);
+            let list: Vec<Conversation> = body(
+                depot
+                    .send(client_request("/api/v1/chat/conversations", &alex.secret))
+                    .await,
+            )
+            .await;
+            assert_eq!(list.len(), 1);
+            assert_eq!(list[0].person.id, sam_id);
+            assert_eq!(list[0].unread, 1);
+            assert!(list[0].can_send);
+
+            let thread = format!("/api/v1/chat/conversations/{sam_id}");
+            let page: ChatPage =
+                body(depot.send(client_request(&thread, &alex.secret)).await).await;
+            assert_eq!(page.messages.len(), 1);
+            let sent: ChatMessage = page.messages[0].clone();
+            assert_eq!(sent.body, "Netplay tonight?");
+            let response = depot
+                .send(send_json(
+                    Method::PUT,
+                    &format!("{thread}/read"),
+                    &alex.secret,
+                    None,
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            let status: ChatStatus = body(
+                depot
+                    .send(client_request("/api/v1/chat/status", &alex.secret))
+                    .await,
+            )
+            .await;
+            assert_eq!(status.unread, 0);
+
+            let delete = format!("/api/v1/chat/messages/{}", sent.id);
+            let response = depot
+                .send(send_json(Method::DELETE, &delete, &alex.secret, None))
+                .await;
+            assert_eq!(
+                response.status(),
+                StatusCode::FORBIDDEN,
+                "only the sender deletes"
+            );
+            let response = depot
+                .send(send_json(Method::DELETE, &delete, &sam.secret, None))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            let page: ChatPage =
+                body(depot.send(client_request(&thread, &alex.secret)).await).await;
+            assert!(page.messages[0].is_deleted);
+            assert!(page.messages[0].body.is_empty());
+
+            let response = depot
+                .send(send_json(
+                    Method::PUT,
+                    &format!("/api/v1/chat/blocks/{sam_id}"),
+                    &alex.secret,
+                    Some(&json!({ "is_blocked": true })),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            assert_eq!(
+                send_to(&depot, &sam.secret, alex_id, "Hello?").await,
+                StatusCode::CONFLICT
+            );
+            assert_eq!(
+                send_to(&depot, &alex.secret, sam_id, "Bye").await,
+                StatusCode::CONFLICT
+            );
+        }
+
+        #[tokio::test]
+        async fn the_owner_reads_only_reports_and_can_mute() {
+            let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+            let session = depot.sign_in().await;
+            let sam = new_key(&depot, &session, "sam").await;
+            let alex = new_key(&depot, &session, "alex").await;
+            let sam_id = me(&depot, &sam.secret).await.profile.person.id;
+            let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+            befriend(&depot, &sam.secret, &alex.secret).await;
+            send_to(&depot, &sam.secret, alex_id, "Private plans").await;
+            send_to(&depot, &sam.secret, alex_id, "Something rude").await;
+            let thread = format!("/api/v1/chat/conversations/{sam_id}");
+            let page: ChatPage =
+                body(depot.send(client_request(&thread, &alex.secret)).await).await;
+            let rude = page.messages[1].id;
+
+            let reports = "/api/v1/admin/chat/reports";
+            let listed: Vec<ChatReport> = body(
+                depot
+                    .send(admin_request(Method::GET, reports, &session, None))
+                    .await,
+            )
+            .await;
+            assert!(
+                listed.is_empty(),
+                "nothing is shown to the owner unreported"
+            );
+            let report = format!("/api/v1/chat/messages/{rude}/report");
+            let response = depot
+                .send(send_json(Method::POST, &report, &sam.secret, None))
+                .await;
+            assert_eq!(
+                response.status(),
+                StatusCode::NOT_FOUND,
+                "a sender cannot report their own"
+            );
+            let response = depot
+                .send(send_json(Method::POST, &report, &alex.secret, None))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            let listed: Vec<ChatReport> = body(
+                depot
+                    .send(admin_request(Method::GET, reports, &session, None))
+                    .await,
+            )
+            .await;
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0].body, "Something rude");
+
+            let response = depot
+                .send(admin_request(
+                    Method::DELETE,
+                    &format!("/api/v1/admin/chat/messages/{rude}"),
+                    &session,
+                    None,
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            let listed: Vec<ChatReport> = body(
+                depot
+                    .send(admin_request(Method::GET, reports, &session, None))
+                    .await,
+            )
+            .await;
+            assert!(listed.is_empty(), "deleting resolves the report");
+
+            let response = depot
+                .send(admin_request(
+                    Method::PATCH,
+                    &format!("/api/v1/admin/users/{sam_id}"),
+                    &session,
+                    Some(&json!({ "mute_chat_hours": 2 })),
+                ))
+                .await;
+            let user: DepotUser = body(response).await;
+            assert!(user.chat_muted_until.is_some());
+            assert_eq!(
+                send_to(&depot, &sam.secret, alex_id, "Still here").await,
+                StatusCode::CONFLICT
+            );
+            let status: ChatStatus = body(
+                depot
+                    .send(client_request("/api/v1/chat/status", &sam.secret))
+                    .await,
+            )
+            .await;
+            assert_eq!(status.limit, Some(patina_core::chat::ChatLimit::Muted));
+
+            let response = depot
+                .send(admin_request(
+                    Method::PATCH,
+                    &format!("/api/v1/admin/keys/{}", alex.key.id),
+                    &session,
+                    Some(&json!({ "can_chat": false })),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            assert_eq!(
+                send_to(&depot, &alex.secret, sam_id, "Hi").await,
+                StatusCode::CONFLICT
+            );
+            let response = depot
+                .send(send_json(Method::GET, reports, &alex.secret, None))
+                .await;
+            assert_eq!(
+                response.status(),
+                StatusCode::UNAUTHORIZED,
+                "reports are the owner's"
+            );
+        }
+    }
 }

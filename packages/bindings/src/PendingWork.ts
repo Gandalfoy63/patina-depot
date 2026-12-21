@@ -4,4 +4,8 @@ export type PendingWork = { games_to_review: number, games_without_executable: n
 /**
  * Requests waiting for the owner to approve or decline.
  */
-requests_to_approve: number, };
+requests_to_approve: number, 
+/**
+ * Chat messages people reported.
+ */
+chat_reports: number, };
