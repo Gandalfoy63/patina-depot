@@ -1,6 +1,9 @@
+import type { HealthAlert } from "@patina/bindings/HealthAlert";
 import { Badge, Button, EmptyState, ErrorState, Skeleton } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Archive,
+  Bell,
   CircleAlert,
   CircleCheck,
   HardDrive,
@@ -8,7 +11,7 @@ import {
   TriangleAlert,
   Users as UsersIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useI18n } from "../i18n/I18n";
 import { api } from "../lib/api";
@@ -16,6 +19,8 @@ import { formatBytes, formatDate } from "../lib/format";
 import { keys, useErrorMessage } from "../lib/queries";
 
 const SCANNING_REFRESH_MS = 2_000;
+/** Alerts reach an open page within this time. */
+const ALERT_REFRESH_MS = 60_000;
 
 export function Dashboard() {
   const { t, locale } = useI18n();
@@ -25,7 +30,7 @@ export function Dashboard() {
     queryKey: keys.dashboard,
     queryFn: api.dashboard,
     refetchInterval: (query) =>
-      query.state.data?.library.is_scanning ? SCANNING_REFRESH_MS : false,
+      query.state.data?.library.is_scanning ? SCANNING_REFRESH_MS : ALERT_REFRESH_MS,
   });
   const scan = useMutation({
     mutationFn: api.scan,
@@ -71,7 +76,8 @@ export function Dashboard() {
     );
   }
 
-  const { users, popular, pending, library, game_count, library_bytes } = dashboard.data;
+  const { users, popular, pending, library, game_count, library_bytes, alerts, backup } =
+    dashboard.data;
   const todo = [
     {
       count: pending.games_to_review,
@@ -111,6 +117,8 @@ export function Dashboard() {
           }
         />
       </div>
+
+      {alerts.length > 0 && <Alerts alerts={alerts} />}
 
       <Panel title={t("panel-to-do")}>
         {todo.length === 0 ? (
@@ -174,6 +182,20 @@ export function Dashboard() {
               ))}
             </ul>
           </div>
+        )}
+      </Panel>
+
+      <Panel title={t("panel-backups")}>
+        {backup.is_enabled ? (
+          <p className="flex items-center gap-2">
+            <Archive size={16} className="text-fg-muted" aria-hidden />
+            {t("backups-schedule", { hours: backup.interval_hours, keep: backup.keep })}{" "}
+            {backup.last_backup_at
+              ? t("backups-last", { date: formatDate(backup.last_backup_at, locale) })
+              : t("backups-none-yet")}
+          </p>
+        ) : (
+          <p className="text-fg-muted">{t("backups-off")}</p>
         )}
       </Panel>
 
@@ -251,6 +273,62 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
     <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
       <h2 className="text-lg font-semibold">{title}</h2>
       {children}
+    </section>
+  );
+}
+
+function alertText(alert: HealthAlert, t: ReturnType<typeof useI18n>["t"]): string {
+  return t(`alert-${alert.kind}`, { subject: alert.subject });
+}
+
+/** Open alerts, and browser notifications for new ones while the page is open. */
+function Alerts({ alerts }: { alerts: HealthAlert[] }) {
+  const { t } = useI18n();
+  const canNotify = typeof Notification !== "undefined";
+  const [permission, setPermission] = useState(canNotify ? Notification.permission : "denied");
+  const seen = useRef<Set<number> | null>(null);
+
+  useEffect(() => {
+    // The first list is what the owner sees on arrival: only later ones notify.
+    if (seen.current === null) {
+      seen.current = new Set(alerts.map((alert) => alert.id));
+      return;
+    }
+    for (const alert of alerts) {
+      if (seen.current.has(alert.id)) continue;
+      seen.current.add(alert.id);
+      if (permission === "granted") new Notification(t("app-title"), { body: alertText(alert, t) });
+    }
+  }, [alerts, permission, t]);
+
+  return (
+    <section
+      aria-labelledby="alerts-heading"
+      className="flex flex-col gap-3 rounded-lg border border-warning bg-surface p-6"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="alerts-heading" className="flex items-center gap-2 text-lg font-semibold">
+          <TriangleAlert size={18} className="text-warning" aria-hidden />
+          {t("panel-alerts")}
+        </h2>
+        {canNotify && permission === "default" && (
+          <Button
+            size="sm"
+            icon={Bell}
+            onClick={() => void Notification.requestPermission().then(setPermission)}
+          >
+            {t("action-notify")}
+          </Button>
+        )}
+      </div>
+      <ul className="flex flex-col gap-2">
+        {alerts.map((alert) => (
+          <li key={alert.id} className="flex items-start gap-2">
+            <CircleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+            <span className="break-all">{alertText(alert, t)}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

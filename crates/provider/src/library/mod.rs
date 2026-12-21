@@ -105,6 +105,16 @@ pub async fn scan(state: &AppState) -> bool {
     }
     *state.library.last_scan_at.lock().expect("never poisoned") = Some(now_seconds());
     state.library.is_scanning.store(false, Ordering::SeqCst);
+    let has_failures = result.is_err()
+        || !state
+            .library
+            .failures
+            .lock()
+            .expect("never poisoned")
+            .is_empty();
+    if let Err(error) = crate::health::check_after_scan(state, has_failures).await {
+        tracing::error!(%error, "could not record the health check");
+    }
     let hashing_state = state.clone();
     tokio::spawn(async move { hash_pending(&hashing_state).await });
     true

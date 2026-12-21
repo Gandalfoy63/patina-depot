@@ -9,7 +9,7 @@ use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use patina_core::api::{
     AdminGame, Dashboard, ExecutableCandidate, GameStatus, LibraryStatus, MatchKind, PendingWork,
-    PopularGame, SetupReport, StorageHealth, UpdateGameRequest, UserActivity,
+    PopularGame, SetupReport, UpdateGameRequest, UserActivity,
 };
 use patina_core::manifest::SetupManifest;
 use patina_core::platform::Platform;
@@ -42,30 +42,6 @@ pub fn router() -> Router<AppState> {
         .route("/dashboard", get(dashboard))
 }
 
-/// Blocking: free and total space of the disk holding each storage path.
-fn storage_health(paths: &[std::path::PathBuf]) -> Vec<StorageHealth> {
-    let disks = sysinfo::Disks::new_with_refreshed_list()
-        .map_err(|error| tracing::warn!(%error, "could not list disks"))
-        .ok();
-    paths
-        .iter()
-        .map(|path| {
-            let disk = disks
-                .iter()
-                .flat_map(|disks| disks.iter())
-                .filter(|disk| path.starts_with(disk.mount_point()))
-                .max_by_key(|disk| disk.mount_point().as_os_str().len());
-            StorageHealth {
-                path: path.display().to_string(),
-                is_available: path.is_dir(),
-                free_bytes: disk
-                    .map(|disk| i64::try_from(disk.available_space()).unwrap_or(i64::MAX)),
-                total_bytes: disk.map(|disk| i64::try_from(disk.total_space()).unwrap_or(i64::MAX)),
-            }
-        })
-        .collect()
-}
-
 async fn load_status(state: &AppState) -> ApiResult<LibraryStatus> {
     let files_to_hash = sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "count!: i64" FROM game_files f JOIN games g ON g.id = f.game_id
@@ -74,7 +50,7 @@ async fn load_status(state: &AppState) -> ApiResult<LibraryStatus> {
     .fetch_one(&state.pool)
     .await?;
     let paths = state.config.storage_paths.clone();
-    let storage = tokio::task::spawn_blocking(move || storage_health(&paths)).await?;
+    let storage = tokio::task::spawn_blocking(move || crate::health::disk_health(&paths)).await?;
     Ok(LibraryStatus {
         is_scanning: state.library.is_scanning.load(Ordering::SeqCst),
         last_scan_at: *state.library.last_scan_at.lock().expect("never poisoned"),
@@ -431,6 +407,10 @@ async fn dashboard(State(state): State<AppState>, _owner: Owner) -> ApiResult<Js
     .fetch_one(&state.pool)
     .await?;
 
+    let last_backup_at = match &state.config.backup {
+        Some(config) => crate::health::last_backup_at(&config.dir).await,
+        None => None,
+    };
     Ok(Json(Dashboard {
         users,
         popular,
@@ -443,5 +423,7 @@ async fn dashboard(State(state): State<AppState>, _owner: Owner) -> ApiResult<Js
         library: load_status(&state).await?,
         game_count: count(pending.games),
         library_bytes: pending.bytes,
+        alerts: crate::health::open_alerts(&state.pool).await?,
+        backup: crate::health::backup_status(&state, last_backup_at),
     }))
 }

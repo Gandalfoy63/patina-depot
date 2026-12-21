@@ -20,6 +20,14 @@ const TLS_CERT_FILE: &str = "PATINA_DEPOT_TLS_CERT_FILE";
 const TLS_KEY_FILE: &str = "PATINA_DEPOT_TLS_KEY_FILE";
 const TRUSTED_PROXY: &str = "PATINA_DEPOT_TRUSTED_PROXY";
 const ADMIN_DIR: &str = "PATINA_DEPOT_ADMIN_DIR";
+const BACKUP_DIR: &str = "PATINA_DEPOT_BACKUP_DIR";
+const BACKUP_INTERVAL_HOURS: &str = "PATINA_DEPOT_BACKUP_INTERVAL_HOURS";
+const BACKUP_KEEP: &str = "PATINA_DEPOT_BACKUP_KEEP";
+
+const DEFAULT_BACKUP_INTERVAL_HOURS: u32 = 24;
+const MAX_BACKUP_INTERVAL_HOURS: u32 = 24 * 30;
+const DEFAULT_BACKUP_KEEP: u32 = 7;
+const MAX_BACKUP_KEEP: u32 = 365;
 
 const DEFAULT_LOG_FILTER: &str = "info";
 
@@ -37,6 +45,17 @@ pub struct Config {
     pub tls: TlsSource,
     /// Built admin UI. The admin UI is not served when unset.
     pub admin_dir: Option<PathBuf>,
+    /// Scheduled backups; off when no folder is set.
+    pub backup: Option<BackupConfig>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupConfig {
+    /// A folder, such as a mounted NAS share.
+    pub dir: PathBuf,
+    pub interval_hours: u32,
+    /// How many backups to keep; older ones are deleted.
+    pub keep: u32,
 }
 
 /// Where HTTPS comes from.
@@ -214,6 +233,35 @@ impl Config {
         let admin_dir = reader.parsed(ADMIN_DIR, admin_value.clone(), absolute_path);
         let is_admin_dir_ok = admin_value.is_none() || admin_dir.is_some();
 
+        let backup_value = reader.optional(BACKUP_DIR);
+        let backup_dir = reader.parsed(BACKUP_DIR, backup_value.clone(), absolute_path);
+        let interval_value = reader.optional(BACKUP_INTERVAL_HOURS);
+        let interval_hours = match interval_value {
+            None => Some(DEFAULT_BACKUP_INTERVAL_HOURS),
+            value => reader.parsed(BACKUP_INTERVAL_HOURS, value, |text| {
+                text.parse::<u32>()
+                    .ok()
+                    .filter(|hours| (1..=MAX_BACKUP_INTERVAL_HOURS).contains(hours))
+            }),
+        };
+        let keep_value = reader.optional(BACKUP_KEEP);
+        let keep = match keep_value {
+            None => Some(DEFAULT_BACKUP_KEEP),
+            value => reader.parsed(BACKUP_KEEP, value, |text| {
+                text.parse::<u32>()
+                    .ok()
+                    .filter(|keep| (1..=MAX_BACKUP_KEEP).contains(keep))
+            }),
+        };
+        let is_backup_ok = (backup_value.is_none() || backup_dir.is_some())
+            && interval_hours.is_some()
+            && keep.is_some();
+        let backup = backup_dir.map(|dir| BackupConfig {
+            dir,
+            interval_hours: interval_hours.unwrap_or(DEFAULT_BACKUP_INTERVAL_HOURS),
+            keep: keep.unwrap_or(DEFAULT_BACKUP_KEEP),
+        });
+
         let Reader {
             missing, invalid, ..
         } = reader;
@@ -221,6 +269,7 @@ impl Config {
             (Some(bind_addr), Some(log_filter), Some(data_dir), Some(storage_paths), Some(tls))
                 if is_public_url_ok
                     && is_admin_dir_ok
+                    && is_backup_ok
                     && invalid.is_empty()
                     && missing.is_empty() =>
             {
@@ -232,6 +281,7 @@ impl Config {
                     public_url,
                     tls,
                     admin_dir,
+                    backup,
                 })
             }
             _ => Err(ConfigError { missing, invalid }),
@@ -355,5 +405,38 @@ mod tests {
         let error = Config::from_lookup(lookup_from(&with(&[(STORAGE_PATHS, "/games:games")])))
             .unwrap_err();
         assert_eq!(error.invalid, vec![STORAGE_PATHS]);
+    }
+
+    #[test]
+    fn backups_are_off_without_a_folder() {
+        let config = Config::from_lookup(lookup_from(&with(&[]))).unwrap();
+        assert_eq!(config.backup, None);
+    }
+
+    #[test]
+    fn reads_backup_settings_with_defaults() {
+        let config = Config::from_lookup(lookup_from(&with(&[(BACKUP_DIR, "/backups")]))).unwrap();
+        assert_eq!(
+            config.backup,
+            Some(BackupConfig {
+                dir: PathBuf::from("/backups"),
+                interval_hours: DEFAULT_BACKUP_INTERVAL_HOURS,
+                keep: DEFAULT_BACKUP_KEEP,
+            })
+        );
+    }
+
+    #[test]
+    fn names_invalid_backup_settings() {
+        let error = Config::from_lookup(lookup_from(&with(&[
+            (BACKUP_DIR, "relative/backups"),
+            (BACKUP_INTERVAL_HOURS, "0"),
+            (BACKUP_KEEP, "many"),
+        ])))
+        .unwrap_err();
+        assert_eq!(
+            error.invalid,
+            vec![BACKUP_DIR, BACKUP_INTERVAL_HOURS, BACKUP_KEEP]
+        );
     }
 }

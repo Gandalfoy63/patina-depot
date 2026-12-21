@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-const TLS_DIR: &str = "tls";
+pub const TLS_DIR: &str = "tls";
 const CERT_FILE: &str = "depot-cert.pem";
-const KEY_FILE: &str = "depot-key.pem";
+pub const KEY_FILE: &str = "depot-key.pem";
 const FINGERPRINT_FILE: &str = "depot-cert.sha256";
+/// Everything a self-signed setup keeps in `TLS_DIR`, as backed up.
+pub const SELF_SIGNED_FILES: [&str; 3] = [CERT_FILE, KEY_FILE, FINGERPRINT_FILE];
 const SUBJECT_NAMES: [&str; 2] = ["patina-depot", "localhost"];
 
 #[derive(Debug, Clone)]

@@ -89,6 +89,8 @@ async fn security_headers(request: Request, next: Next) -> Response {
 
 pub async fn serve(config: Config) -> anyhow::Result<()> {
     std::fs::create_dir_all(&config.data_dir).context("could not create the data folder")?;
+    // Held while serving, so a restore cannot replace the database under it.
+    let _data_lock = crate::backup::lock_data_dir(&config.data_dir)?;
     let pool = db::open(&config.data_dir)
         .await
         .context("could not open the database")?;
@@ -125,6 +127,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
             library::scan(&scanning).await;
         }
     });
+    tokio::spawn(crate::health::run_backup_schedule(state.clone()));
     let app = router(state).into_make_service_with_connect_info::<SocketAddr>();
 
     let handle = axum_server::Handle::new();

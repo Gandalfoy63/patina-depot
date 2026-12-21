@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO alerts (kind, subject, raised_at) VALUES (?, ?, ?)\n         ON CONFLICT (kind, subject) WHERE resolved_at IS NULL DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "6e63faa073f4978b8b8ce85aed6f7e202e164ea9b7cab695ff1f1e9c48c9b65b"
+}

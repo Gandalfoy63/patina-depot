@@ -180,6 +180,20 @@ access-mode-public-help = Anyone who has a key, from anywhere. Put the Depot beh
 access-mode-restart = Restart the Depot to apply this. It still runs as: { $mode }.
 settings-saved = Saved
 
+## Alerts and backups
+app-title = Patina Depot
+panel-alerts = Needs attention
+action-notify = Notify me on this computer
+alert-disk_low = The disk holding { $subject } is almost full.
+alert-storage_unavailable = { $subject } cannot be read. Check that the disk is connected and mounted.
+alert-scan_failed = The last library scan could not read some files. The storage panel lists them.
+alert-backup_failed = The last backup failed. The Depot log says why.
+panel-backups = Backups
+backups-schedule = Every { $hours } hours, keeping the last { $keep }.
+backups-last = Last backup: { $date }.
+backups-none-yet = No backup yet.
+backups-off = Off. Set PATINA_DEPOT_BACKUP_DIR to a folder, such as a NAS share, to back up the database and certificate.
+
 ## Platforms
 platform-pc = PC
 platform-switch = Nintendo Switch

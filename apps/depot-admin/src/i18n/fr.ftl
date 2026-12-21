@@ -180,6 +180,20 @@ access-mode-public-help = Toute personne qui a une clé, de partout. Placez le D
 access-mode-restart = Redémarrez le Depot pour l'appliquer. Il tourne toujours en mode : { $mode }.
 settings-saved = Enregistré
 
+## Alerts and backups
+app-title = Patina Depot
+panel-alerts = À vérifier
+action-notify = Me prévenir sur cet ordinateur
+alert-disk_low = Le disque de { $subject } est presque plein.
+alert-storage_unavailable = { $subject } est illisible. Vérifiez que le disque est branché et monté.
+alert-scan_failed = La dernière analyse n'a pas pu lire certains fichiers. Le panneau Stockage les liste.
+alert-backup_failed = La dernière sauvegarde a échoué. Le journal du Depot indique pourquoi.
+panel-backups = Sauvegardes
+backups-schedule = Toutes les { $hours } heures, en gardant les { $keep } dernières.
+backups-last = Dernière sauvegarde : { $date }.
+backups-none-yet = Aucune sauvegarde pour l'instant.
+backups-off = Désactivées. Indiquez un dossier dans PATINA_DEPOT_BACKUP_DIR, par exemple un partage NAS, pour sauvegarder la base et le certificat.
+
 ## Platforms
 platform-pc = PC
 platform-switch = Nintendo Switch

@@ -44,6 +44,7 @@ impl Depot {
             public_url: Some("https://depot.test:8787".to_owned()),
             tls: TlsSource::SelfSigned,
             admin_dir: None,
+            backup: None,
         };
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),

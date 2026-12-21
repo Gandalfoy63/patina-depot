@@ -7,9 +7,11 @@ mod access;
 #[cfg(test)]
 mod api_tests;
 mod auth;
+mod backup;
 mod config;
 mod db;
 mod error;
+mod health;
 mod library;
 mod routes;
 mod server;
@@ -26,7 +28,10 @@ use crate::config::Config;
 
 const USAGE: &str = "usage: patina-depot                        serve the Depot
        patina-depot owner set <username>     create or reset the owner account;
-                                             the password is read from standard input";
+                                             the password is read from standard input
+       patina-depot backup now               back up now to PATINA_DEPOT_BACKUP_DIR
+       patina-depot backup restore <folder>  replace the database and certificate with
+                                             a backup's; stop the Depot first";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -41,6 +46,8 @@ async fn main() -> anyhow::Result<()> {
             server::serve(config).await
         }
         ["owner", "set", username] => set_owner(username).await,
+        ["backup", "now"] => backup_now().await,
+        ["backup", "restore", folder] => restore_backup(folder).await,
         ["--help" | "-h" | "help"] => {
             println!("{USAGE}");
             Ok(())
@@ -74,5 +81,33 @@ async fn set_owner(username: &str) -> anyhow::Result<()> {
         .context("could not open the database")?;
     auth::set_owner(&pool, &username, &hash).await?;
     eprintln!("The owner account {username} is set. Every admin session was signed out.");
+    Ok(())
+}
+
+async fn backup_now() -> anyhow::Result<()> {
+    let config = Config::from_env()?;
+    let Some(backup) = &config.backup else {
+        bail!("set PATINA_DEPOT_BACKUP_DIR to the folder backups go to");
+    };
+    let pool = db::open(&config.data_dir)
+        .await
+        .context("could not open the database")?;
+    let folder = backup::create(&pool, &config.data_dir, &backup.dir).await?;
+    let keep = usize::try_from(backup.keep).unwrap_or(usize::MAX);
+    let backup_dir = backup.dir.clone();
+    tokio::task::spawn_blocking(move || backup::prune(&backup_dir, keep)).await??;
+    println!("Backup made in {}.", folder.display());
+    Ok(())
+}
+
+async fn restore_backup(folder: &str) -> anyhow::Result<()> {
+    let config = Config::from_env()?;
+    let folder = std::path::PathBuf::from(folder);
+    let data_dir = config.data_dir.clone();
+    let aside = tokio::task::spawn_blocking(move || backup::restore(&folder, &data_dir)).await??;
+    println!(
+        "Restored. The previous database and certificate are in {}.",
+        aside.display()
+    );
     Ok(())
 }
