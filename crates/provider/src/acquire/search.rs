@@ -289,7 +289,9 @@ pub fn parse_torznab(xml: &str, source: &str) -> Result<Vec<Found>, SearchError>
             }
             Event::Text(content) => text.push_str(&content.xml10_content()),
             Event::CData(content) => text.push_str(&content),
-            Event::GeneralRef(reference) => text.push_str(&resolve_reference(&reference)),
+            Event::GeneralRef(reference) => {
+                text.push_str(&patina_importers::xml::resolve_reference(&reference))
+            }
             Event::End(end) => {
                 let name = end.local_name().as_ref().to_owned();
                 if name == "item" {
@@ -330,29 +332,6 @@ fn torznab_error(start: &BytesStart<'_>) -> SearchError {
         SearchError::Refused
     } else {
         SearchError::Unreadable(format!("error {code}"))
-    }
-}
-
-fn resolve_reference(reference: &str) -> String {
-    match reference {
-        "amp" => "&".to_owned(),
-        "lt" => "<".to_owned(),
-        "gt" => ">".to_owned(),
-        "quot" => "\"".to_owned(),
-        "apos" => "'".to_owned(),
-        _ => {
-            let code = reference
-                .strip_prefix("#x")
-                .and_then(|hex| u32::from_str_radix(hex, 16).ok())
-                .or_else(|| {
-                    reference
-                        .strip_prefix('#')
-                        .and_then(|decimal| decimal.parse().ok())
-                });
-            code.and_then(char::from_u32)
-                .map(String::from)
-                .unwrap_or_default()
-        }
     }
 }
 
