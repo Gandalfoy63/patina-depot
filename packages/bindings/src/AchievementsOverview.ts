@@ -5,9 +5,10 @@ import type { Milestone } from "./Milestone";
 
 export type AchievementsOverview = { milestones: Array<Milestone>, list: AchievementList | null, 
 /**
- * No Steam Web API key is saved, so no list could be fetched.
+ * The keys to save before a list can be fetched: `steam` or
+ * `retroachievements`.
  */
-needs_steam_key: boolean, 
+needs_key: string | null, 
 /**
  * The last fetch failed: the list shown is older, or missing.
  */

@@ -12,4 +12,12 @@ percent: number | null, unlocked_at: number | null,
 /**
  * Ticked by hand on a copy the store does not track.
  */
-is_self_reported: boolean, };
+is_self_reported: boolean, 
+/**
+ * RetroAchievements points.
+ */
+points: number | null, 
+/**
+ * Unlocked in RetroAchievements' hardcore mode.
+ */
+is_hardcore: boolean, };
