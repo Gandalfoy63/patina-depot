@@ -1,0 +1,146 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.id AS \"id!\", e.group_id, g.name AS group_name, e.created_by, e.title,\n                  e.game_key, e.game_title, e.game_platform, e.starts_at, e.duration_minutes,\n                  m.role AS my_role\n           FROM group_events e\n           JOIN groups g ON g.id = e.group_id\n           JOIN group_members m ON m.group_id = e.group_id AND m.user_id = ?1\n           WHERE e.starts_at + e.duration_minutes * 60 > ?2 AND (?3 IS NULL OR e.group_id = ?3)\n           ORDER BY e.starts_at LIMIT ?4",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "group_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_events",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "name": "group_name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "groups",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "created_by",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_events",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_events",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_events",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "game_title",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_events",
+            "name": "game_title"
+          }
+        }
+      },
+      {
+        "name": "game_platform",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_events",
+            "name": "game_platform"
+          }
+        }
+      },
+      {
+        "name": "starts_at",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_events",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "name": "duration_minutes",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "group_events",
+            "name": "duration_minutes"
+          }
+        }
+      },
+      {
+        "name": "my_role",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "group_members",
+            "name": "role"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4f1bfb7f0592b419d0b15df41f4c1ab04f0e79ed64b7395cb9c3d5702f3af973"
+}

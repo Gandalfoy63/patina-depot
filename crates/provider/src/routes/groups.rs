@@ -92,7 +92,11 @@ async fn standing(pool: &SqlitePool, group_id: i64, user_id: i64) -> ApiResult<O
 }
 
 /// The viewer's role, or not found when they are not a member.
-async fn member_role(pool: &SqlitePool, group_id: i64, user_id: i64) -> ApiResult<GroupRole> {
+pub(super) async fn member_role(
+    pool: &SqlitePool,
+    group_id: i64,
+    user_id: i64,
+) -> ApiResult<GroupRole> {
     match standing(pool, group_id, user_id).await? {
         Some(Standing::Member(role)) => Ok(role),
         _ => Err(ApiError::NotFound),
@@ -117,7 +121,7 @@ async fn member_ids(pool: &SqlitePool, group_id: i64) -> ApiResult<Vec<i64>> {
 }
 
 /// Tells every member, on every launcher, that the group changed.
-async fn group_changed(
+pub(super) async fn group_changed(
     state: &AppState,
     group_id: i64,
     author: Option<i64>,
@@ -146,7 +150,7 @@ async fn group_changed(
     Ok(())
 }
 
-async fn names(pool: &SqlitePool) -> ApiResult<HashMap<i64, String>> {
+pub(super) async fn names(pool: &SqlitePool) -> ApiResult<HashMap<i64, String>> {
     Ok(active_users(pool)
         .await?
         .into_iter()
@@ -154,7 +158,7 @@ async fn names(pool: &SqlitePool) -> ApiResult<HashMap<i64, String>> {
         .collect())
 }
 
-fn person(names: &HashMap<i64, String>, id: i64) -> Option<PersonRef> {
+pub(super) fn person(names: &HashMap<i64, String>, id: i64) -> Option<PersonRef> {
     names.get(&id).map(|display_name| PersonRef {
         id,
         display_name: display_name.clone(),

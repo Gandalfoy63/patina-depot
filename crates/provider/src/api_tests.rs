@@ -3680,6 +3680,156 @@ mod social {
         }
 
         #[tokio::test]
+        async fn events_take_answers_and_remind_once() {
+            use patina_core::groups::{GroupEvent, Rsvp};
+            let Members {
+                depot,
+                sam,
+                alex,
+                kim,
+            } = members().await;
+            let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+            let created = json!({ "name": "Kart", "description": "", "banner_game_key": null });
+            let group: GroupSummary = body(
+                depot
+                    .send(send_json(
+                        Method::POST,
+                        "/api/v1/social/groups",
+                        &sam.secret,
+                        Some(&created),
+                    ))
+                    .await,
+            )
+            .await;
+            let uri = format!("/api/v1/social/groups/{}", group.id);
+            depot
+                .send(send_json(
+                    Method::POST,
+                    &format!("{uri}/invites/{alex_id}"),
+                    &sam.secret,
+                    None,
+                ))
+                .await;
+            depot
+                .send(send_json(
+                    Method::POST,
+                    &format!("{uri}/join"),
+                    &alex.secret,
+                    None,
+                ))
+                .await;
+
+            let starts_at = crate::db::now_seconds() + 3600;
+            let past = json!({ "title": "Kart night", "game": null, "starts_at": 1, "duration_minutes": 120 });
+            assert_eq!(
+                status(
+                    &depot,
+                    Method::POST,
+                    &format!("{uri}/events"),
+                    &sam.secret,
+                    Some(&past)
+                )
+                .await,
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+            let night = json!({ "title": "Kart night", "game": null, "starts_at": starts_at, "duration_minutes": 120 });
+            assert_eq!(
+                status(
+                    &depot,
+                    Method::POST,
+                    &format!("{uri}/events"),
+                    &kim.secret,
+                    Some(&night)
+                )
+                .await,
+                StatusCode::NOT_FOUND,
+                "not a member"
+            );
+            let response = depot
+                .send(send_json(
+                    Method::POST,
+                    &format!("{uri}/events"),
+                    &sam.secret,
+                    Some(&night),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let event: GroupEvent = body(response).await;
+            assert_eq!(event.my_rsvp, Some(Rsvp::Going), "the creator is going");
+
+            let rsvp = format!("/api/v1/social/events/{}/rsvp", event.id);
+            let maybe = json!({ "rsvp": "maybe" });
+            let answered: GroupEvent = body(
+                depot
+                    .send(send_json(Method::PUT, &rsvp, &alex.secret, Some(&maybe)))
+                    .await,
+            )
+            .await;
+            assert_eq!((answered.going.len(), answered.maybe.len()), (1, 1));
+            assert!(!answered.can_edit, "Alex neither created it nor moderates");
+            let edit = format!("/api/v1/social/events/{}", event.id);
+            assert_eq!(
+                status(&depot, Method::PUT, &edit, &alex.secret, Some(&night)).await,
+                StatusCode::FORBIDDEN
+            );
+            let listed: Vec<GroupEvent> = body(
+                depot
+                    .send(client_request("/api/v1/social/events", &alex.secret))
+                    .await,
+            )
+            .await;
+            assert_eq!(listed.len(), 1);
+            assert!(
+                body::<Vec<GroupEvent>>(
+                    depot
+                        .send(client_request("/api/v1/social/events", &kim.secret))
+                        .await
+                )
+                .await
+                .is_empty()
+            );
+
+            let reminded = |depot: &Depot| {
+                let pool = depot.state.pool.clone();
+                async move {
+                    sqlx::query_as::<_, (Option<i64>, Option<i64>)>(
+                        "SELECT reminded_at, started_at FROM group_events",
+                    )
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+                }
+            };
+            crate::routes::group_events::remind_at(&depot.state, starts_at - 3000)
+                .await
+                .unwrap();
+            assert_eq!(reminded(&depot).await, (None, None), "too early");
+            crate::routes::group_events::remind_at(&depot.state, starts_at - 600)
+                .await
+                .unwrap();
+            assert_eq!(reminded(&depot).await, (Some(starts_at - 600), None));
+            crate::routes::group_events::remind_at(&depot.state, starts_at + 5)
+                .await
+                .unwrap();
+            assert_eq!(
+                reminded(&depot).await,
+                (Some(starts_at - 600), Some(starts_at + 5))
+            );
+
+            // Moving the event earns a new reminder.
+            let later = json!({ "title": "Kart night", "game": null, "starts_at": starts_at + 7200, "duration_minutes": 120 });
+            assert_eq!(
+                status(&depot, Method::PUT, &edit, &sam.secret, Some(&later)).await,
+                StatusCode::OK
+            );
+            assert_eq!(reminded(&depot).await, (None, None));
+            assert_eq!(
+                status(&depot, Method::DELETE, &edit, &sam.secret, None).await,
+                StatusCode::NO_CONTENT
+            );
+        }
+
+        #[tokio::test]
         async fn the_banner_comes_from_the_group_games() {
             let Members { depot, sam, .. } = members().await;
             let created = json!({ "name": "Retro", "description": "", "banner_game_key": null });

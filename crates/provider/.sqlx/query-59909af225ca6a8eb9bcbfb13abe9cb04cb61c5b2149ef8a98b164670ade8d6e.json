@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE group_events SET started_at = ?, reminded_at = COALESCE(reminded_at, ?) WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "59909af225ca6a8eb9bcbfb13abe9cb04cb61c5b2149ef8a98b164670ade8d6e"
+}

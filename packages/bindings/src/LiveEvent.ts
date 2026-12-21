@@ -14,4 +14,4 @@ is_new_message: boolean, } | { "type": "invite_received", invite_id: number, } |
 /**
  * A new message from someone else, worth a notification.
  */
-is_new_message: boolean, } | { "type": "group_invite_received", group_id: number, } | { "type": "alert", kind: AlertKind, };
+is_new_message: boolean, } | { "type": "event_reminder", event_id: number, is_starting: boolean, } | { "type": "group_invite_received", group_id: number, } | { "type": "alert", kind: AlertKind, };
