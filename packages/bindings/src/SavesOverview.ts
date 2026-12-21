@@ -13,4 +13,8 @@ file_count: number, entries: Array<SaveEntry>,
 /**
  * The Depot is linked but did not answer.
  */
-is_depot_unreachable: boolean, };
+is_depot_unreachable: boolean, 
+/**
+ * A console game: its saves come from the emulator's folder.
+ */
+is_emulated: boolean, };
