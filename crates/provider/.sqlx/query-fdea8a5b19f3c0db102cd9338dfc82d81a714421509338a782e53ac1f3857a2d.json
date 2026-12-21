@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE profiles SET profile_visibility = ?, stats_visibility = ?, activity_visibility = ?,\n                played_together_visibility = ?, is_invisible = ?, updated_at = ?\n         WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "fdea8a5b19f3c0db102cd9338dfc82d81a714421509338a782e53ac1f3857a2d"
+}

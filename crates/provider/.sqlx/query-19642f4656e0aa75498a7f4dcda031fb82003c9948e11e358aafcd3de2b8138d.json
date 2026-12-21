@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT from_user_id FROM friend_requests WHERE to_user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "from_user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "friend_requests",
+            "name": "from_user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "19642f4656e0aa75498a7f4dcda031fb82003c9948e11e358aafcd3de2b8138d"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT game_key FROM hidden_games WHERE user_id = ? ORDER BY game_key",
+  "describe": {
+    "columns": [
+      {
+        "name": "game_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hidden_games",
+            "name": "game_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1f97bcdc316157dc1d5c54c8fcf3bdfa52ddab3a06df91c5c92b8145157f44ad"
+}

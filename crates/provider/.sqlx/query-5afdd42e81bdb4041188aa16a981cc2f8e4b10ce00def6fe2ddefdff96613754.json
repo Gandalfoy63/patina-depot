@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id, status_message, bio, profile_visibility, stats_visibility,\n                  activity_visibility, played_together_visibility,\n                  is_invisible AS \"is_invisible: bool\"\n           FROM profiles",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profiles",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "status_message",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "profiles",
+            "name": "status_message"
+          }
+        }
+      },
+      {
+        "name": "bio",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "profiles",
+            "name": "bio"
+          }
+        }
+      },
+      {
+        "name": "profile_visibility",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "profiles",
+            "name": "profile_visibility"
+          }
+        }
+      },
+      {
+        "name": "stats_visibility",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "profiles",
+            "name": "stats_visibility"
+          }
+        }
+      },
+      {
+        "name": "activity_visibility",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "profiles",
+            "name": "activity_visibility"
+          }
+        }
+      },
+      {
+        "name": "played_together_visibility",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "profiles",
+            "name": "played_together_visibility"
+          }
+        }
+      },
+      {
+        "name": "is_invisible: bool",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profiles",
+            "name": "is_invisible"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5afdd42e81bdb4041188aa16a981cc2f8e4b10ce00def6fe2ddefdff96613754"
+}

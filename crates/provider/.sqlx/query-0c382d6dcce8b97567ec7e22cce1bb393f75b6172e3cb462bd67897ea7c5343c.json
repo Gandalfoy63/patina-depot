@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)\n                 ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "0c382d6dcce8b97567ec7e22cce1bb393f75b6172e3cb462bd67897ea7c5343c"
+}

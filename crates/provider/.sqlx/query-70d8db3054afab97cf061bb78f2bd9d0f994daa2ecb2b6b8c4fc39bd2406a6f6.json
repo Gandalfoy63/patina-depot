@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE presence SET state = 'online', game_key = NULL, game_title = NULL,\n                    game_platform = NULL\n             WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "70d8db3054afab97cf061bb78f2bd9d0f994daa2ecb2b6b8c4fc39bd2406a6f6"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO presence (user_id, state, game_key, game_title, game_platform, since, reported_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?)\n         ON CONFLICT (user_id) DO UPDATE SET state = excluded.state, game_key = excluded.game_key,\n             game_title = excluded.game_title, game_platform = excluded.game_platform,\n             since = excluded.since, reported_at = excluded.reported_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "b007b0e0538ba7825d694da73ef569018101811e536a3a23848231f3651de93c"
+}

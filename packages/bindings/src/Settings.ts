@@ -91,4 +91,8 @@ menu_sound_volume: number,
 /**
  * 0 to 100, 0 for off.
  */
-rumble_strength: number, };
+rumble_strength: number, 
+/**
+ * Play without recording playtime, presence or activity.
+ */
+pause_tracking: boolean, notify_friends: boolean, };

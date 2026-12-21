@@ -6,4 +6,4 @@ import type { RequestStatus } from "./RequestStatus";
  * One message from the Depot. Events carry no file paths or other people's
  * names: only what the receiving person may already see.
  */
-export type LiveEvent = { "type": "request_changed", request_id: number, title: string, status: RequestStatus, } | { "type": "library_changed" } | { "type": "alert", kind: AlertKind, };
+export type LiveEvent = { "type": "request_changed", request_id: number, title: string, status: RequestStatus, } | { "type": "library_changed" } | { "type": "social_changed" } | { "type": "friend_request_received", user_id: number, } | { "type": "alert", kind: AlertKind, };

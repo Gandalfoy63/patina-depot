@@ -2340,3 +2340,283 @@ mod lan {
         }
     }
 }
+
+mod social {
+    use super::*;
+    use patina_core::social::{Friendship, MyProfile, People, PersonProfile};
+
+    fn send_json(method: Method, uri: &str, key: &str, value: Option<&Value>) -> Request<Body> {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(value.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+            .unwrap()
+    }
+
+    struct Pair {
+        depot: Depot,
+        sam: CreatedKey,
+        alex: CreatedKey,
+    }
+
+    async fn pair() -> Pair {
+        let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+        let session = depot.sign_in().await;
+        let sam = new_key(&depot, &session, "sam").await;
+        let alex = new_key(&depot, &session, "alex").await;
+        Pair { depot, sam, alex }
+    }
+
+    async fn people(depot: &Depot, key: &str) -> People {
+        let response = depot
+            .send(client_request("/api/v1/social/people", key))
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        body(response).await
+    }
+
+    async fn me(depot: &Depot, key: &str) -> MyProfile {
+        body(depot.send(client_request("/api/v1/social/me", key)).await).await
+    }
+
+    fn playing(title: &str) -> Value {
+        json!({
+            "state": "playing",
+            "game": { "game_key": format!("pc:{}", title.to_lowercase()), "title": title, "platform": "pc" },
+        })
+    }
+
+    #[tokio::test]
+    async fn friend_requests_are_sent_accepted_and_removed() {
+        let Pair { depot, sam, alex } = pair().await;
+        let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+        let sam_id = me(&depot, &sam.secret).await.profile.person.id;
+
+        let listed = people(&depot, &sam.secret).await;
+        assert_eq!(listed.community.len(), 1, "the community is everyone else");
+        assert!(listed.friends.is_empty());
+
+        let uri = format!("/api/v1/social/friends/{alex_id}");
+        let response = depot
+            .send(send_json(Method::POST, &uri, &sam.secret, None))
+            .await;
+        assert_eq!(body::<Friendship>(response).await, Friendship::RequestSent);
+        assert_eq!(people(&depot, &alex.secret).await.incoming[0].id, sam_id);
+        assert_eq!(people(&depot, &sam.secret).await.outgoing[0].id, alex_id);
+
+        let back = format!("/api/v1/social/friends/{sam_id}");
+        let response = depot
+            .send(send_json(Method::POST, &back, &alex.secret, None))
+            .await;
+        assert_eq!(body::<Friendship>(response).await, Friendship::Friends);
+        assert_eq!(people(&depot, &sam.secret).await.friends[0].id, alex_id);
+        assert!(people(&depot, &alex.secret).await.incoming.is_empty());
+
+        let response = depot
+            .send(send_json(Method::DELETE, &uri, &sam.secret, None))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert!(people(&depot, &alex.secret).await.friends.is_empty());
+
+        let myself = format!("/api/v1/social/friends/{sam_id}");
+        let response = depot
+            .send(send_json(Method::POST, &myself, &sam.secret, None))
+            .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let response = depot
+            .send(send_json(
+                Method::POST,
+                "/api/v1/social/friends/9999",
+                &sam.secret,
+                None,
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    async fn befriend(depot: &Depot, first: &str, second: &str) {
+        let second_id = me(depot, second).await.profile.person.id;
+        let first_id = me(depot, first).await.profile.person.id;
+        depot
+            .send(send_json(
+                Method::POST,
+                &format!("/api/v1/social/friends/{second_id}"),
+                first,
+                None,
+            ))
+            .await;
+        depot
+            .send(send_json(
+                Method::POST,
+                &format!("/api/v1/social/friends/{first_id}"),
+                second,
+                None,
+            ))
+            .await;
+    }
+
+    #[tokio::test]
+    async fn presence_and_profiles_follow_privacy() {
+        let Pair { depot, sam, alex } = pair().await;
+        let sam_id = me(&depot, &sam.secret).await.profile.person.id;
+        let response = depot
+            .send(send_json(
+                Method::PUT,
+                "/api/v1/social/presence",
+                &sam.secret,
+                Some(&playing("Celeste")),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let response = depot
+            .send(send_json(
+                Method::PUT,
+                "/api/v1/social/me",
+                &sam.secret,
+                Some(&json!({ "status_message": "Climbing", "bio": "Hi" })),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+        // Not friends: the default (friends) hides presence, status, bio and stats.
+        let stranger = people(&depot, &alex.secret).await;
+        assert!(stranger.community[0].presence.is_none());
+        assert_eq!(stranger.community[0].status_message, "");
+        let profile: PersonProfile = body(
+            depot
+                .send(client_request(
+                    &format!("/api/v1/social/people/{sam_id}"),
+                    &alex.secret,
+                ))
+                .await,
+        )
+        .await;
+        assert_eq!(profile.bio, "");
+        assert!(profile.stats.is_none());
+
+        befriend(&depot, &sam.secret, &alex.secret).await;
+        let friend = &people(&depot, &alex.secret).await.friends[0];
+        assert_eq!(friend.status_message, "Climbing");
+        let game = friend.presence.as_ref().unwrap().game.as_ref().unwrap();
+        assert_eq!(game.title, "Celeste");
+
+        // A hidden game shows as plain online; invisible shows nothing.
+        let response = depot
+            .send(send_json(
+                Method::PUT,
+                "/api/v1/social/hidden-games",
+                &sam.secret,
+                Some(&json!({ "game_key": "pc:celeste", "is_hidden": true })),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let friend = &people(&depot, &alex.secret).await.friends[0];
+        assert!(friend.presence.as_ref().unwrap().game.is_none());
+        let privacy = json!({
+            "profile": "me", "stats": "friends", "activity": "friends",
+            "played_together": "friends", "is_invisible": true,
+        });
+        let response = depot
+            .send(send_json(
+                Method::PUT,
+                "/api/v1/social/privacy",
+                &sam.secret,
+                Some(&privacy),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let friend = &people(&depot, &alex.secret).await.friends[0];
+        assert!(friend.presence.is_none());
+        assert_eq!(friend.status_message, "", "the profile is only for Sam now");
+        assert_eq!(
+            me(&depot, &sam.secret).await.hidden_games,
+            vec!["pc:celeste"]
+        );
+    }
+
+    #[tokio::test]
+    async fn switching_games_records_a_session() {
+        let Pair { depot, sam, alex } = pair().await;
+        let sam_id = me(&depot, &sam.secret).await.profile.person.id;
+        befriend(&depot, &sam.secret, &alex.secret).await;
+        depot
+            .send(send_json(
+                Method::PUT,
+                "/api/v1/social/presence",
+                &sam.secret,
+                Some(&playing("Celeste")),
+            ))
+            .await;
+        // Started ten minutes ago, as if the launcher had reported then.
+        let ten_minutes_ago = db::now_seconds() - 600;
+        sqlx::query!(
+            "UPDATE presence SET since = ? WHERE user_id = ?",
+            ten_minutes_ago,
+            sam_id
+        )
+        .execute(&depot.state.pool)
+        .await
+        .unwrap();
+        let online = json!({ "state": "online", "game": null });
+        depot
+            .send(send_json(
+                Method::PUT,
+                "/api/v1/social/presence",
+                &sam.secret,
+                Some(&online),
+            ))
+            .await;
+        let profile: PersonProfile = body(
+            depot
+                .send(client_request(
+                    &format!("/api/v1/social/people/{sam_id}"),
+                    &alex.secret,
+                ))
+                .await,
+        )
+        .await;
+        let stats = profile.stats.unwrap();
+        assert_eq!(stats.total_minutes, 10);
+        assert_eq!(stats.games_played, 1);
+        assert_eq!(stats.recent[0].title, "Celeste");
+    }
+
+    #[tokio::test]
+    async fn bad_social_input_is_refused() {
+        let Pair { depot, sam, .. } = pair().await;
+        let cases = [
+            (
+                "/api/v1/social/presence",
+                json!({ "state": "playing", "game": null }),
+            ),
+            (
+                "/api/v1/social/presence",
+                json!({ "state": "online", "game": { "game_key": "pc:x", "title": "X", "platform": "pc" } }),
+            ),
+            (
+                "/api/v1/social/me",
+                json!({ "status_message": "two\nlines", "bio": "" }),
+            ),
+            (
+                "/api/v1/social/hidden-games",
+                json!({ "game_key": "../etc", "is_hidden": true }),
+            ),
+        ];
+        for (uri, value) in cases {
+            let response = depot
+                .send(send_json(Method::PUT, uri, &sam.secret, Some(&value)))
+                .await;
+            assert_eq!(
+                response.status(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{uri} {value}"
+            );
+        }
+        let response = depot
+            .send(client_request("/api/v1/social/people", "not-a-key"))
+            .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+}

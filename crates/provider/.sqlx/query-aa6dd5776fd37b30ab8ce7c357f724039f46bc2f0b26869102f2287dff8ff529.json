@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM friend_requests WHERE (from_user_id = ?1 AND to_user_id = ?2)\n                     OR (from_user_id = ?2 AND to_user_id = ?1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "aa6dd5776fd37b30ab8ce7c357f724039f46bc2f0b26869102f2287dff8ff529"
+}

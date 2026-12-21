@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM hidden_games WHERE user_id = ? AND game_key = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "06ba3316463cfc339b81ffdcf1af80ff77b7d8c68f49614de4085c36b6ed9551"
+}

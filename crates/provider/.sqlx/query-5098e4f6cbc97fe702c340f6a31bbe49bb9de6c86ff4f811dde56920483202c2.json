@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO hidden_games (user_id, game_key) VALUES (?, ?) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "5098e4f6cbc97fe702c340f6a31bbe49bb9de6c86ff4f811dde56920483202c2"
+}

@@ -1,0 +1,54 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT game_key AS \"game_key!: String\", MAX(game_title) AS \"title!: String\",\n                  MAX(game_platform) AS \"platform!: String\",\n                  SUM(ended_at - started_at) AS \"seconds!: i64\",\n                  MAX(ended_at) AS \"last_played!: i64\"\n           FROM play_sessions s\n           WHERE user_id = ?1\n             AND NOT EXISTS (SELECT 1 FROM hidden_games h\n                             WHERE h.user_id = ?1 AND h.game_key = s.game_key)\n           GROUP BY game_key ORDER BY MAX(ended_at) DESC LIMIT ?2",
+  "describe": {
+    "columns": [
+      {
+        "name": "game_key!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "play_sessions",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "platform!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "seconds!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "last_played!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "13cb9e55f39d5a530b47898c32e1dd13ae1a7e1fa5b567c29c74d9ee76e01069"
+}
