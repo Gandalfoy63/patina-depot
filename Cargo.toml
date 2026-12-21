@@ -88,6 +88,7 @@ wasmtime = { version = "=51.0.2", default-features = false, features = ["craneli
 wasmtime-wasi = { version = "=51.0.2", default-features = false, features = ["p2"] }
 url = "2.5.9"
 patina-plugins = { path = "crates/plugins" }
+patina-mods = { path = "crates/mods" }
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"

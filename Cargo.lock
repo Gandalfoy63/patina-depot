@@ -4514,6 +4514,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "patina-mods"
+version = "0.1.0"
+dependencies = [
+ "patina-importers",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "walkdir 3.1.1",
+ "zip",
+]
+
+[[package]]
 name = "patina-overlay-hook"
 version = "0.1.0"
 dependencies = [
