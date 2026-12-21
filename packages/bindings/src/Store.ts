@@ -3,4 +3,4 @@
 /**
  * Where a copy of a game comes from. One game can have several sources.
  */
-export type Store = "steam" | "gog" | "epic" | "itch" | "ea" | "ubisoft" | "battlenet" | "xbox" | "amazon" | "manual" | "depot";
+export type Store = "steam" | "gog" | "epic" | "itch" | "ea" | "ubisoft" | "battlenet" | "xbox" | "amazon" | "manual" | "depot" | "plugin";
