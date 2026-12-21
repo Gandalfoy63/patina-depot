@@ -3,6 +3,7 @@ import type { GridDensity } from "./GridDensity";
 import type { LanScope } from "./LanScope";
 import type { Language } from "./Language";
 import type { Platform } from "./Platform";
+import type { ViewingDistance } from "./ViewingDistance";
 
 export type Settings = { language: Language, is_onboarded: boolean, start_with_os: boolean, close_to_tray: boolean, auto_scan: boolean, auto_scan_minutes: number, grid_density: GridDensity, hide_adult_content: boolean, 
 /**
@@ -54,4 +55,38 @@ lan_sharing: boolean,
 /**
  * Who may download from this launcher when sharing.
  */
-lan_scope: LanScope, };
+lan_scope: LanScope, 
+/**
+ * The controller's Home button opens Big Picture when no game runs.
+ */
+big_picture_home_button: boolean, 
+/**
+ * Holding Select and Start opens Big Picture when no game runs, for
+ * systems that keep the Home button for themselves.
+ */
+big_picture_combo: boolean, 
+/**
+ * Start in Big Picture when Patina starts with the OS.
+ */
+big_picture_at_login: boolean, 
+/**
+ * Switch to Big Picture when another display becomes the main one,
+ * and back when it goes away.
+ */
+big_picture_on_new_display: boolean, 
+/**
+ * Come back in Big Picture after sleep when it was open.
+ */
+big_picture_after_sleep: boolean, big_picture_distance: ViewingDistance, 
+/**
+ * A slow pan on the focused game's art, Big Picture only.
+ */
+big_picture_motion: boolean, 
+/**
+ * 0 to 100, 0 for off.
+ */
+menu_sound_volume: number, 
+/**
+ * 0 to 100, 0 for off.
+ */
+rumble_strength: number, };
