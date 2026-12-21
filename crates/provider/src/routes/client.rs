@@ -49,6 +49,7 @@ async fn me(State(state): State<AppState>, client: Client) -> ApiResult<Json<MeR
         display_name: client.display_name,
         depot_name: settings.name,
         depot_version: env!("CARGO_PKG_VERSION").to_owned(),
+        quota: crate::quota::quota_usage(&state.pool, client.key_id).await?,
     }))
 }
 
@@ -289,6 +290,7 @@ async fn serve_recorded_file(
     path: String,
     request: Request,
 ) -> ApiResult<Response> {
+    crate::quota::check(&state.pool, client.key_id).await?;
     let row = sqlx::query!(
         r#"SELECT g.storage_path, g.folder, f.blake3 AS "blake3!"
            FROM game_files f JOIN games g ON g.id = f.game_id

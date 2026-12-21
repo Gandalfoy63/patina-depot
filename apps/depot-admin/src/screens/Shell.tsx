@@ -5,6 +5,7 @@ import {
   Flag,
   FolderInput,
   Gamepad2,
+  HardDrive,
   Inbox,
   LayoutDashboard,
   LogIn,
@@ -42,6 +43,7 @@ export function Shell({ username }: { username: string }) {
       count: pending ? pending.games_to_review : undefined,
     },
     { to: "/imports", label: t("nav-imports"), icon: FolderInput },
+    { to: "/storage", label: t("nav-storage"), icon: HardDrive },
     { to: "/users", label: t("nav-users"), icon: Users },
     {
       to: "/requests",

@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.blake3 AS \"blake3!\", MAX(f.size_bytes) AS \"size!: i64\",\n                  COUNT(*) AS \"copies!: i64\"\n           FROM game_files f JOIN games g ON g.id = f.game_id\n           WHERE f.blake3 IS NOT NULL AND f.size_bytes >= ? AND g.is_missing = 0\n           GROUP BY f.blake3 HAVING COUNT(*) > 1\n           ORDER BY MAX(f.size_bytes) * (COUNT(*) - 1) DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "blake3!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "blake3"
+          }
+        }
+      },
+      {
+        "name": "size!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "copies!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "7dffd250e84209be5e7160eca012895796a89624127595e51ddcc026734e41b7"
+}

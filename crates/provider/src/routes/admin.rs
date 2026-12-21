@@ -10,7 +10,8 @@ use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use patina_core::api::{
     AdminSession, ClientKeySummary, CreateKeyRequest, CreateUserRequest, CreatedKey, DepotSettings,
-    DepotUser, LoginRequest, UpdateSettingsRequest, UpdateUserRequest, UserAccessRequest,
+    DepotUser, KeyQuotaUpdate, LoginRequest, QuotaPeriod, UpdateSettingsRequest, UpdateUserRequest,
+    UserAccessRequest,
 };
 
 use patina_core::chat::{MAX_MUTE_HOURS, UpdateKeyRequest};
@@ -35,6 +36,7 @@ pub fn router() -> Router<AppState> {
         .route("/users/{user_id}/keys", post(create_key))
         .route("/users/{user_id}/access", put(update_access))
         .route("/keys/{key_id}", delete(revoke_key).patch(update_key))
+        .route("/keys/{key_id}/quota", put(set_quota))
         .route("/settings", get(read_settings).put(update_settings))
 }
 
@@ -99,10 +101,21 @@ pub async fn load_users(pool: &sqlx::SqlitePool) -> ApiResult<Vec<DepotUser>> {
     )
     .fetch_all(pool)
     .await?;
+    let now = now_seconds();
+    let day = QuotaPeriod::Day.window_seconds();
+    let month = QuotaPeriod::Month.window_seconds();
+    // Usage over the key's own window; 30 days for a key without a quota.
     let keys = sqlx::query!(
-        r#"SELECT id AS "id!", user_id, label, created_at, last_seen_at, revoked_at,
-                  can_chat AS "can_chat: bool"
-           FROM client_keys ORDER BY created_at"#
+        r#"SELECT k.id AS "id!", k.user_id, k.label, k.created_at, k.last_seen_at, k.revoked_at,
+                  k.can_chat AS "can_chat: bool", k.quota_bytes, k.quota_period,
+                  (SELECT COALESCE(SUM(d.bytes), 0) FROM downloads d
+                   WHERE d.key_id = k.id
+                     AND d.requested_at > ?1 - CASE k.quota_period WHEN 'day' THEN ?2 ELSE ?3 END)
+                    AS "used_bytes!: i64"
+           FROM client_keys k ORDER BY k.created_at"#,
+        now,
+        day,
+        month
     )
     .fetch_all(pool)
     .await?;
@@ -128,6 +141,8 @@ pub async fn load_users(pool: &sqlx::SqlitePool) -> ApiResult<Vec<DepotUser>> {
                 last_seen_at: key.last_seen_at,
                 revoked_at: key.revoked_at,
                 can_chat: key.can_chat,
+                quota: crate::quota::from_columns(key.quota_bytes, key.quota_period.as_deref()),
+                used_bytes: key.used_bytes,
             });
     }
     Ok(users
@@ -364,6 +379,8 @@ async fn create_key(
                 last_seen_at: None,
                 revoked_at: None,
                 can_chat: true,
+                quota: None,
+                used_bytes: 0,
             },
             secret,
             link,
@@ -399,6 +416,34 @@ async fn update_key(
     let updated = sqlx::query!(
         "UPDATE client_keys SET can_chat = ? WHERE id = ?",
         request.can_chat,
+        key_id
+    )
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Applies at once: the next file request is checked against the new allowance.
+async fn set_quota(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Path(key_id): Path<i64>,
+    Json(request): Json<KeyQuotaUpdate>,
+) -> ApiResult<StatusCode> {
+    if request.quota.is_some_and(|quota| !quota.is_valid()) {
+        return Err(ApiError::InvalidInput(
+            "An allowance is from 1 MiB to 1 PiB.".to_owned(),
+        ));
+    }
+    let bytes = request.quota.map(|quota| quota.bytes);
+    let period = request.quota.map(|quota| quota.period.as_str());
+    let updated = sqlx::query!(
+        "UPDATE client_keys SET quota_bytes = ?, quota_period = ? WHERE id = ?",
+        bytes,
+        period,
         key_id
     )
     .execute(&state.pool)

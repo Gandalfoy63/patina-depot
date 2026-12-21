@@ -49,7 +49,8 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::library::router())
                 .merge(routes::requests::admin_router())
                 .merge(routes::chat::admin_router())
-                .merge(routes::discord::admin_router()),
+                .merge(routes::discord::admin_router())
+                .merge(routes::storage::router()),
         )
         .layer(RequestBodyLimitLayer::new(MAX_JSON_BODY_BYTES));
     // Save uploads stream to disk under their own cap.

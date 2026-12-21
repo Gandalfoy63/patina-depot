@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE client_keys SET quota_bytes = ?, quota_period = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "505afbb30ca9615680c439295f9366efe1a3890bad92cf0594bf289264bbabce"
+}

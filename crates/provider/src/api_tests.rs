@@ -3327,8 +3327,7 @@ mod discord {
     }
 
     async fn depot() -> Depot {
-        let mut config =
-            DiscordConfig::new("1234567890".to_owned(), Secret::new("fake-secret"));
+        let mut config = DiscordConfig::new("1234567890".to_owned(), Secret::new("fake-secret"));
         config.api_url = fake_discord().await;
         Depot::build(AccessMode::Lan, Vec::new(), Some(config))
             .await
@@ -3480,5 +3479,143 @@ mod discord {
             depot.send(get_request(&start)).await.status(),
             StatusCode::NOT_FOUND
         );
+    }
+}
+
+mod storage {
+    use patina_core::api::{QuotaPeriod, StorageReport};
+
+    use super::*;
+
+    async fn sam_key_id(library: &Library) -> i64 {
+        let users: Vec<DepotUser> = body(
+            library
+                .depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/users",
+                    &library.session,
+                    None,
+                ))
+                .await,
+        )
+        .await;
+        users[0].keys[0].id
+    }
+
+    async fn set_quota(library: &Library, key_id: i64, quota: Value) -> Response<Body> {
+        library
+            .depot
+            .send(admin_request(
+                Method::PUT,
+                &format!("/api/v1/admin/keys/{key_id}/quota"),
+                &library.session,
+                Some(&json!({ "quota": quota })),
+            ))
+            .await
+    }
+
+    #[tokio::test]
+    async fn a_used_up_allowance_stops_new_downloads() {
+        let library = library().await;
+        let game_id = library.publish_pc_game().await;
+        let key_id = sam_key_id(&library).await;
+        let small = set_quota(&library, key_id, json!({ "bytes": 10, "period": "day" })).await;
+        assert_eq!(small.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let quota = json!({ "bytes": patina_core::api::MIN_QUOTA_BYTES, "period": "day" });
+        assert_eq!(
+            set_quota(&library, key_id, quota).await.status(),
+            StatusCode::NO_CONTENT
+        );
+
+        let download = || {
+            library
+                .depot
+                .send(file_request(&game_id, "data/level1.pak", &library.key))
+        };
+        assert_eq!(download().await.status(), StatusCode::OK);
+        // Someone downloaded a lot on this key an hour ago.
+        let an_hour_ago = crate::db::now_seconds() - 3600;
+        sqlx::query("INSERT INTO downloads (key_id, bytes, requested_at) VALUES (?, ?, ?)")
+            .bind(key_id)
+            .bind(2 * patina_core::api::MIN_QUOTA_BYTES)
+            .bind(an_hour_ago)
+            .execute(&library.depot.state.pool)
+            .await
+            .unwrap();
+        let refused = download().await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        assert_eq!(error_code(refused).await, ApiErrorCode::QuotaReached);
+        let me: MeResponse = body(
+            library
+                .depot
+                .send(client_request("/api/v1/me", &library.key))
+                .await,
+        )
+        .await;
+        let usage = me.quota.unwrap();
+        assert_eq!(usage.quota.period, QuotaPeriod::Day);
+        assert_eq!(
+            usage.used_bytes,
+            2 * patina_core::api::MIN_QUOTA_BYTES + 4096
+        );
+
+        // A monthly allowance counts the same downloads; a larger one lets them through.
+        let larger = json!({ "bytes": 1_i64 << 30, "period": "month" });
+        assert_eq!(
+            set_quota(&library, key_id, larger).await.status(),
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(download().await.status(), StatusCode::OK);
+        assert_eq!(
+            set_quota(&library, key_id, Value::Null).await.status(),
+            StatusCode::NO_CONTENT
+        );
+        let me: MeResponse = body(
+            library
+                .depot
+                .send(client_request("/api/v1/me", &library.key))
+                .await,
+        )
+        .await;
+        assert!(me.quota.is_none());
+    }
+
+    #[tokio::test]
+    async fn identical_files_show_as_duplicates() {
+        let storage = tempfile::tempdir().unwrap();
+        let rom = vec![3_u8; 1024 * 1024];
+        for name in ["gba/gba/Demo.gba", "gba/gba/Demo (copy).gba"] {
+            let full = storage.path().join(name);
+            std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+            std::fs::write(full, &rom).unwrap();
+        }
+        let depot = Depot::with_storage(AccessMode::Lan, vec![storage.path().to_path_buf()])
+            .await
+            .with_owner()
+            .await;
+        let session = depot.sign_in().await;
+        assert!(crate::library::scan(&depot.state).await);
+        crate::library::hash_pending(&depot.state).await;
+
+        let report: StorageReport = body(
+            depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/storage",
+                    &session,
+                    None,
+                ))
+                .await,
+        )
+        .await;
+        assert_eq!(report.duplicates.len(), 1);
+        assert_eq!(report.duplicates[0].copies.len(), 2);
+        assert_eq!(report.duplicate_bytes, 1024 * 1024);
+        assert_eq!(report.paths.len(), 1);
+        assert_eq!(report.paths[0].game_count, 2);
+        assert_eq!(report.paths[0].game_bytes, 2 * 1024 * 1024);
+        assert_eq!(report.platforms[0].game_count, 2);
+        assert_eq!(report.games.len(), 2);
     }
 }

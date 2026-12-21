@@ -15,9 +15,11 @@ import type { DiscordAdmin } from "@patina/bindings/DiscordAdmin";
 import type { ExecutableCandidate } from "@patina/bindings/ExecutableCandidate";
 import type { ImportInbox } from "@patina/bindings/ImportInbox";
 import type { ImportRequest } from "@patina/bindings/ImportRequest";
+import type { KeyQuota } from "@patina/bindings/KeyQuota";
 import type { LibraryStatus } from "@patina/bindings/LibraryStatus";
 import type { ReleaseCandidate } from "@patina/bindings/ReleaseCandidate";
 import type { SetupReport } from "@patina/bindings/SetupReport";
+import type { StorageReport } from "@patina/bindings/StorageReport";
 import type { UpdateGameRequest } from "@patina/bindings/UpdateGameRequest";
 import type { UpdateKeyRequest } from "@patina/bindings/UpdateKeyRequest";
 import type { UpdateSettingsRequest } from "@patina/bindings/UpdateSettingsRequest";
@@ -185,6 +187,9 @@ export const api = {
     request<void>("POST", `/discord/requests/${requestId}/approve`, approval),
   declineDiscord: (requestId: number) => request<void>("DELETE", `/discord/requests/${requestId}`),
   unlinkDiscord: (userId: number) => request<void>("DELETE", `/users/${userId}/discord`),
+  setKeyQuota: (keyId: number, quota: KeyQuota | null) =>
+    request<void>("PUT", `/keys/${keyId}/quota`, { quota }),
+  storage: () => request<StorageReport>("GET", "/storage"),
   settings: () => request<DepotSettings>("GET", "/settings"),
   updateSettings: (settings: UpdateSettingsRequest) =>
     request<DepotSettings>("PUT", "/settings", settings),

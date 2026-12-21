@@ -402,3 +402,35 @@ action-let-in = Accepter
 user-discord = Discord
 user-discord-linked = Se connecte en tant que { $name }. Ses clés restent si vous déliez le compte.
 action-unlink-discord = Délier Discord
+
+# Stockage et quotas
+nav-storage = Stockage
+storage-description = Où les fichiers de jeu prennent de la place, et les fichiers identiques gardés plusieurs fois.
+storage-error = Impossible de charger l'usage du stockage.
+storage-paths = Emplacements de stockage
+storage-path-games = { $count ->
+    [one] 1 jeu, { $size }
+   *[other] { $count } jeux, { $size }
+}
+storage-platforms = Par plateforme
+storage-largest = Jeux les plus lourds
+storage-game-count = { $count ->
+    [one] 1 jeu
+   *[other] { $count } jeux
+}
+storage-empty = Aucun fichier de jeu pour l'instant.
+storage-duplicates = Fichiers en double
+storage-duplicates-none = Aucun fichier identique de 1 Mio ou plus n'est gardé deux fois.
+storage-duplicates-total = Les copies en trop prennent { $size }. Supprimez une copie de son dossier de jeu, puis relancez l'analyse.
+storage-duplicate-copies = { $count } copies de { $size }
+action-set-quota = Limite de téléchargement
+key-usage-month = { $used } en 30 jours
+key-quota-day = { $used } sur { $total } par jour
+key-quota-month = { $used } sur { $total } en 30 jours
+quota-title = Limite de téléchargement pour { $label }
+quota-help = Compte les téléchargements de cette clé depuis le Depot sur les dernières 24 heures ou les 30 derniers jours. Elle s'applique tout de suite ; un fichier déjà commencé se termine.
+quota-period = Limite
+quota-none = Aucune limite
+quota-period-day = Par jour (24 heures)
+quota-period-month = Par mois (30 jours)
+quota-amount = Gigaoctets

@@ -34,6 +34,8 @@ pub enum ApiError {
     Conflict(String),
     #[error("too many attempts")]
     RateLimited(Duration),
+    #[error("download allowance used up")]
+    QuotaReached,
     #[error("internal error")]
     Internal,
 }
@@ -49,6 +51,7 @@ impl ApiError {
             Self::InvalidInput(_) => ApiErrorCode::InvalidInput,
             Self::Conflict(_) => ApiErrorCode::Conflict,
             Self::RateLimited(_) => ApiErrorCode::RateLimited,
+            Self::QuotaReached => ApiErrorCode::QuotaReached,
             Self::Internal => ApiErrorCode::Internal,
         }
     }
@@ -61,6 +64,7 @@ impl ApiError {
             ApiErrorCode::InvalidInput => StatusCode::UNPROCESSABLE_ENTITY,
             ApiErrorCode::Conflict => StatusCode::CONFLICT,
             ApiErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            ApiErrorCode::QuotaReached => StatusCode::FORBIDDEN,
             ApiErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -88,6 +92,9 @@ impl ApiError {
                 "Too many attempts. Try again in {} minutes.",
                 wait.as_secs().div_ceil(60).max(1)
             ),
+            Self::QuotaReached => {
+                "This device used its download allowance. Downloads go on once older ones leave the window, or ask the Depot owner.".to_owned()
+            }
             Self::Internal => "The Depot failed. The owner can find details in its log.".to_owned(),
         }
     }

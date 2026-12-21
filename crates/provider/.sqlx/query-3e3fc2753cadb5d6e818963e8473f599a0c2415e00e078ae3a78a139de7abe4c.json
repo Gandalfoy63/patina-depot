@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.storage_path, COALESCE(SUM(f.size_bytes), 0) AS \"bytes!: i64\",\n                  COUNT(DISTINCT g.id) AS \"games!: i64\"\n           FROM games g JOIN game_files f ON f.game_id = g.id\n           WHERE g.is_missing = 0 GROUP BY g.storage_path",
+  "describe": {
+    "columns": [
+      {
+        "name": "storage_path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "storage_path"
+          }
+        }
+      },
+      {
+        "name": "bytes!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "games!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3e3fc2753cadb5d6e818963e8473f599a0c2415e00e078ae3a78a139de7abe4c"
+}

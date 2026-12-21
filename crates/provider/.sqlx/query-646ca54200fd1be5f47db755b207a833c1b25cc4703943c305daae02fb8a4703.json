@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT quota_bytes, quota_period FROM client_keys WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "quota_bytes",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "client_keys",
+            "name": "quota_bytes"
+          }
+        }
+      },
+      {
+        "name": "quota_period",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "client_keys",
+            "name": "quota_period"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "646ca54200fd1be5f47db755b207a833c1b25cc4703943c305daae02fb8a4703"
+}

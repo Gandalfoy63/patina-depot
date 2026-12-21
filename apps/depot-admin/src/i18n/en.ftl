@@ -402,3 +402,35 @@ action-let-in = Let in
 user-discord = Discord
 user-discord-linked = Signs in as { $name }. Their keys stay when you unlink.
 action-unlink-discord = Unlink Discord
+
+# Storage and quotas
+nav-storage = Storage
+storage-description = Where the game files take space, and identical files kept more than once.
+storage-error = Could not load storage use.
+storage-paths = Storage paths
+storage-path-games = { $count ->
+    [one] 1 game, { $size }
+   *[other] { $count } games, { $size }
+}
+storage-platforms = By platform
+storage-largest = Largest games
+storage-game-count = { $count ->
+    [one] 1 game
+   *[other] { $count } games
+}
+storage-empty = No game files yet.
+storage-duplicates = Duplicate files
+storage-duplicates-none = No identical files of 1 MiB or more are kept twice.
+storage-duplicates-total = Extra copies take { $size }. Remove a copy from its game folder, then rescan.
+storage-duplicate-copies = { $count } copies of { $size }
+action-set-quota = Download limit
+key-usage-month = { $used } in 30 days
+key-quota-day = { $used } of { $total } a day
+key-quota-month = { $used } of { $total } in 30 days
+quota-title = Download limit for { $label }
+quota-help = Counts this key's Depot downloads over the last 24 hours or 30 days. It applies at once; a file that already started finishes.
+quota-period = Limit
+quota-none = No limit
+quota-period-day = Per day (24 hours)
+quota-period-month = Per month (30 days)
+quota-amount = Gigabytes

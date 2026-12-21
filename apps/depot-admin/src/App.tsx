@@ -13,6 +13,7 @@ import { Settings } from "./screens/Settings";
 import { SetupReports } from "./screens/SetupReports";
 import { Shell } from "./screens/Shell";
 import { SignIn } from "./screens/SignIn";
+import { Storage } from "./screens/Storage";
 import { Users } from "./screens/Users";
 
 const queryClient = new QueryClient({
@@ -58,6 +59,7 @@ function Gate() {
         <Route path="setup-reports" element={<SetupReports />} />
         <Route path="chat-reports" element={<ChatReports />} />
         <Route path="discord" element={<DiscordAccess />} />
+        <Route path="storage" element={<Storage />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

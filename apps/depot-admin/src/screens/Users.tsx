@@ -1,3 +1,4 @@
+import type { ClientKeySummary } from "@patina/bindings/ClientKeySummary";
 import type { CreatedKey } from "@patina/bindings/CreatedKey";
 import type { DepotUser } from "@patina/bindings/DepotUser";
 import {
@@ -16,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
   Copy,
+  Gauge,
   KeyRound,
   Lock,
   MessageSquare,
@@ -27,8 +29,9 @@ import {
 import { type FormEvent, useState } from "react";
 import { useI18n } from "../i18n/I18n";
 import { api } from "../lib/api";
-import { formatDate } from "../lib/format";
+import { formatBytes, formatDate } from "../lib/format";
 import { keys, useErrorMessage } from "../lib/queries";
+import { KeyQuotaDialog } from "./KeyQuotaDialog";
 
 const SKELETON_ROWS = 3;
 
@@ -172,6 +175,7 @@ function UserCard({ user }: { user: DepotUser }) {
   const [isAddingKey, setIsAddingKey] = useState(false);
   const [isEditingAccess, setIsEditingAccess] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [quotaKey, setQuotaKey] = useState<ClientKeySummary | null>(null);
   const toggle = useMutation({
     mutationFn: () => api.updateUser(user.id, { is_disabled: !user.is_disabled }),
     onSuccess: refresh,
@@ -304,6 +308,17 @@ function UserCard({ user }: { user: DepotUser }) {
                     ? t("key-last-seen", { date: formatDate(key.last_seen_at, locale) })
                     : t("key-never-used")}
                 </span>
+                <span className="text-fg-muted tabular-nums">
+                  {key.quota
+                    ? t(`key-quota-${key.quota.period}`, {
+                        used: formatBytes(key.used_bytes, locale),
+                        total: formatBytes(key.quota.bytes, locale),
+                      })
+                    : t("key-usage-month", { used: formatBytes(key.used_bytes, locale) })}
+                </span>
+                <Button size="sm" variant="ghost" icon={Gauge} onClick={() => setQuotaKey(key)}>
+                  {t("action-set-quota")}
+                </Button>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -334,6 +349,7 @@ function UserCard({ user }: { user: DepotUser }) {
       {isAddingKey && <CreateKeyDialog user={user} onClose={() => setIsAddingKey(false)} />}
       {isEditingAccess && <AccessDialog user={user} onClose={() => setIsEditingAccess(false)} />}
       {isDeleting && <DeleteUserDialog user={user} onClose={() => setIsDeleting(false)} />}
+      {quotaKey && <KeyQuotaDialog apiKey={quotaKey} onClose={() => setQuotaKey(null)} />}
     </section>
   );
 }

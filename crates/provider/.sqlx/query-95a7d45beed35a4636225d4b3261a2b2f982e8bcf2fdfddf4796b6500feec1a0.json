@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!\", user_id, label, created_at, last_seen_at, revoked_at,\n                  can_chat AS \"can_chat: bool\"\n           FROM client_keys ORDER BY created_at",
+  "query": "SELECT k.id AS \"id!\", k.user_id, k.label, k.created_at, k.last_seen_at, k.revoked_at,\n                  k.can_chat AS \"can_chat: bool\", k.quota_bytes, k.quota_period,\n                  (SELECT COALESCE(SUM(d.bytes), 0) FROM downloads d\n                   WHERE d.key_id = k.id\n                     AND d.requested_at > ?1 - CASE k.quota_period WHEN 'day' THEN ?2 ELSE ?3 END)\n                    AS \"used_bytes!: i64\"\n           FROM client_keys k ORDER BY k.created_at",
   "describe": {
     "columns": [
       {
@@ -79,10 +79,38 @@
             "name": "can_chat"
           }
         }
+      },
+      {
+        "name": "quota_bytes",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "client_keys",
+            "name": "quota_bytes"
+          }
+        }
+      },
+      {
+        "name": "quota_period",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "client_keys",
+            "name": "quota_period"
+          }
+        }
+      },
+      {
+        "name": "used_bytes!: i64",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": "Expression"
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 3
     },
     "nullable": [
       false,
@@ -91,8 +119,11 @@
       false,
       true,
       true,
+      false,
+      true,
+      true,
       false
     ]
   },
-  "hash": "d094c82dbdc4a9d45e55cfc340699c9830fd1eae683a9f53ac7966aa65247810"
+  "hash": "95a7d45beed35a4636225d4b3261a2b2f982e8bcf2fdfddf4796b6500feec1a0"
 }
