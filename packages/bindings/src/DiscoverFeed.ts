@@ -7,9 +7,15 @@ export type DiscoverFeed = { rows: Array<DiscoverRow>,
  */
 has_taste: boolean, 
 /**
- * False until the first store refresh has finished.
+ * False until the first store refresh has finished, or when this
+ * profile's limits hide every store game.
  */
 has_catalog: boolean, 
+/**
+ * The store has been read, but this profile's age limit or content
+ * filter hides all of it.
+ */
+is_hidden_by_limits: boolean, 
 /**
  * Genres and decades present in the catalog, for the filter menus.
  */
