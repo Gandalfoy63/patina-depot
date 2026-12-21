@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id AS \"user_id!: i64\", game_key AS \"game_key!: String\", MIN(unlocked_at) AS \"unlocked_at!: i64\" FROM progress_achievements\n             WHERE game_key = ? AND api_name = ? AND unlocked_at >= ? AND unlocked_at <= ?\n             GROUP BY user_id, game_key",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "progress_achievements",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "game_key!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "progress_achievements",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "unlocked_at!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "52d8242e001ba22bd0efd5a3602d509245e035cad5770bc6a5b8e6f4d3c6f43c"
+}

@@ -9,6 +9,7 @@ import type { ApproveDiscordRequest } from "@patina/bindings/ApproveDiscordReque
 import type { ChatReport } from "@patina/bindings/ChatReport";
 import type { CreatedKey } from "@patina/bindings/CreatedKey";
 import type { Dashboard } from "@patina/bindings/Dashboard";
+import type { DepotChallenge } from "@patina/bindings/DepotChallenge";
 import type { DepotSettings } from "@patina/bindings/DepotSettings";
 import type { DepotUser } from "@patina/bindings/DepotUser";
 import type { DiscordAdmin } from "@patina/bindings/DiscordAdmin";
@@ -17,6 +18,8 @@ import type { ImportInbox } from "@patina/bindings/ImportInbox";
 import type { ImportRequest } from "@patina/bindings/ImportRequest";
 import type { KeyQuota } from "@patina/bindings/KeyQuota";
 import type { LibraryStatus } from "@patina/bindings/LibraryStatus";
+import type { NewChallenge } from "@patina/bindings/NewChallenge";
+import type { PresenceGame } from "@patina/bindings/PresenceGame";
 import type { ReleaseCandidate } from "@patina/bindings/ReleaseCandidate";
 import type { SetupReport } from "@patina/bindings/SetupReport";
 import type { StorageReport } from "@patina/bindings/StorageReport";
@@ -179,6 +182,10 @@ export const api = {
   revokeKey: (keyId: number) => request<void>("DELETE", `/keys/${keyId}`),
   setKeyChat: (keyId: number, canChat: boolean) =>
     request<void>("PATCH", `/keys/${keyId}`, { can_chat: canChat } satisfies UpdateKeyRequest),
+  challenges: () => request<DepotChallenge[]>("GET", "/challenges"),
+  challengeGames: () => request<PresenceGame[]>("GET", "/challenges/games"),
+  createChallenge: (challenge: NewChallenge) => request<void>("POST", "/challenges", challenge),
+  deleteChallenge: (challengeId: number) => request<void>("DELETE", `/challenges/${challengeId}`),
   chatReports: () => request<ChatReport[]>("GET", "/chat/reports"),
   dismissChatReport: (reportId: number) => request<void>("DELETE", `/chat/reports/${reportId}`),
   removeChatMessage: (messageId: number) => request<void>("DELETE", `/chat/messages/${messageId}`),

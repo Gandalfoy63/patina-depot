@@ -3947,6 +3947,175 @@ mod social {
         }
 
         #[tokio::test]
+        async fn challenges_rank_inside_their_window() {
+            use patina_core::challenges::{Challenge, DepotChallenge};
+            let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+            let session = depot.sign_in().await;
+            let sam = new_key(&depot, &session, "sam").await;
+            let alex = new_key(&depot, &session, "alex").await;
+            let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+            let created = json!({ "name": "Speed", "description": "", "banner_game_key": null });
+            let group: GroupSummary = body(
+                depot
+                    .send(send_json(
+                        Method::POST,
+                        "/api/v1/social/groups",
+                        &sam.secret,
+                        Some(&created),
+                    ))
+                    .await,
+            )
+            .await;
+            let uri = format!("/api/v1/social/groups/{}", group.id);
+            depot
+                .send(send_json(
+                    Method::POST,
+                    &format!("{uri}/invites/{alex_id}"),
+                    &sam.secret,
+                    None,
+                ))
+                .await;
+            depot
+                .send(send_json(
+                    Method::POST,
+                    &format!("{uri}/join"),
+                    &alex.secret,
+                    None,
+                ))
+                .await;
+            let community = json!({
+                "profile": "community", "stats": "community", "activity": "friends",
+                "played_together": "friends", "is_invisible": false,
+            });
+            for key in [&sam.secret, &alex.secret] {
+                depot
+                    .send(send_json(
+                        Method::PUT,
+                        "/api/v1/social/privacy",
+                        key,
+                        Some(&community),
+                    ))
+                    .await;
+            }
+
+            let now = crate::db::now_seconds();
+            let metroid = json!({ "game_key": "snes:super metroid", "title": "Super Metroid", "platform": "snes" });
+            let challenge = json!({
+                "title": "Beat Metroid this week",
+                "goal": { "kind": "beat_game", "game": metroid },
+                "starts_at": now - 3600,
+                "ends_at": now + 7 * 86_400,
+            });
+            let challenges = format!("{uri}/challenges");
+            assert_eq!(
+                status(
+                    &depot,
+                    Method::POST,
+                    &challenges,
+                    &alex.secret,
+                    Some(&challenge)
+                )
+                .await,
+                StatusCode::FORBIDDEN,
+                "members do not set challenges"
+            );
+            assert_eq!(
+                status(
+                    &depot,
+                    Method::POST,
+                    &challenges,
+                    &sam.secret,
+                    Some(&challenge)
+                )
+                .await,
+                StatusCode::CREATED
+            );
+            let beaten = |at: i64| json!({ "games": [{ "game": metroid, "achievements_total": 0, "unlocked": [], "beaten_at": at }] });
+            // Sam beat it before the window, Alex inside it.
+            depot
+                .send(send_json(
+                    Method::PUT,
+                    "/api/v1/social/progress",
+                    &sam.secret,
+                    Some(&beaten(now - 86_400)),
+                ))
+                .await;
+            depot
+                .send(send_json(
+                    Method::PUT,
+                    "/api/v1/social/progress",
+                    &alex.secret,
+                    Some(&beaten(now - 60)),
+                ))
+                .await;
+            let listed: Vec<Challenge> = body(
+                depot
+                    .send(client_request("/api/v1/social/challenges", &sam.secret))
+                    .await,
+            )
+            .await;
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0].results.len(), 1);
+            assert_eq!(listed[0].results[0].person.id, alex_id);
+            assert_eq!(listed[0].results[0].value, now - 60);
+            assert!(listed[0].can_delete);
+
+            // The owner sets one for everyone, from the admin UI only.
+            let everyone = json!({
+                "title": "Play the most",
+                "goal": { "kind": "most_playtime", "game": null },
+                "starts_at": now,
+                "ends_at": now + 86_400,
+            });
+            let response = depot
+                .send(admin_request(
+                    Method::POST,
+                    "/api/v1/admin/challenges",
+                    &session,
+                    Some(&everyone),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let owned: Vec<DepotChallenge> = body(
+                depot
+                    .send(admin_request(
+                        Method::GET,
+                        "/api/v1/admin/challenges",
+                        &session,
+                        None,
+                    ))
+                    .await,
+            )
+            .await;
+            let listed: Vec<Challenge> = body(
+                depot
+                    .send(client_request("/api/v1/social/challenges", &alex.secret))
+                    .await,
+            )
+            .await;
+            assert_eq!(listed.len(), 2);
+            let depot_wide = listed
+                .iter()
+                .find(|challenge| challenge.group_id.is_none())
+                .unwrap();
+            assert!(!depot_wide.can_delete);
+            let remove = format!("/api/v1/social/challenges/{}", owned[0].id);
+            assert_eq!(
+                status(&depot, Method::DELETE, &remove, &sam.secret, None).await,
+                StatusCode::FORBIDDEN
+            );
+            let response = depot
+                .send(admin_request(
+                    Method::DELETE,
+                    &format!("/api/v1/admin/challenges/{}", owned[0].id),
+                    &session,
+                    None,
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        }
+
+        #[tokio::test]
         async fn the_banner_comes_from_the_group_games() {
             let Members { depot, sam, .. } = members().await;
             let created = json!({ "name": "Retro", "description": "", "banner_game_key": null });

@@ -434,3 +434,26 @@ quota-none = No limit
 quota-period-day = Per day (24 hours)
 quota-period-month = Per month (30 days)
 quota-amount = Gigabytes
+nav-challenges = Challenges
+challenges-description = Challenges for everyone on the Depot. Players see the results in their launcher, with each person's privacy applied. Group moderators set their own group challenges.
+challenges-error = Could not load the challenges
+challenges-empty = No challenges for everyone right now.
+challenges-new = Start a challenge
+field-challenge-title = Title
+field-challenge-goal = Goal
+field-challenge-game = Game
+field-challenge-length = Length
+challenge-kind-beat_game = Beat a game
+challenge-kind-most_playtime = Most playtime
+challenge-any-game = Any game
+challenge-pick-game = Pick a game
+challenge-days = { $count ->
+    [one] { $count } day
+   *[other] { $count } days
+}
+challenge-goal-beat = Beat { $title }
+challenge-goal-playtime = Play the most, any game
+challenge-goal-playtime-game = Play { $title } the most
+challenge-goal-unlock = Unlock { $achievement } in { $title }
+challenge-window = From { $start } to { $end }
+action-start-challenge = Start challenge

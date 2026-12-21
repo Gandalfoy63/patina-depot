@@ -12,6 +12,7 @@ import {
   LogOut,
   type LucideIcon,
   Settings,
+  Trophy,
   Users,
 } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
@@ -63,6 +64,7 @@ export function Shell({ username }: { username: string }) {
       icon: Flag,
       count: pending?.chat_reports,
     },
+    { to: "/challenges", label: t("nav-challenges"), icon: Trophy },
     {
       to: "/discord",
       label: t("nav-discord"),

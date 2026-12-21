@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM challenges WHERE id = ? AND group_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "fd83adf780dcb784ed5f30805ead95b4c8a578d7a71809fd9ce066a5ae0ae094"
+}

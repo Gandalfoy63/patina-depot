@@ -434,3 +434,26 @@ quota-none = Aucune limite
 quota-period-day = Par jour (24 heures)
 quota-period-month = Par mois (30 jours)
 quota-amount = Gigaoctets
+nav-challenges = Défis
+challenges-description = Des défis pour tout le Depot. Chaque personne voit les résultats dans son lanceur, avec la confidentialité de chacun et chacune. Les modérateurs et modératrices de chaque groupe lancent leurs propres défis.
+challenges-error = Impossible de charger les défis
+challenges-empty = Aucun défi pour tout le Depot pour l'instant.
+challenges-new = Lancer un défi
+field-challenge-title = Titre
+field-challenge-goal = Objectif
+field-challenge-game = Jeu
+field-challenge-length = Durée
+challenge-kind-beat_game = Terminer un jeu
+challenge-kind-most_playtime = Le plus de temps de jeu
+challenge-any-game = Tous les jeux
+challenge-pick-game = Choisissez un jeu
+challenge-days = { $count ->
+    [one] { $count } jour
+   *[other] { $count } jours
+}
+challenge-goal-beat = Terminer { $title }
+challenge-goal-playtime = Jouer le plus, tous jeux confondus
+challenge-goal-playtime-game = Jouer le plus à { $title }
+challenge-goal-unlock = Débloquer { $achievement } dans { $title }
+challenge-window = Du { $start } au { $end }
+action-start-challenge = Lancer le défi

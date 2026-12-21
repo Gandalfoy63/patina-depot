@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod challenges;
 pub mod chat;
 pub mod client;
 pub mod compat;

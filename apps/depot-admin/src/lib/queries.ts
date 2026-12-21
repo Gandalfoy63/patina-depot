@@ -13,6 +13,8 @@ export const keys = {
   settings: ["settings"] as const,
   setupReports: ["setup-reports"] as const,
   chatReports: ["chat-reports"] as const,
+  challenges: ["challenges"] as const,
+  challengeGames: ["challenges", "games"] as const,
   discord: ["discord"] as const,
   storage: ["storage"] as const,
   requests: ["requests"] as const,

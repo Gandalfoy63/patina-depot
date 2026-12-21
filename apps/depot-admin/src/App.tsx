@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { I18nProvider } from "./i18n/I18n";
 import { ApiError, api, setCsrfToken } from "./lib/api";
 import { keys } from "./lib/queries";
+import { Challenges } from "./screens/Challenges";
 import { ChatReports } from "./screens/ChatReports";
 import { Dashboard } from "./screens/Dashboard";
 import { DiscordAccess } from "./screens/DiscordAccess";
@@ -58,6 +59,7 @@ function Gate() {
         <Route path="requests" element={<Requests />} />
         <Route path="setup-reports" element={<SetupReports />} />
         <Route path="chat-reports" element={<ChatReports />} />
+        <Route path="challenges" element={<Challenges />} />
         <Route path="discord" element={<DiscordAccess />} />
         <Route path="storage" element={<Storage />} />
         <Route path="settings" element={<Settings />} />

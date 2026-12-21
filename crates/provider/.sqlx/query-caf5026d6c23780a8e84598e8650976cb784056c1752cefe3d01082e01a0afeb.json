@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id, game_key,\n                          SUM(MIN(ended_at, ?2) - MAX(started_at, ?1)) AS \"seconds!: i64\"\n                   FROM play_sessions\n                   WHERE ended_at > ?1 AND started_at < ?2 AND (?3 IS NULL OR game_key = ?3)\n                   GROUP BY user_id, game_key",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play_sessions",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "play_sessions",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "seconds!: i64",
+        "ordinal": 2,
+        "type_info": "Float",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "caf5026d6c23780a8e84598e8650976cb784056c1752cefe3d01082e01a0afeb"
+}

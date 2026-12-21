@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id, game_key, beaten_at AS \"beaten_at!: i64\" FROM game_progress\n               WHERE game_key = ? AND beaten_at >= ? AND beaten_at <= ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_progress",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_progress",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "beaten_at!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_progress",
+            "name": "beaten_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "fc0af1e4e92dbd620a7ad96482b4bafd40f14b7199dda544a3fda3897d73f707"
+}
