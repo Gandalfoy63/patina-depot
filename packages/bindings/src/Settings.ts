@@ -62,7 +62,9 @@ lan_scope: LanScope,
 big_picture_home_button: boolean, 
 /**
  * Holding Select and Start opens Big Picture when no game runs, for
- * systems that keep the Home button for themselves.
+ * systems that keep the Home button for themselves. On by default on
+ * Windows, whose controller API (Windows.Gaming.Input) never reports
+ * the Guide button to apps.
  */
 big_picture_combo: boolean, 
 /**
