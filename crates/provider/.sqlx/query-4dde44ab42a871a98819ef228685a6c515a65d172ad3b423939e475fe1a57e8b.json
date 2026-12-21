@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.game_id, f.path, f.blake3 AS \"blake3!\", g.storage_path, g.folder\n               FROM game_files f JOIN games g ON g.id = f.game_id\n               WHERE f.blake3 IS NOT NULL AND f.size_bytes >= ? AND g.is_missing = 0\n                 AND NOT EXISTS (SELECT 1 FROM file_chunks c\n                                 WHERE c.game_id = f.game_id AND c.path = f.path AND c.blake3 = f.blake3)\n               ORDER BY g.status = 'ready' DESC\n               LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "game_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "game_id"
+          }
+        }
+      },
+      {
+        "name": "path",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "blake3!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "blake3"
+          }
+        }
+      },
+      {
+        "name": "storage_path",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "storage_path"
+          }
+        }
+      },
+      {
+        "name": "folder",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "folder"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "4dde44ab42a871a98819ef228685a6c515a65d172ad3b423939e475fe1a57e8b"
+}

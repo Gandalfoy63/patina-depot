@@ -4,6 +4,7 @@ pub mod discover;
 pub mod executables;
 pub mod versions;
 
+use patina_core::chunks::{MIN_DELTA_FILE_BYTES, chunk_reader, pack};
 use std::collections::{HashMap, HashSet};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
@@ -579,7 +580,98 @@ pub async fn hash_pending(state: &AppState) {
         Ok(_) => {}
         Err(error) => tracing::error!(%error, "hashing stopped"),
     }
+    if let Err(error) = chunk_loop(state).await {
+        tracing::error!(%error, "chunking stopped");
+    }
     state.library.is_hashing.store(false, Ordering::SeqCst);
+}
+
+/// BLAKE3 of the file, and its chunks when it is large enough for deltas.
+fn hash_file(path: &Path, size: u64) -> std::io::Result<(String, Option<Vec<u8>>)> {
+    if size < MIN_DELTA_FILE_BYTES {
+        return Ok((blake3_file(path)?, None));
+    }
+    let chunked = chunk_reader(std::io::BufReader::new(std::fs::File::open(path)?))?;
+    Ok((chunked.blake3, Some(pack(&chunked.chunks))))
+}
+
+async fn store_chunks(
+    pool: &sqlx::SqlitePool,
+    game_id: &str,
+    path: &str,
+    blake3: &str,
+    chunks: &[u8],
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO file_chunks (game_id, path, blake3, chunks) VALUES (?, ?, ?, ?)
+         ON CONFLICT (game_id, path) DO UPDATE SET blake3 = excluded.blake3, chunks = excluded.chunks",
+        game_id,
+        path,
+        blake3,
+        chunks
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Chunks large files hashed before chunking existed, or whose chunks are
+/// for an older version of the file.
+async fn chunk_loop(state: &AppState) -> Result<(), sqlx::Error> {
+    let min_size = i64::try_from(MIN_DELTA_FILE_BYTES).unwrap_or(i64::MAX);
+    let mut failed: HashSet<(String, String)> = HashSet::new();
+    loop {
+        let batch = sqlx::query!(
+            r#"SELECT f.game_id, f.path, f.blake3 AS "blake3!", g.storage_path, g.folder
+               FROM game_files f JOIN games g ON g.id = f.game_id
+               WHERE f.blake3 IS NOT NULL AND f.size_bytes >= ? AND g.is_missing = 0
+                 AND NOT EXISTS (SELECT 1 FROM file_chunks c
+                                 WHERE c.game_id = f.game_id AND c.path = f.path AND c.blake3 = f.blake3)
+               ORDER BY g.status = 'ready' DESC
+               LIMIT ?"#,
+            min_size,
+            HASH_BATCH
+        )
+        .fetch_all(&state.pool)
+        .await?;
+        let batch: Vec<_> = batch
+            .into_iter()
+            .filter(|row| !failed.contains(&(row.game_id.clone(), row.path.clone())))
+            .collect();
+        if batch.is_empty() {
+            return Ok(());
+        }
+        for row in batch {
+            let key = (row.game_id.clone(), row.path.clone());
+            let Some(full) = resolve_file(&row.storage_path, &row.folder, &row.path) else {
+                failed.insert(key);
+                continue;
+            };
+            let chunked = tokio::task::spawn_blocking(move || {
+                chunk_reader(std::io::BufReader::new(std::fs::File::open(full)?))
+            })
+            .await;
+            match chunked {
+                Ok(Ok(chunked)) if chunked.blake3 == row.blake3 => {
+                    let packed = pack(&chunked.chunks);
+                    store_chunks(&state.pool, &row.game_id, &row.path, &row.blake3, &packed)
+                        .await?;
+                }
+                // Changed on disk since it was hashed: the next scan hashes it again.
+                Ok(Ok(_)) => {
+                    failed.insert(key);
+                }
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, path = %row.path, "could not chunk a game file");
+                    failed.insert(key);
+                }
+                Err(error) => {
+                    tracing::error!(%error, "chunking thread failed");
+                    failed.insert(key);
+                }
+            }
+        }
+    }
 }
 
 /// Returns how many files it hashed.
@@ -609,9 +701,10 @@ async fn hash_loop(state: &AppState) -> Result<usize, sqlx::Error> {
                 failed.insert((row.game_id, row.path));
                 continue;
             };
-            let hashed = tokio::task::spawn_blocking(move || blake3_file(&full)).await;
+            let size = u64::try_from(row.size_bytes).unwrap_or(0);
+            let hashed = tokio::task::spawn_blocking(move || hash_file(&full, size)).await;
             match hashed {
-                Ok(Ok(hex)) => {
+                Ok(Ok((hex, chunks))) => {
                     // Only if the file did not change while it was hashed.
                     sqlx::query!(
                         "UPDATE game_files SET blake3 = ? WHERE game_id = ? AND path = ? AND size_bytes = ? AND modified_at = ?",
@@ -623,6 +716,9 @@ async fn hash_loop(state: &AppState) -> Result<usize, sqlx::Error> {
                     )
                     .execute(&state.pool)
                     .await?;
+                    if let Some(chunks) = chunks {
+                        store_chunks(&state.pool, &row.game_id, &row.path, &hex, &chunks).await?;
+                    }
                     hashed_count += 1;
                 }
                 Ok(Err(error)) => {

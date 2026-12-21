@@ -3582,6 +3582,76 @@ mod storage {
     }
 
     #[tokio::test]
+    async fn large_files_get_chunks_for_delta_updates() {
+        let storage = tempfile::tempdir().unwrap();
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let rom: Vec<u8> = (0..9 * 1024 * 1024)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state.to_le_bytes()[0]
+            })
+            .collect();
+        let full = storage.path().join("gba/gba/Big Demo.gba");
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(&full, &rom).unwrap();
+        let depot = Depot::with_storage(AccessMode::Lan, vec![storage.path().to_path_buf()])
+            .await
+            .with_owner()
+            .await;
+        let session = depot.sign_in().await;
+        let key = new_key(&depot, &session, "sam").await.secret;
+        assert!(crate::library::scan(&depot.state).await);
+        crate::library::hash_pending(&depot.state).await;
+        let games: Vec<patina_core::api::AdminGame> = body(
+            depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/games",
+                    &session,
+                    None,
+                ))
+                .await,
+        )
+        .await;
+        let game_id = games[0].id.clone();
+        let response = depot
+            .send(admin_request(
+                Method::PATCH,
+                &format!("/api/v1/admin/games/{game_id}"),
+                &session,
+                Some(&json!({ "status": "ready" })),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let uri = format!("/api/v1/games/{game_id}/chunks?path=Big%20Demo.gba");
+        let response = depot.send(client_request(&uri, &key)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let chunks: patina_core::chunks::FileChunks = body(response).await;
+        assert_eq!(chunks.blake3, blake3::hash(&rom).to_hex().to_string());
+        let total: u64 = chunks
+            .chunks
+            .iter()
+            .map(|chunk| u64::from(chunk.length))
+            .sum();
+        assert_eq!(total, rom.len() as u64);
+        assert!(chunks.chunks.len() > 2);
+        let expected = patina_core::chunks::chunk_reader(rom.as_slice()).unwrap();
+        assert_eq!(
+            chunks.chunks[0].blake3,
+            patina_core::chunks::FileChunk::from(&expected.chunks[0]).blake3
+        );
+
+        let missing = format!("/api/v1/games/{game_id}/chunks?path=other.gba");
+        assert_eq!(
+            depot.send(client_request(&missing, &key)).await.status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
     async fn identical_files_show_as_duplicates() {
         let storage = tempfile::tempdir().unwrap();
         let rom = vec![3_u8; 1024 * 1024];

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.blake3, c.chunks FROM file_chunks c\n           JOIN game_files f ON f.game_id = c.game_id AND f.path = c.path AND f.blake3 = c.blake3\n           WHERE c.game_id = ? AND c.path = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "blake3",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_chunks",
+            "name": "blake3"
+          }
+        }
+      },
+      {
+        "name": "chunks",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "file_chunks",
+            "name": "chunks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "902cdf7166bd0a312f9a5d9e93828ba88b3c2b45c49f43bd6b43fa973e07bb78"
+}

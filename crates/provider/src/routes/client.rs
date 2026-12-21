@@ -1,5 +1,6 @@
 //! Launcher endpoints, behind a client key.
 
+use patina_core::chunks::{FileChunk, FileChunks};
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -33,6 +34,7 @@ pub fn router() -> Router<AppState> {
         .route("/games", get(list_games))
         .route("/games/{game_id}", get(game_detail))
         .route("/games/{game_id}/file", get(download_file))
+        .route("/games/{game_id}/chunks", get(file_chunks))
         .route("/games/{game_id}/setup-reports", post(submit_setup_report))
         .route("/system-files", get(list_system_files))
         .route("/system-files/{system_file_id}", get(system_file_detail))
@@ -256,6 +258,42 @@ struct FileQuery {
     path: String,
     /// A build of the game; the newest when absent.
     build: Option<String>,
+}
+
+/// A large file's chunks, so a launcher with an older build fetches only
+/// the chunks it lacks. `404` when the file is small or not chunked yet: the
+/// launcher then downloads it whole.
+async fn file_chunks(
+    State(state): State<AppState>,
+    client: Client,
+    Path(game_id): Path<String>,
+    Query(query): Query<FileQuery>,
+) -> ApiResult<Json<FileChunks>> {
+    let (build, _) = resolve_build(
+        &state.pool,
+        client.user_id,
+        &game_id,
+        query.build.as_deref(),
+    )
+    .await?;
+    let row = sqlx::query!(
+        r#"SELECT c.blake3, c.chunks FROM file_chunks c
+           JOIN game_files f ON f.game_id = c.game_id AND f.path = c.path AND f.blake3 = c.blake3
+           WHERE c.game_id = ? AND c.path = ?"#,
+        build.id,
+        query.path
+    )
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let chunks = patina_core::chunks::unpack(&row.chunks).ok_or_else(|| {
+        tracing::error!(game = %build.id, "stored chunks are damaged");
+        ApiError::Internal
+    })?;
+    Ok(Json(FileChunks {
+        blake3: row.blake3,
+        chunks: chunks.iter().map(FileChunk::from).collect(),
+    }))
 }
 
 /// Serves one file, with HTTP ranges so a download can resume. Only paths
