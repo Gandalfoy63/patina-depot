@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO compat_reports (user_id, game_key, game_title, game_platform, emulator_id, rating, note, created_at, updated_at)\n         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)\n         ON CONFLICT (user_id, game_key, emulator_id) DO UPDATE SET game_title = excluded.game_title,\n             game_platform = excluded.game_platform, rating = excluded.rating,\n             note = excluded.note, updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "ef7bdc14cc5e88de368476e9c5987107bc7c3a5517cfe6a2ce6c4afadaef8195"
+}

@@ -2969,6 +2969,83 @@ mod social {
                 .await;
             assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
         }
+
+        #[tokio::test]
+        async fn compatibility_reports_are_one_per_person_and_emulator() {
+            use patina_core::compat::{CompatRating, GameCompatibility};
+            let Three {
+                depot, sam, alex, ..
+            } = three().await;
+            let report = |emulator: &str, rating: &str, note: &str| json!({ "game": celeste(), "emulator_id": emulator, "rating": rating, "note": note });
+            for (key, value) in [
+                (&sam.secret, report("pcsx2", "playable", "Fine at 3x")),
+                (&sam.secret, report("pcsx2", "perfect", "")),
+                (&sam.secret, report("retroarch", "menus", "")),
+                (
+                    &alex.secret,
+                    report("pcsx2", "in_game", "Slow in cutscenes"),
+                ),
+            ] {
+                let response = depot
+                    .send(send_json(
+                        Method::PUT,
+                        "/api/v1/social/compatibility",
+                        key,
+                        Some(&value),
+                    ))
+                    .await;
+                assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            }
+            let uri = "/api/v1/social/compatibility?game_key=pc%3Aceleste";
+            let seen: GameCompatibility =
+                body(depot.send(client_request(uri, &alex.secret)).await).await;
+            assert_eq!(seen.mine.len(), 1);
+            assert_eq!(seen.mine[0].rating, CompatRating::InGame);
+            assert_eq!(seen.reports.len(), 2, "one per emulator, the newest kept");
+            assert!(
+                seen.reports
+                    .iter()
+                    .any(|report| report.emulator_id == "pcsx2"
+                        && report.rating == CompatRating::Perfect)
+            );
+
+            let response = depot
+                .send(send_json(
+                    Method::DELETE,
+                    "/api/v1/social/compatibility?game_key=pc%3Aceleste&emulator_id=retroarch",
+                    &sam.secret,
+                    None,
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            let seen: GameCompatibility =
+                body(depot.send(client_request(uri, &sam.secret)).await).await;
+            assert_eq!(seen.mine.len(), 1);
+            assert_eq!(seen.reports.len(), 1);
+
+            for bad in [
+                report("PCSX2", "playable", ""),
+                report("pcsx2", "great", ""),
+                report("pcsx2", "playable", &"x".repeat(600)),
+            ] {
+                let response = depot
+                    .send(send_json(
+                        Method::PUT,
+                        "/api/v1/social/compatibility",
+                        &sam.secret,
+                        Some(&bad),
+                    ))
+                    .await;
+                assert!(response.status().is_client_error(), "{bad}");
+            }
+            let response = depot
+                .send(client_request(
+                    "/api/v1/social/compatibility?game_key=pc%3Aceleste",
+                    "not-a-key",
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        }
     }
 
     mod chat {

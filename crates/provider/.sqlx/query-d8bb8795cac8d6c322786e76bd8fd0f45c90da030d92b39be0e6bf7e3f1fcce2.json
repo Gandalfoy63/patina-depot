@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM compat_reports WHERE user_id = ? AND game_key = ? AND emulator_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "d8bb8795cac8d6c322786e76bd8fd0f45c90da030d92b39be0e6bf7e3f1fcce2"
+}
