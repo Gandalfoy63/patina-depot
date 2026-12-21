@@ -2,7 +2,7 @@
 import type { AlertKind } from "./AlertKind";
 import type { RequestStatus } from "./RequestStatus";
 
-export type NotificationBody = { "kind": "request_changed", request_id: number, title: string, status: RequestStatus, } | { "kind": "update_available", 
+export type NotificationBody = { "kind": "request_changed", request_id: number, title: string, status: RequestStatus, } | { "kind": "app_update", version: string, } | { "kind": "update_available", 
 /**
  * The library game, for its page.
  */

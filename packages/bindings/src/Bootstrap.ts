@@ -6,4 +6,8 @@ export type Bootstrap = { profiles: Array<Profile>, active_profile_id: string, s
 /**
  * This build can show the game being played on Discord.
  */
-has_discord: boolean, };
+has_discord: boolean, 
+/**
+ * This build can update itself (release builds with an update address).
+ */
+can_self_update: boolean, };
