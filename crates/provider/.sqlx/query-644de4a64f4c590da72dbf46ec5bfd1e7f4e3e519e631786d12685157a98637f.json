@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO lan_peers (key_id, user_id, addresses, port, fingerprint, scope, updated_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?)\n         ON CONFLICT (key_id) DO UPDATE SET user_id = excluded.user_id, addresses = excluded.addresses,\n             port = excluded.port, fingerprint = excluded.fingerprint, scope = excluded.scope,\n             updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "644de4a64f4c590da72dbf46ec5bfd1e7f4e3e519e631786d12685157a98637f"
+}

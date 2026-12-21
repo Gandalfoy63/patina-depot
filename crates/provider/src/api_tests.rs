@@ -2150,3 +2150,193 @@ mod saves {
             .collect()
     }
 }
+
+mod lan {
+    use super::*;
+    use patina_core::lan::{LanPeer, LanTicketGrant};
+
+    const FINGERPRINT_HEX: &str =
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    fn json_with_key(method: Method, uri: &str, key: &str, value: &Value) -> Request<Body> {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(value.to_string()))
+            .unwrap()
+    }
+
+    fn registration(build_ids: &[&str], scope: &str) -> Value {
+        json!({
+            "addresses": ["192.168.1.20"],
+            "port": 47_630,
+            "fingerprint": FINGERPRINT_HEX,
+            "scope": scope,
+            "build_ids": build_ids,
+        })
+    }
+
+    async fn user_id(library: &Library, username: &str) -> i64 {
+        let users: Vec<DepotUser> = body(
+            library
+                .depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/users",
+                    &library.session,
+                    None,
+                ))
+                .await,
+        )
+        .await;
+        users
+            .into_iter()
+            .find(|user| user.username == username)
+            .unwrap()
+            .id
+    }
+
+    async fn second_key(library: &Library, user: i64) -> String {
+        let response = library
+            .depot
+            .send(admin_request(
+                Method::POST,
+                &format!("/api/v1/admin/users/{user}/keys"),
+                &library.session,
+                Some(&json!({ "label": "Desktop" })),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        body::<CreatedKey>(response).await.secret
+    }
+
+    async fn peers(library: &Library, key: &str, build: &str) -> Response<Body> {
+        library
+            .depot
+            .send(client_request(
+                &format!("/api/v1/lan/peers?build_id={build}"),
+                key,
+            ))
+            .await
+    }
+
+    async fn check(library: &Library, key: &str, ticket: &str) -> Response<Body> {
+        library
+            .depot
+            .send(json_with_key(
+                Method::POST,
+                "/api/v1/lan/tickets/check",
+                key,
+                &json!({ "ticket": ticket }),
+            ))
+            .await
+    }
+
+    #[tokio::test]
+    async fn peers_follow_the_sharers_scope_and_tickets_bind_one_peer() {
+        let library = library().await;
+        library.publish_pc_game().await;
+        let build = library.client_games().await[0].build_id.clone();
+        let sam = user_id(&library, "sam").await;
+        let sam_desktop = second_key(&library, sam).await;
+        let alex = new_key(&library.depot, &library.session, "alex")
+            .await
+            .secret;
+
+        let shared = library
+            .depot
+            .send(json_with_key(
+                Method::PUT,
+                "/api/v1/lan/peer",
+                &library.key,
+                &registration(&[&build, "not-a-build"], "own_devices"),
+            ))
+            .await;
+        assert_eq!(shared.status(), StatusCode::NO_CONTENT);
+
+        let for_alex: Vec<LanPeer> = body(peers(&library, &alex, &build).await).await;
+        assert!(for_alex.is_empty(), "own devices only");
+        let for_sam: Vec<LanPeer> = body(peers(&library, &sam_desktop, &build).await).await;
+        assert_eq!(for_sam.len(), 1);
+        assert_eq!(for_sam[0].fingerprint, FINGERPRINT_HEX);
+        let for_itself: Vec<LanPeer> = body(peers(&library, &library.key, &build).await).await;
+        assert!(for_itself.is_empty(), "a launcher is never its own peer");
+
+        let ticket = &for_sam[0].ticket;
+        let good = check(&library, &library.key, ticket).await;
+        assert_eq!(good.status(), StatusCode::OK);
+        assert_eq!(body::<LanTicketGrant>(good).await.build_id, build);
+        assert_eq!(
+            check(&library, &alex, ticket).await.status(),
+            StatusCode::NOT_FOUND,
+            "another peer's ticket"
+        );
+        assert_eq!(
+            check(&library, &library.key, "made-up").await.status(),
+            StatusCode::NOT_FOUND
+        );
+
+        let wider = library
+            .depot
+            .send(json_with_key(
+                Method::PUT,
+                "/api/v1/lan/peer",
+                &library.key,
+                &registration(&[&build], "depot_people"),
+            ))
+            .await;
+        assert_eq!(wider.status(), StatusCode::NO_CONTENT);
+        let for_alex: Vec<LanPeer> = body(peers(&library, &alex, &build).await).await;
+        assert_eq!(for_alex.len(), 1, "anyone the Depot allows");
+
+        // Losing access to the game ends the tickets too.
+        let alex_id = user_id(&library, "alex").await;
+        library.set_access(alex_id, &[]).await;
+        assert_eq!(
+            check(&library, &library.key, &for_alex[0].ticket)
+                .await
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            peers(&library, &alex, &build).await.status(),
+            StatusCode::NOT_FOUND
+        );
+
+        let gone = library
+            .depot
+            .send(
+                Request::delete("/api/v1/lan/peer")
+                    .header(header::AUTHORIZATION, format!("Bearer {}", library.key))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(gone.status(), StatusCode::NO_CONTENT);
+        let after: Vec<LanPeer> = body(peers(&library, &sam_desktop, &build).await).await;
+        assert!(after.is_empty());
+    }
+
+    #[tokio::test]
+    async fn refuses_addresses_outside_the_local_network() {
+        let library = library().await;
+        let mut public = registration(&[], "own_devices");
+        public["addresses"] = json!(["8.8.8.8"]);
+        let mut short = registration(&[], "own_devices");
+        short["fingerprint"] = json!("ab12");
+        for value in [public, short] {
+            let response = library
+                .depot
+                .send(json_with_key(
+                    Method::PUT,
+                    "/api/v1/lan/peer",
+                    &library.key,
+                    &value,
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    }
+}

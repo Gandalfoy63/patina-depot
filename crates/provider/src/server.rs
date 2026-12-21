@@ -37,6 +37,7 @@ pub fn router(state: AppState) -> Router {
     let limited = Router::new()
         .merge(routes::client::router())
         .merge(routes::requests::client_router())
+        .merge(routes::lan::router())
         .nest(
             "/admin",
             routes::admin::router()

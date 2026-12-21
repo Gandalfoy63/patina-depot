@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO lan_tickets (ticket_hash, requester_key_id, peer_key_id, build_id, expires_at)\n             VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "2974596ba9a82359b022b816224eae6774847160e6b0f894f5755297761ee9a5"
+}

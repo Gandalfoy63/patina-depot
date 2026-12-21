@@ -54,8 +54,8 @@ async fn me(State(state): State<AppState>, client: Client) -> ApiResult<Json<MeR
 
 /// One build the user may download.
 #[derive(Debug, Clone)]
-struct VisibleBuild {
-    id: String,
+pub(crate) struct VisibleBuild {
+    pub(crate) id: String,
     family_id: String,
     title: String,
     platform: String,
@@ -91,7 +91,7 @@ impl VisibleBuild {
 
 /// Every build the user may download: ready, present, fully hashed, and of a
 /// game the user was given (or all games). One game when `family_id` is set.
-async fn visible_builds(
+pub(crate) async fn visible_builds(
     pool: &sqlx::SqlitePool,
     user_id: i64,
     family_id: Option<&str>,

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO lan_peer_builds (key_id, build_id) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "a0e17d29ba34904e7b0634cd23841cf1a6be9316a82e50d9ebfb625a3c1b1f80"
+}

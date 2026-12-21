@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.build_id, t.expires_at, k.user_id AS requester_user_id\n           FROM lan_tickets t\n           JOIN client_keys k ON k.id = t.requester_key_id AND k.revoked_at IS NULL\n           JOIN users u ON u.id = k.user_id AND u.disabled_at IS NULL\n           WHERE t.ticket_hash = ? AND t.peer_key_id = ? AND t.expires_at >= ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "build_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lan_tickets",
+            "name": "build_id"
+          }
+        }
+      },
+      {
+        "name": "expires_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lan_tickets",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "name": "requester_user_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "client_keys",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a563d2ebb29bd9d376e53679004109ecb98f015286cf424712baa1d485f83e94"
+}

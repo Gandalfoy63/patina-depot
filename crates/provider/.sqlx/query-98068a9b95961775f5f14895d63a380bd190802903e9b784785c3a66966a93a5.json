@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.key_id, p.user_id, p.addresses, p.port, p.fingerprint, p.scope\n           FROM lan_peers p\n           JOIN lan_peer_builds b ON b.key_id = p.key_id AND b.build_id = ?\n           JOIN client_keys k ON k.id = p.key_id AND k.revoked_at IS NULL\n           JOIN users u ON u.id = p.user_id AND u.disabled_at IS NULL\n           WHERE p.key_id != ? AND p.updated_at >= ?\n           ORDER BY p.updated_at DESC\n           LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "key_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lan_peers",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lan_peers",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "addresses",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lan_peers",
+            "name": "addresses"
+          }
+        }
+      },
+      {
+        "name": "port",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lan_peers",
+            "name": "port"
+          }
+        }
+      },
+      {
+        "name": "fingerprint",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lan_peers",
+            "name": "fingerprint"
+          }
+        }
+      },
+      {
+        "name": "scope",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lan_peers",
+            "name": "scope"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "98068a9b95961775f5f14895d63a380bd190802903e9b784785c3a66966a93a5"
+}
