@@ -32,6 +32,8 @@ pub struct Inner {
     pub live: crate::live::Hub,
     /// Searching and downloading, when configured.
     pub acquisition: Option<Arc<crate::acquire::pipeline::Acquisition>>,
+    /// Whether the Discord bot is signed in now.
+    pub discord_bot_connected: std::sync::atomic::AtomicBool,
 }
 
 impl std::ops::Deref for AppState {
@@ -78,6 +80,7 @@ impl AppState {
             import_activity: ImportActivity::default(),
             dat_matches: DatMatches::default(),
             live: crate::live::Hub::default(),
+            discord_bot_connected: std::sync::atomic::AtomicBool::new(false),
             acquisition,
         }))
     }

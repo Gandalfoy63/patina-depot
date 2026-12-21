@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"count!: i64\" FROM users u\n           WHERE u.disabled_at IS NULL AND u.can_see_all_games = 0\n             AND NOT EXISTS (SELECT 1 FROM user_games g WHERE g.user_id = u.id AND g.game_id = ?)",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "97238f062b586be2c180d7576a573106c9b02453e3521c30e0b2e5c1831d5eda"
+}

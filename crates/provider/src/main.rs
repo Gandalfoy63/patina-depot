@@ -12,6 +12,7 @@ mod auth;
 mod backup;
 mod config;
 mod db;
+mod discord_bot;
 mod error;
 mod health;
 mod i18n;

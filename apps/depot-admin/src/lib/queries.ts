@@ -16,6 +16,7 @@ export const keys = {
   challenges: ["challenges"] as const,
   challengeGames: ["challenges", "games"] as const,
   discord: ["discord"] as const,
+  discordBot: ["discord", "bot"] as const,
   storage: ["storage"] as const,
   requests: ["requests"] as const,
   acquisition: ["acquisition"] as const,

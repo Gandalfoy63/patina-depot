@@ -175,8 +175,24 @@ async fn depot(
     _client: Client,
     Query(query): Query<YearQuery>,
 ) -> ApiResult<Json<DepotRecap>> {
-    let (start, end) = checked_year(query.year)?;
-    let pool = &state.pool;
+    checked_year(query.year)?;
+    Ok(Json(depot_recap(&state.pool, query.year).await?))
+}
+
+/// The latest year whose recap is open: this year from December, else last year.
+pub(crate) fn latest_open_year(now: i64) -> i32 {
+    let year = i32::try_from(patina_core::dates::civil_from_unix(now).0).unwrap_or(i32::MAX);
+    if is_recap_open(year, now) {
+        year
+    } else {
+        year.saturating_sub(1)
+    }
+}
+
+/// The Depot's year, counting only people who share their stats with the
+/// whole community. Also posted by the Discord bot.
+pub(crate) async fn depot_recap(pool: &SqlitePool, year: i32) -> ApiResult<DepotRecap> {
+    let (start, end) = year_bounds(year);
     let profiles = sqlx::query!("SELECT user_id, stats_visibility FROM profiles")
         .fetch_all(pool)
         .await?;
@@ -320,8 +336,8 @@ async fn depot(
     )
     .fetch_one(pool)
     .await?;
-    Ok(Json(DepotRecap {
-        year: query.year,
+    Ok(DepotRecap {
+        year,
         total_minutes,
         players,
         most_played: top_games(games.into_values().collect()),
@@ -329,5 +345,5 @@ async fn depot(
         played_together,
         new_games: u32::try_from(new_games).unwrap_or(u32::MAX),
         requests_fulfilled: u32::try_from(requests_fulfilled).unwrap_or(u32::MAX),
-    }))
+    })
 }

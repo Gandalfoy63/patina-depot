@@ -12,6 +12,8 @@ name = "patina-depot"
 path = "src/main.rs"
 
 [dependencies]
+poise.workspace = true
+serenity.workspace = true
 fluent-bundle.workspace = true
 unic-langid.workspace = true
 mdns-sd.workspace = true

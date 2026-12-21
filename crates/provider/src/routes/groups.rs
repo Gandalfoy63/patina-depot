@@ -150,7 +150,7 @@ pub(super) async fn group_changed(
     Ok(())
 }
 
-pub(super) async fn names(pool: &SqlitePool) -> ApiResult<HashMap<i64, String>> {
+pub(crate) async fn names(pool: &SqlitePool) -> ApiResult<HashMap<i64, String>> {
     Ok(active_users(pool)
         .await?
         .into_iter()

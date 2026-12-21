@@ -52,6 +52,8 @@ const DOWNLOADS_PATH_MAP: &str = "PATINA_DEPOT_DOWNLOADS_PATH_MAP";
 const DISCORD_CLIENT_ID: &str = "PATINA_DEPOT_DISCORD_CLIENT_ID";
 const DISCORD_CLIENT_SECRET: &str = "PATINA_DEPOT_DISCORD_CLIENT_SECRET";
 const DISCORD_CLIENT_SECRET_FILE: &str = "PATINA_DEPOT_DISCORD_CLIENT_SECRET_FILE";
+const DISCORD_BOT_TOKEN: &str = "PATINA_DEPOT_DISCORD_BOT_TOKEN";
+const DISCORD_BOT_TOKEN_FILE: &str = "PATINA_DEPOT_DISCORD_BOT_TOKEN_FILE";
 const DISCORD_API: &str = "https://discord.com/api/v10";
 const DISCORD_AUTHORIZE: &str = "https://discord.com/oauth2/authorize";
 /// Discord ids are snowflakes: up to 20 digits.
@@ -86,6 +88,8 @@ pub struct Config {
     pub acquisition: Option<AcquisitionConfig>,
     /// Signing in with Discord; off unless both are set, with a public URL.
     pub discord: Option<DiscordConfig>,
+    /// The Discord bot's token; the bot runs only when it is set.
+    pub discord_bot_token: Option<Secret>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -648,6 +652,9 @@ impl Config {
             read_acquisition(&mut reader, import.is_some(), import_value.is_some());
 
         let discord = read_discord(&mut reader, public_url.is_some());
+        let discord_bot_token = reader
+            .secret(DISCORD_BOT_TOKEN, DISCORD_BOT_TOKEN_FILE)
+            .map(Secret::new);
 
         let Reader {
             missing, invalid, ..
@@ -674,6 +681,7 @@ impl Config {
                     import,
                     acquisition,
                     discord,
+                    discord_bot_token,
                 })
             }
             _ => Err(ConfigError { missing, invalid }),
@@ -739,6 +747,18 @@ mod tests {
         assert_eq!(config.log_filter, DEFAULT_LOG_FILTER);
         assert_eq!(config.launcher_url(), "https://127.0.0.1:8787");
         assert!(config.storage_paths.is_empty());
+    }
+
+    #[test]
+    fn the_bot_token_is_optional_and_never_printed() {
+        let config = Config::from_lookup(lookup_from(&with(&[]))).unwrap();
+        assert!(config.discord_bot_token.is_none());
+        let config =
+            Config::from_lookup(lookup_from(&with(&[(DISCORD_BOT_TOKEN, "fake-bot-token")])))
+                .unwrap();
+        let token = config.discord_bot_token.unwrap();
+        assert_eq!(token.expose(), "fake-bot-token");
+        assert!(!format!("{token:?}").contains("fake-bot-token"));
     }
 
     #[test]

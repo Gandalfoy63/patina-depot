@@ -1,0 +1,100 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: i64\", kind, user_id, game_key, game_title AS title, depot_game_id,\n                  COALESCE(minutes, 0) AS \"minutes!: i64\",\n                  COALESCE(ended_at, created_at) AS \"settled_at!: i64\"\n           FROM activity WHERE id > ? ORDER BY id LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "game_title"
+          }
+        }
+      },
+      {
+        "name": "depot_game_id",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "activity",
+            "name": "depot_game_id"
+          }
+        }
+      },
+      {
+        "name": "minutes!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "settled_at!: i64",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "3462c047a4076a7ad4732aa0253a032a125f18affec660632210736268b76abe"
+}

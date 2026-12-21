@@ -59,6 +59,7 @@ impl Depot {
             import: None,
             acquisition: None,
             discord,
+            discord_bot_token: None,
         };
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
@@ -4464,6 +4465,61 @@ mod discord {
                 &json!({ "code": code, "verifier": verifier }),
             ))
             .await
+    }
+
+    #[tokio::test]
+    async fn the_owner_picks_the_bot_channels() {
+        use patina_core::discord::DiscordBotStatus;
+        let depot = depot().await;
+        let session = depot.sign_in().await;
+        let read = || async {
+            let status: DiscordBotStatus = body(
+                depot
+                    .send(admin_request(
+                        Method::GET,
+                        "/api/v1/admin/discord/bot",
+                        &session,
+                        None,
+                    ))
+                    .await,
+            )
+            .await;
+            status
+        };
+        let status = read().await;
+        assert!(!status.is_configured && !status.is_connected);
+        assert!(status.settings.new_games_channel.is_none());
+
+        let bad = json!({ "language": "fr", "new_games_channel": "#general" });
+        let response = depot
+            .send(admin_request(
+                Method::PUT,
+                "/api/v1/admin/discord/bot",
+                &session,
+                Some(&bad),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let good = json!({ "language": "fr", "new_games_channel": " 1093847562938475610 ", "recaps_channel": "" });
+        let response = depot
+            .send(admin_request(
+                Method::PUT,
+                "/api/v1/admin/discord/bot",
+                &session,
+                Some(&good),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let status = read().await;
+        assert_eq!(
+            status.settings.new_games_channel.as_deref(),
+            Some("1093847562938475610")
+        );
+        assert!(status.settings.recaps_channel.is_none());
+
+        // Clients never reach it.
+        let response = depot.send(get_request("/api/v1/admin/discord/bot")).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]

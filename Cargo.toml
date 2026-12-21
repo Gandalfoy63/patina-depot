@@ -59,6 +59,8 @@ rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs
 # rustls config (pinned certificate or platform verifier), with no bundled roots.
 tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["connect", "__rustls-tls"] }
 rustls-platform-verifier = "0.7.1"
+poise = { version = "0.7.1", default-features = false, features = ["cache"] }
+serenity = { version = "0.12.5", default-features = false, features = ["builder", "cache", "client", "gateway", "http", "model", "native_tls_backend", "utils"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "multipart", "query", "rustls", "stream"] }
 sevenz-rust2 = { version = "0.28.0", default-features = false }
 sha1 = "0.11.0"

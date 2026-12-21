@@ -12,8 +12,8 @@ use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use patina_core::discord::{
     ApproveDiscordRequest, CODE_LIFETIME_SECONDS, DiscordAccessRequest, DiscordAdmin,
-    DiscordExchange, DiscordKey, DiscordLoginInfo, DiscordLoginStatus, LOGIN_LIFETIME_SECONDS,
-    LOGIN_LINK_PREFIX, is_valid_token,
+    DiscordBotSettings, DiscordBotStatus, DiscordExchange, DiscordKey, DiscordLoginInfo,
+    DiscordLoginStatus, LOGIN_LIFETIME_SECONDS, LOGIN_LINK_PREFIX, is_valid_token,
 };
 use serde::Deserialize;
 
@@ -43,6 +43,7 @@ pub fn client_router() -> Router<AppState> {
 pub fn admin_router() -> Router<AppState> {
     Router::new()
         .route("/discord", get(admin_status))
+        .route("/discord/bot", get(bot_status).put(update_bot))
         .route("/discord/requests/{id}/approve", post(approve))
         .route("/discord/requests/{id}", delete(decline))
         .route("/users/{id}/discord", delete(unlink))
@@ -383,6 +384,46 @@ async fn admin_status(
         redirect_url: is_configured.then(|| redirect_url(&state)),
         requests,
     }))
+}
+
+async fn bot_status(
+    State(state): State<AppState>,
+    _owner: Owner,
+) -> ApiResult<Json<DiscordBotStatus>> {
+    Ok(Json(DiscordBotStatus {
+        is_configured: state.config.discord_bot_token.is_some(),
+        is_connected: state
+            .discord_bot_connected
+            .load(std::sync::atomic::Ordering::Relaxed),
+        settings: crate::discord_bot::load_settings(&state.pool).await?,
+    }))
+}
+
+/// Channels and the posting language; the bot reads them before each post.
+async fn update_bot(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Json(mut settings): Json<DiscordBotSettings>,
+) -> ApiResult<StatusCode> {
+    for channel in [
+        &mut settings.activity_channel,
+        &mut settings.played_together_channel,
+        &mut settings.new_games_channel,
+        &mut settings.requests_channel,
+        &mut settings.recaps_channel,
+    ] {
+        *channel = channel
+            .take()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+    }
+    if !settings.is_valid() {
+        return Err(ApiError::InvalidInput(
+            "A channel is a Discord channel id: digits only.".to_owned(),
+        ));
+    }
+    crate::discord_bot::save_settings(&state.pool, &settings).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn approve(

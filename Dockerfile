@@ -18,9 +18,10 @@ RUN pnpm --filter @patina/depot-admin build
 
 FROM rust:1.100.1-trixie AS server
 WORKDIR /src
-# aws-lc-rs builds its C library with cmake.
+# aws-lc-rs builds its C library with cmake. The Discord bot's TLS links
+# the system OpenSSL (see docs/decisions.md).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends cmake clang \
+    && apt-get install -y --no-install-recommends cmake clang libssl-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
 COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
 COPY crates crates
@@ -33,7 +34,7 @@ RUN cargo build --release --locked -p patina-provider \
 
 FROM debian:trixie-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates libssl3t64 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin patina \
     && mkdir -p /data /import && chown patina:patina /data /import

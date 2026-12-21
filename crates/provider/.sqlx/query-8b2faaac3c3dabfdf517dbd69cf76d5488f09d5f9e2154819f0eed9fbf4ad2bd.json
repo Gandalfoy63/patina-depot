@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT MAX(game_title) AS \"title!: String\",\n                  SUM(MIN(ended_at, ?3) - MAX(started_at, ?2)) AS \"seconds!: i64\"\n           FROM play_sessions s\n           WHERE user_id = ?1 AND ended_at > ?2 AND started_at < ?3\n             AND NOT EXISTS (SELECT 1 FROM hidden_games h\n                             WHERE h.user_id = ?1 AND h.game_key = s.game_key)\n           GROUP BY game_key ORDER BY 2 DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "title!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "seconds!: i64",
+        "ordinal": 1,
+        "type_info": "Float",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "8b2faaac3c3dabfdf517dbd69cf76d5488f09d5f9e2154819f0eed9fbf4ad2bd"
+}

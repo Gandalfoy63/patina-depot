@@ -1,8 +1,11 @@
+import type { BotLanguage } from "@patina/bindings/BotLanguage";
 import type { DepotUser } from "@patina/bindings/DepotUser";
 import type { DiscordAccessRequest } from "@patina/bindings/DiscordAccessRequest";
+import type { DiscordBotSettings } from "@patina/bindings/DiscordBotSettings";
+import type { DiscordBotStatus } from "@patina/bindings/DiscordBotStatus";
 import { Button, EmptyState, ErrorState, Field, Input, Select, Skeleton } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, LogIn, X } from "lucide-react";
+import { Check, CircleCheck, LogIn, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../i18n/I18n";
 import { api } from "../lib/api";
@@ -65,7 +68,125 @@ export function DiscordAccess() {
           )}
         </>
       )}
+      <BotSection />
     </>
+  );
+}
+
+const CHANNELS = [
+  "activity_channel",
+  "played_together_channel",
+  "new_games_channel",
+  "requests_channel",
+  "recaps_channel",
+] as const;
+
+/** The Discord bot: whether it runs, and where it posts. */
+function BotSection() {
+  const { t } = useI18n();
+  const errorMessage = useErrorMessage();
+  const bot = useQuery({ queryKey: keys.discordBot, queryFn: api.discordBot });
+  return (
+    <section
+      aria-labelledby="discord-bot"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id="discord-bot" className="text-lg font-semibold">
+          {t("discord-bot")}
+        </h2>
+        <p className="text-fg-muted">{t("discord-bot-description")}</p>
+      </div>
+      {bot.isPending && <Skeleton className="h-64" />}
+      {bot.isError && (
+        <ErrorState
+          title={t("discord-bot-error")}
+          message={errorMessage(bot.error)}
+          action={<Button onClick={() => void bot.refetch()}>{t("action-retry")}</Button>}
+        />
+      )}
+      {bot.isSuccess && !bot.data.is_configured && (
+        <p className="text-fg-muted">{t("discord-bot-not-configured")}</p>
+      )}
+      {bot.isSuccess && bot.data.is_configured && (
+        <BotForm key={JSON.stringify(bot.data.settings)} status={bot.data} />
+      )}
+    </section>
+  );
+}
+
+function BotForm({ status }: { status: DiscordBotStatus }) {
+  const { t } = useI18n();
+  const errorMessage = useErrorMessage();
+  const client = useQueryClient();
+  const [settings, setSettings] = useState<DiscordBotSettings>(status.settings);
+  const save = useMutation({
+    mutationFn: () => api.updateDiscordBot(settings),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.discordBot }),
+  });
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate();
+      }}
+    >
+      <p className="flex items-center gap-2" role="status">
+        {status.is_connected ? (
+          <CircleCheck size={16} className="text-success" aria-hidden />
+        ) : (
+          <TriangleAlert size={16} className="text-warning" aria-hidden />
+        )}
+        {t(status.is_connected ? "discord-bot-connected" : "discord-bot-disconnected")}
+      </p>
+      <Field label={t("discord-bot-language")}>
+        {(id) => (
+          <Select
+            id={id}
+            value={settings.language}
+            onChange={(value) => setSettings({ ...settings, language: value as BotLanguage })}
+            options={[
+              { value: "en", label: t("discord-bot-language-en") },
+              { value: "fr", label: t("discord-bot-language-fr") },
+            ]}
+          />
+        )}
+      </Field>
+      {CHANNELS.map((channel) => (
+        <Field
+          key={channel}
+          label={t(`discord-bot-${channel}`)}
+          description={t("discord-bot-channel-hint")}
+        >
+          {(id) => (
+            <Input
+              id={id}
+              inputMode="numeric"
+              value={settings[channel] ?? ""}
+              onChange={(event) =>
+                setSettings({ ...settings, [channel]: event.target.value || null })
+              }
+            />
+          )}
+        </Field>
+      ))}
+      <p className="text-fg-muted text-sm">{t("discord-bot-privacy")}</p>
+      <Button type="submit" variant="secondary" isLoading={save.isPending} className="self-start">
+        {t("action-save")}
+      </Button>
+      {save.isSuccess && (
+        <p role="status" className="flex items-center gap-2">
+          <CircleCheck size={16} className="text-success" aria-hidden />
+          {t("discord-bot-saved")}
+        </p>
+      )}
+      {save.isError && (
+        <p role="alert" className="text-danger">
+          {errorMessage(save.error)}
+        </p>
+      )}
+    </form>
   );
 }
 

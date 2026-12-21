@@ -1,0 +1,52 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id AS \"user_id!: i64\", game_key AS \"game_key!: String\",\n                  MAX(game_title) AS \"title!: String\",\n                  SUM(ended_at - started_at) AS \"seconds!: i64\"\n           FROM play_sessions\n           WHERE instr(lower(game_title), ?) > 0\n           GROUP BY user_id, game_key ORDER BY 4 DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play_sessions",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "game_key!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "play_sessions",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "seconds!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "13688ed2d16ae621c577d4aa1d9da594d174c4e645f126b3c8b891c66af072e1"
+}

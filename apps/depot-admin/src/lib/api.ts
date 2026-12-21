@@ -13,6 +13,8 @@ import type { DepotChallenge } from "@patina/bindings/DepotChallenge";
 import type { DepotSettings } from "@patina/bindings/DepotSettings";
 import type { DepotUser } from "@patina/bindings/DepotUser";
 import type { DiscordAdmin } from "@patina/bindings/DiscordAdmin";
+import type { DiscordBotSettings } from "@patina/bindings/DiscordBotSettings";
+import type { DiscordBotStatus } from "@patina/bindings/DiscordBotStatus";
 import type { ExecutableCandidate } from "@patina/bindings/ExecutableCandidate";
 import type { ImportInbox } from "@patina/bindings/ImportInbox";
 import type { ImportRequest } from "@patina/bindings/ImportRequest";
@@ -190,6 +192,9 @@ export const api = {
   dismissChatReport: (reportId: number) => request<void>("DELETE", `/chat/reports/${reportId}`),
   removeChatMessage: (messageId: number) => request<void>("DELETE", `/chat/messages/${messageId}`),
   discord: () => request<DiscordAdmin>("GET", "/discord"),
+  discordBot: () => request<DiscordBotStatus>("GET", "/discord/bot"),
+  updateDiscordBot: (settings: DiscordBotSettings) =>
+    request<void>("PUT", "/discord/bot", settings),
   approveDiscord: (requestId: number, approval: ApproveDiscordRequest) =>
     request<void>("POST", `/discord/requests/${requestId}/approve`, approval),
   declineDiscord: (requestId: number) => request<void>("DELETE", `/discord/requests/${requestId}`),

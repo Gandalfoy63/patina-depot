@@ -177,6 +177,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     tokio::spawn(routes::social::sweep_stale_presence(state.clone()));
     tokio::spawn(routes::feed::watch_new_games(state.clone()));
     tokio::spawn(routes::group_events::send_reminders(state.clone()));
+    crate::discord_bot::start(&state);
     let app = router(state).into_make_service_with_connect_info::<SocketAddr>();
 
     let handle = axum_server::Handle::new();
