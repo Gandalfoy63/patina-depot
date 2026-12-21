@@ -12,6 +12,7 @@ pub mod invites;
 pub mod lan;
 pub mod library;
 pub mod progress;
+pub mod public_profile;
 pub mod requests;
 pub mod saves;
 pub mod screenshots;

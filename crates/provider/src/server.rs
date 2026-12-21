@@ -44,6 +44,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::group_events::router())
         .merge(routes::progress::router())
         .merge(routes::challenges::client_router())
+        .merge(routes::public_profile::client_router())
         .merge(routes::compat::router())
         .merge(routes::chat::client_router())
         .merge(routes::invites::router())
@@ -66,7 +67,10 @@ pub fn router(state: AppState) -> Router {
         .nest("/admin", routes::imports::router(MAX_JSON_BODY_BYTES))
         .fallback(not_found);
 
-    let mut app = Router::new().nest("/api/v1", api).fallback(not_found);
+    let mut app = Router::new()
+        .nest("/api/v1", api)
+        .merge(routes::public_profile::page_router())
+        .fallback(not_found);
 
     if let Some(admin_dir) = &state.config.admin_dir {
         let index = admin_dir.join("index.html");

@@ -4116,6 +4116,117 @@ mod social {
         }
 
         #[tokio::test]
+        async fn public_pages_show_only_community_sections() {
+            use patina_core::social::{PublicLink, PublicLinkStatus};
+            let Members { depot, sam, .. } = members().await;
+            let page = |path: String| {
+                Request::builder()
+                    .uri(path)
+                    .header(header::ACCEPT_LANGUAGE, "fr-FR,fr;q=0.9")
+                    .body(Body::empty())
+                    .unwrap()
+            };
+            let status: PublicLinkStatus = body(
+                depot
+                    .send(client_request("/api/v1/social/public-link", &sam.secret))
+                    .await,
+            )
+            .await;
+            assert!(!status.is_on, "off by default");
+
+            let update =
+                json!({ "status_message": "<script>alert(1)</script>", "bio": "Retro fan" });
+            depot
+                .send(send_json(
+                    Method::PUT,
+                    "/api/v1/social/me",
+                    &sam.secret,
+                    Some(&update),
+                ))
+                .await;
+            let privacy = json!({
+                "profile": "community", "stats": "friends", "activity": "community",
+                "played_together": "community", "is_invisible": false,
+            });
+            depot
+                .send(send_json(
+                    Method::PUT,
+                    "/api/v1/social/privacy",
+                    &sam.secret,
+                    Some(&privacy),
+                ))
+                .await;
+            let link: PublicLink = body(
+                depot
+                    .send(send_json(
+                        Method::PUT,
+                        "/api/v1/social/public-link",
+                        &sam.secret,
+                        None,
+                    ))
+                    .await,
+            )
+            .await;
+            assert!(link.path.starts_with("/p/") && link.path.len() == 3 + 64);
+
+            let response = depot.send(page(link.path.clone())).await;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert!(response.headers().get(header::SET_COOKIE).is_none());
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+            let html = String::from_utf8(
+                axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap()
+                    .to_vec(),
+            )
+            .unwrap();
+            assert!(html.contains("Retro fan"));
+            assert!(html.contains("&lt;script&gt;"), "escaped");
+            assert!(!html.contains("<script>"));
+            assert!(!html.contains("Statistiques"), "stats are for friends only");
+            assert!(html.contains("lang=\"fr\""));
+
+            // A new link ends the old one; turning it off ends both.
+            let again: PublicLink = body(
+                depot
+                    .send(send_json(
+                        Method::PUT,
+                        "/api/v1/social/public-link",
+                        &sam.secret,
+                        None,
+                    ))
+                    .await,
+            )
+            .await;
+            assert_eq!(
+                depot.send(page(link.path)).await.status(),
+                StatusCode::NOT_FOUND
+            );
+            assert_eq!(
+                depot.send(page(again.path.clone())).await.status(),
+                StatusCode::OK
+            );
+            depot
+                .send(send_json(
+                    Method::DELETE,
+                    "/api/v1/social/public-link",
+                    &sam.secret,
+                    None,
+                ))
+                .await;
+            assert_eq!(
+                depot.send(page(again.path)).await.status(),
+                StatusCode::NOT_FOUND
+            );
+            assert_eq!(
+                depot.send(page("/p/nope".to_owned())).await.status(),
+                StatusCode::NOT_FOUND
+            );
+            let css = depot.send(page("/p/style.css".to_owned())).await;
+            assert_eq!(css.status(), StatusCode::OK);
+        }
+
+        #[tokio::test]
         async fn the_banner_comes_from_the_group_games() {
             let Members { depot, sam, .. } = members().await;
             let created = json!({ "name": "Retro", "description": "", "banner_game_key": null });

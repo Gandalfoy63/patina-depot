@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"count!: i64\" FROM game_progress p\n           WHERE p.user_id = ?1 AND p.beaten_at IS NOT NULL\n             AND NOT EXISTS (SELECT 1 FROM hidden_games h\n                             WHERE h.user_id = ?1 AND h.game_key = p.game_key)",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c47f2b903e3fbd73b5f42fc066d3ffb9687020dd7538f09712af357af2816daa"
+}

@@ -38,6 +38,14 @@ pub const DISCORD_LOGIN: Policy = Policy {
     lockout: Duration::from_secs(15 * 60),
 };
 
+/// Public profile page views per address, found or not: plenty for people,
+/// far too few to guess a 256-bit link.
+pub const PUBLIC_PAGES: Policy = Policy {
+    max_failures: 120,
+    window: Duration::from_secs(15 * 60),
+    lockout: Duration::from_secs(15 * 60),
+};
+
 /// Above this many tracked addresses, stale entries are dropped.
 const PRUNE_ABOVE: usize = 10_000;
 
@@ -97,7 +105,7 @@ impl Limiter {
             entry.locked_until = Some(now + self.policy.lockout);
             entry.failures = 0;
             entry.window_start = now;
-            tracing::warn!(%address, "too many failed sign-ins, address locked out");
+            tracing::warn!(%address, "address reached its limit and is locked out for a while");
         }
     }
 

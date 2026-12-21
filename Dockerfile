@@ -24,6 +24,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
 COPY crates crates
+# The public profile page builds its stylesheet from the design tokens.
+COPY packages/ui/src/tokens.css packages/ui/src/tokens.css
 # Queries are checked against the committed .sqlx data, without a database.
 ENV SQLX_OFFLINE=true
 RUN cargo build --release --locked -p patina-provider \

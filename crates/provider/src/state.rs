@@ -24,6 +24,7 @@ pub struct Inner {
     pub owner_limiter: Limiter,
     pub key_limiter: Limiter,
     pub discord_limiter: Limiter,
+    pub public_page_limiter: Limiter,
     pub downloads: DownloadBudget,
     pub library: LibraryActivity,
     pub import_activity: ImportActivity,
@@ -67,6 +68,7 @@ impl AppState {
             owner_limiter: Limiter::new(limiter::OWNER_LOGIN),
             key_limiter: Limiter::new(key_policy),
             discord_limiter: Limiter::new(limiter::DISCORD_LOGIN),
+            public_page_limiter: Limiter::new(limiter::PUBLIC_PAGES),
             downloads: DownloadBudget::new(if access_mode == AccessMode::Public {
                 limiter::DOWNLOADS_PUBLIC
             } else {

@@ -14,6 +14,7 @@ mod config;
 mod db;
 mod error;
 mod health;
+mod i18n;
 mod imports;
 mod library;
 mod live;

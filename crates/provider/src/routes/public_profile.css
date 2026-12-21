@@ -1,0 +1,69 @@
+/* The public profile page. Colours are the raw scales from
+   packages/ui/src/tokens.css, prepended at build time. */
+body {
+  margin: 0;
+  background: var(--navy-950);
+  color: var(--navy-100);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 32px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+h1 {
+  font-size: 1.728rem;
+  font-weight: 600;
+  margin: 0;
+}
+h2 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin: 16px 0 8px;
+}
+p {
+  margin: 0;
+}
+section {
+  background: var(--navy-900);
+  border: 1px solid var(--navy-800);
+  border-radius: 8px;
+  padding: 16px;
+}
+.muted {
+  color: var(--navy-300);
+}
+.status {
+  font-weight: 600;
+}
+.bio {
+  white-space: pre-line;
+  margin-top: 8px;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-variant-numeric: tabular-nums;
+}
+.games li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+  border-top: 1px solid var(--navy-800);
+  font-variant-numeric: tabular-nums;
+}
+footer {
+  font-size: 12px;
+}

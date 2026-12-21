@@ -57,8 +57,8 @@ pub(crate) fn visibility(value: &str) -> Visibility {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ProfileRow {
-    status_message: String,
-    bio: String,
+    pub(crate) status_message: String,
+    pub(crate) bio: String,
     pub(crate) privacy: PrivacySettings,
 }
 
@@ -90,7 +90,7 @@ async fn profile_rows(pool: &SqlitePool) -> ApiResult<HashMap<i64, ProfileRow>> 
         .collect())
 }
 
-async fn profile_row(pool: &SqlitePool, user_id: i64) -> ApiResult<ProfileRow> {
+pub(crate) async fn profile_row(pool: &SqlitePool, user_id: i64) -> ApiResult<ProfileRow> {
     Ok(profile_rows(pool)
         .await?
         .remove(&user_id)
@@ -298,9 +298,9 @@ impl Directory {
 
 pub(crate) struct UserRow {
     pub(crate) id: i64,
-    username: String,
+    pub(crate) username: String,
     pub(crate) display_name: String,
-    created_at: i64,
+    pub(crate) created_at: i64,
 }
 
 pub(crate) async fn active_users(pool: &SqlitePool) -> ApiResult<Vec<UserRow>> {
@@ -312,7 +312,7 @@ pub(crate) async fn active_users(pool: &SqlitePool) -> ApiResult<Vec<UserRow>> {
     .await?)
 }
 
-async fn active_user(pool: &SqlitePool, user_id: i64) -> ApiResult<UserRow> {
+pub(crate) async fn active_user(pool: &SqlitePool, user_id: i64) -> ApiResult<UserRow> {
     sqlx::query_as!(
         UserRow,
         "SELECT id, username, display_name, created_at FROM users WHERE id = ? AND disabled_at IS NULL",
@@ -353,7 +353,7 @@ async fn people(State(state): State<AppState>, client: Client) -> ApiResult<Json
 }
 
 /// Playtime and recent games from the Depot's sessions, without hidden games.
-async fn stats(pool: &SqlitePool, user_id: i64) -> ApiResult<ProfileStats> {
+pub(crate) async fn stats(pool: &SqlitePool, user_id: i64) -> ApiResult<ProfileStats> {
     let totals = sqlx::query!(
         r#"SELECT COALESCE(SUM(ended_at - started_at), 0) AS "seconds!: i64",
                   COUNT(DISTINCT game_key) AS "games!: i64"

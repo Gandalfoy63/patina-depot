@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO public_links (user_id, token_hash, created_at) VALUES (?, ?, ?)\n         ON CONFLICT (user_id) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "1a05bff6c281a69a3243e50471846f592cdfc54a6f9323d9d34fecc169cab1a4"
+}
