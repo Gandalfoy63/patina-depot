@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE games SET folder = ?, build_key = ?, is_missing = 0, updated_at = ?,\n                 version = CASE WHEN is_version_manual = 0 AND ? IS NOT NULL THEN ? ELSE version END\n             WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "f9778ea1e3b587fbecddb49d434c25df579f37bf1a71ee795043be8d0b38c917"
+}

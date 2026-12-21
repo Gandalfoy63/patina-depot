@@ -250,7 +250,8 @@ async fn update_access(
     for game_id in &request.game_ids {
         // Unknown ids are ignored rather than stored.
         sqlx::query!(
-            "INSERT OR IGNORE INTO user_games (user_id, game_id) SELECT ?, id FROM games WHERE id = ? AND kind = 'game'",
+            "INSERT OR IGNORE INTO user_games (user_id, game_id)
+             SELECT DISTINCT ?, family_id FROM games WHERE family_id = ? AND kind = 'game'",
             user_id,
             game_id
         )

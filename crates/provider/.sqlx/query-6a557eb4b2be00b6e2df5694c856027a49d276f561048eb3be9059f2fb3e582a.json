@@ -1,0 +1,47 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.family_id AS \"id!\", MAX(g.title) AS \"title!: String\", MAX(g.platform) AS \"platform!: String\",\n                  COUNT(DISTINCT d.user_id) AS \"downloaders!: i64\"\n           FROM downloads d JOIN games g ON g.id = d.game_id\n           WHERE d.requested_at >= ? AND g.kind = 'game'\n           GROUP BY g.family_id ORDER BY 4 DESC, g.title LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "family_id"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "platform!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "downloaders!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6a557eb4b2be00b6e2df5694c856027a49d276f561048eb3be9059f2fb3e582a"
+}

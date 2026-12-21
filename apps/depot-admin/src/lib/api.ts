@@ -135,6 +135,7 @@ export const api = {
   scan: () => request<void>("POST", "/library/scan"),
   games: () => request<AdminGame[]>("GET", "/games"),
   systemFiles: () => request<AdminSystemFile[]>("GET", "/system-files"),
+  deleteBuild: (gameId: string) => request<void>("DELETE", `/games/${gameId}`),
   updateGame: (gameId: string, change: Partial<UpdateGameRequest>) =>
     request<AdminGame>("PATCH", `/games/${encodeURIComponent(gameId)}`, {
       title: null,

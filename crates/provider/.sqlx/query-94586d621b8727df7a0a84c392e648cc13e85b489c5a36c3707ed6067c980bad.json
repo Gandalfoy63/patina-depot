@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.id AS \"id!\", g.title, g.platform, g.format, g.version, g.status, g.match_kind,\n                  g.is_missing AS \"is_missing: bool\", g.executable, g.arguments, g.setup,\n                  g.storage_path, g.folder, g.added_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\",\n                  COUNT(f.path) AS \"file_count!: i64\",\n                  COUNT(f.blake3) AS \"hashed_count!: i64\"\n           FROM games g LEFT JOIN game_files f ON f.game_id = g.id\n           WHERE (?1 IS NULL OR g.id = ?1) AND g.kind = 'game'\n           GROUP BY g.id\n           ORDER BY g.status = 'ready', g.title COLLATE NOCASE",
+  "query": "SELECT g.id AS \"id!\", g.family_id, g.title, g.platform, g.format, g.version, g.status, g.match_kind,\n                  g.is_missing AS \"is_missing: bool\", g.executable, g.arguments, g.setup,\n                  g.storage_path, g.folder, g.added_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\",\n                  COUNT(f.path) AS \"file_count!: i64\",\n                  COUNT(f.blake3) AS \"hashed_count!: i64\"\n           FROM games g LEFT JOIN game_files f ON f.game_id = g.id\n           WHERE g.kind = 'game'\n             AND (?1 IS NULL OR g.family_id = (SELECT family_id FROM games WHERE id = ?1))\n           GROUP BY g.id\n           ORDER BY g.status = 'ready', g.title COLLATE NOCASE, g.added_at DESC",
   "describe": {
     "columns": [
       {
@@ -15,8 +15,19 @@
         }
       },
       {
-        "name": "title",
+        "name": "family_id",
         "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "family_id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "platform",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "format",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "version",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +71,7 @@
       },
       {
         "name": "status",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +82,7 @@
       },
       {
         "name": "match_kind",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +93,7 @@
       },
       {
         "name": "is_missing: bool",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +104,7 @@
       },
       {
         "name": "executable",
-        "ordinal": 8,
+        "ordinal": 9,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -104,7 +115,7 @@
       },
       {
         "name": "arguments",
-        "ordinal": 9,
+        "ordinal": 10,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -115,7 +126,7 @@
       },
       {
         "name": "setup",
-        "ordinal": 10,
+        "ordinal": 11,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -126,7 +137,7 @@
       },
       {
         "name": "storage_path",
-        "ordinal": 11,
+        "ordinal": 12,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -137,7 +148,7 @@
       },
       {
         "name": "folder",
-        "ordinal": 12,
+        "ordinal": 13,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -148,7 +159,7 @@
       },
       {
         "name": "added_at",
-        "ordinal": 13,
+        "ordinal": 14,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -159,19 +170,19 @@
       },
       {
         "name": "size_bytes!: i64",
-        "ordinal": 14,
-        "type_info": "Integer",
-        "origin": "Expression"
-      },
-      {
-        "name": "file_count!: i64",
         "ordinal": 15,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
-        "name": "hashed_count!: i64",
+        "name": "file_count!: i64",
         "ordinal": 16,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "hashed_count!: i64",
+        "ordinal": 17,
         "type_info": "Integer",
         "origin": "Expression"
       }
@@ -180,6 +191,7 @@
       "Right": 1
     },
     "nullable": [
+      false,
       false,
       false,
       false,
@@ -199,5 +211,5 @@
       false
     ]
   },
-  "hash": "a7a957aee9bdd8f8d3e5750c81e37f35ec3ba50aadf2b0ea2661b3363fd4edd4"
+  "hash": "94586d621b8727df7a0a84c392e648cc13e85b489c5a36c3707ed6067c980bad"
 }

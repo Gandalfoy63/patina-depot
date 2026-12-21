@@ -19,9 +19,12 @@ import {
   CircleCheck,
   Cpu,
   Gamepad2,
+  History,
+  Layers,
   LoaderCircle,
   Pencil,
   Search,
+  Trash2,
   TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
@@ -49,6 +52,7 @@ export function Games() {
   const filter: Filter = FILTERS.includes(filterParam as Filter) ? (filterParam as Filter) : "all";
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const games = useQuery({ queryKey: keys.games, queryFn: api.games });
 
   const setFilter = (next: Filter) =>
@@ -58,6 +62,7 @@ export function Games() {
     (game) => matchesFilter(game, filter) && game.title.toLocaleLowerCase().includes(needle),
   );
   const editing = games.data?.find((game) => game.id === editingId) ?? null;
+  const deleting = games.data?.find((game) => game.id === deletingId) ?? null;
 
   return (
     <>
@@ -115,11 +120,17 @@ export function Games() {
       {visible.length > 0 && (
         <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
           {visible.map((game) => (
-            <GameRow key={game.id} game={game} onEdit={() => setEditingId(game.id)} />
+            <GameRow
+              key={game.id}
+              game={game}
+              onEdit={() => setEditingId(game.id)}
+              onDelete={() => setDeletingId(game.id)}
+            />
           ))}
         </ul>
       )}
       {editing && <GameEditor key={editing.id} game={editing} onClose={() => setEditingId(null)} />}
+      {deleting && <DeleteBuildDialog game={deleting} onClose={() => setDeletingId(null)} />}
       <SystemFiles />
     </>
   );
@@ -190,9 +201,18 @@ function SystemFileRow({ file }: { file: AdminSystemFile }) {
   );
 }
 
-function GameRow({ game, onEdit }: { game: AdminGame; onEdit: () => void }) {
+function GameRow({
+  game,
+  onEdit,
+  onDelete,
+}: {
+  game: AdminGame;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
   const { t, locale } = useI18n();
   const isHashing = game.hashed_count < game.file_count;
+  const isPreviousBuild = game.build_count > 1 && !game.is_current_build;
   return (
     <li className="flex items-center gap-4 px-4 py-3">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -220,10 +240,68 @@ function GameRow({ game, onEdit }: { game: AdminGame; onEdit: () => void }) {
           {t("game-ready")}
         </Badge>
       )}
+      {game.build_count > 1 &&
+        (game.is_current_build ? (
+          <Badge tone="info" icon={Layers}>
+            {t("build-current")}
+          </Badge>
+        ) : (
+          <Badge icon={History}>{t("build-previous")}</Badge>
+        ))}
+      {isPreviousBuild && (
+        <Button size="sm" variant="ghost" icon={Trash2} onClick={onDelete}>
+          {t("action-delete")}
+        </Button>
+      )}
       <Button size="sm" icon={Pencil} onClick={onEdit}>
         {t("action-edit")}
       </Button>
     </li>
+  );
+}
+
+/** Deletes a previous build's files from the Depot's storage, after asking. */
+function DeleteBuildDialog({ game, onClose }: { game: AdminGame; onClose: () => void }) {
+  const { t } = useI18n();
+  const errorMessage = useErrorMessage();
+  const client = useQueryClient();
+  const remove = useMutation({
+    mutationFn: () => api.deleteBuild(game.id),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.games });
+      onClose();
+    },
+  });
+  return (
+    <Dialog
+      isOpen
+      title={t("delete-build-title", { title: game.title, version: game.version ?? "" })}
+      closeLabel={t("action-close")}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" data-autofocus onClick={onClose}>
+            {t("action-cancel")}
+          </Button>
+          <Button
+            variant="danger"
+            icon={Trash2}
+            isLoading={remove.isPending}
+            onClick={() => remove.mutate()}
+          >
+            {t("action-delete")}
+          </Button>
+        </>
+      }
+    >
+      <p>{t("delete-build-description")}</p>
+      <p className="mt-2 truncate font-mono text-fg-subtle text-xs">{game.location}</p>
+      {remove.isError && (
+        <p role="alert" className="mt-4 text-danger">
+          {errorMessage(remove.error)}
+        </p>
+      )}
+    </Dialog>
   );
 }
 

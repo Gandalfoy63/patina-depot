@@ -1,5 +1,6 @@
 //! Launcher endpoints, behind a client key.
 
+use std::collections::HashMap;
 use std::time::Instant;
 
 use axum::extract::{Path, Query, Request, State};
@@ -8,8 +9,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::api::{
-    DepotGame, DepotGameDetail, DepotGameFile, DepotSystemFile, DepotSystemFileDetail, MeResponse,
-    SetupReportRequest,
+    DepotBuild, DepotGame, DepotGameDetail, DepotGameFile, DepotSystemFile, DepotSystemFileDetail,
+    MeResponse, SetupReportRequest,
 };
 use patina_core::manifest::{LaunchManifest, SetupManifest};
 use patina_core::system::SystemFileKind;
@@ -20,7 +21,7 @@ use tower_http::services::ServeFile;
 use crate::auth::Client;
 use crate::db::{self, now_seconds};
 use crate::error::{ApiError, ApiResult};
-use crate::library;
+use crate::library::{self, versions};
 use crate::state::AppState;
 
 pub const CHECKSUM_HEADER: &str = "x-patina-blake3";
@@ -50,38 +51,124 @@ async fn me(State(state): State<AppState>, client: Client) -> ApiResult<Json<MeR
     }))
 }
 
-/// Every game the user may see, in one query: the same rules as
-/// `library::is_visible`.
-async fn visible_games(pool: &sqlx::SqlitePool, user_id: i64) -> ApiResult<Vec<DepotGame>> {
+/// One build the user may download.
+#[derive(Debug, Clone)]
+struct VisibleBuild {
+    id: String,
+    family_id: String,
+    title: String,
+    platform: String,
+    format: String,
+    version: Option<String>,
+    has_setup: bool,
+    size_bytes: i64,
+    file_count: i64,
+    added_at: i64,
+    updated_at: i64,
+}
+
+impl VisibleBuild {
+    fn order_key(&self) -> (Option<&str>, i64) {
+        (self.version.as_deref(), self.added_at)
+    }
+
+    fn to_game(&self) -> DepotGame {
+        DepotGame {
+            id: self.family_id.clone(),
+            build_id: self.id.clone(),
+            title: self.title.clone(),
+            platform: library::parse_platform(&self.platform),
+            format: self.format.clone(),
+            version: self.version.clone(),
+            size_bytes: self.size_bytes,
+            file_count: u32::try_from(self.file_count).unwrap_or(u32::MAX),
+            has_setup: self.has_setup,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+/// Every build the user may download: ready, present, fully hashed, and of a
+/// game the user was given (or all games). One game when `family_id` is set.
+async fn visible_builds(
+    pool: &sqlx::SqlitePool,
+    user_id: i64,
+    family_id: Option<&str>,
+) -> ApiResult<Vec<VisibleBuild>> {
     let rows = sqlx::query!(
-        r#"SELECT g.id AS "id!", g.title, g.platform, g.format, g.version, g.setup, g.updated_at,
+        r#"SELECT g.id AS "id!", g.family_id, g.title, g.platform, g.format, g.version, g.setup,
+                  g.added_at, g.updated_at,
                   COALESCE(SUM(f.size_bytes), 0) AS "size_bytes!: i64", COUNT(f.path) AS "file_count!: i64"
-           FROM games g JOIN users u ON u.id = ?
+           FROM games g JOIN users u ON u.id = ?1
            JOIN game_files f ON f.game_id = g.id
            WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0
+             AND (?2 IS NULL OR g.family_id = ?2)
              AND NOT EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = g.id AND h.blake3 IS NULL)
              AND (u.can_see_all_games = 1
-                  OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.id))
-           GROUP BY g.id
-           ORDER BY g.title COLLATE NOCASE"#,
-        user_id
+                  OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.family_id))
+           GROUP BY g.id"#,
+        user_id,
+        family_id
     )
     .fetch_all(pool)
     .await?;
     Ok(rows
         .into_iter()
-        .map(|row| DepotGame {
+        .map(|row| VisibleBuild {
             id: row.id,
+            family_id: row.family_id,
             title: row.title,
-            platform: library::parse_platform(&row.platform),
+            platform: row.platform,
             format: row.format,
             version: row.version,
-            size_bytes: row.size_bytes,
-            file_count: u32::try_from(row.file_count).unwrap_or(u32::MAX),
             has_setup: row.setup.is_some(),
+            size_bytes: row.size_bytes,
+            file_count: row.file_count,
+            added_at: row.added_at,
             updated_at: row.updated_at,
         })
         .collect())
+}
+
+/// Builds of one game, newest first.
+fn newest_first(mut builds: Vec<VisibleBuild>) -> Vec<VisibleBuild> {
+    builds.sort_by(|left, right| versions::compare_builds(right.order_key(), left.order_key()));
+    builds
+}
+
+/// Every game the user may see, each as its newest build, by title.
+async fn visible_games(pool: &sqlx::SqlitePool, user_id: i64) -> ApiResult<Vec<DepotGame>> {
+    let mut families: HashMap<String, Vec<VisibleBuild>> = HashMap::new();
+    for build in visible_builds(pool, user_id, None).await? {
+        families
+            .entry(build.family_id.clone())
+            .or_default()
+            .push(build);
+    }
+    let mut games: Vec<DepotGame> = families
+        .into_values()
+        .filter_map(|builds| newest_first(builds).first().map(VisibleBuild::to_game))
+        .collect();
+    games.sort_by_cached_key(|game| game.title.to_lowercase());
+    Ok(games)
+}
+
+/// The build to serve: the one asked for, else the newest, with every build
+/// of the game newest first. Not found when the user may not see it.
+async fn resolve_build(
+    pool: &sqlx::SqlitePool,
+    user_id: i64,
+    family_id: &str,
+    build_id: Option<&str>,
+) -> ApiResult<(VisibleBuild, Vec<VisibleBuild>)> {
+    let builds = newest_first(visible_builds(pool, user_id, Some(family_id)).await?);
+    let chosen = match build_id {
+        Some(build_id) => builds.iter().find(|build| build.id == build_id),
+        None => builds.first(),
+    }
+    .cloned()
+    .ok_or(ApiError::NotFound)?;
+    Ok((chosen, builds))
 }
 
 async fn list_games(
@@ -91,33 +178,39 @@ async fn list_games(
     Ok(Json(visible_games(&state.pool, client.user_id).await?))
 }
 
+#[derive(Debug, Deserialize)]
+struct BuildQuery {
+    build: Option<String>,
+}
+
 async fn game_detail(
     State(state): State<AppState>,
     client: Client,
     Path(game_id): Path<String>,
+    Query(query): Query<BuildQuery>,
 ) -> ApiResult<Json<DepotGameDetail>> {
-    if !library::is_visible(&state.pool, client.user_id, &game_id).await? {
-        return Err(ApiError::NotFound);
-    }
-    let game = visible_games(&state.pool, client.user_id)
-        .await?
-        .into_iter()
-        .find(|game| game.id == game_id)
-        .ok_or(ApiError::NotFound)?;
+    let (build, builds) = resolve_build(
+        &state.pool,
+        client.user_id,
+        &game_id,
+        query.build.as_deref(),
+    )
+    .await?;
     let row = sqlx::query!(
         "SELECT executable, arguments, setup FROM games WHERE id = ?",
-        game_id
+        build.id
     )
     .fetch_one(&state.pool)
     .await?;
-    let files = recorded_files(&state.pool, &game_id).await?;
+    let files = recorded_files(&state.pool, &build.id).await?;
     let arguments: Vec<String> = serde_json::from_str(&row.arguments).unwrap_or_default();
     let setup: Option<SetupManifest> = row
         .setup
         .as_deref()
         .and_then(|text| serde_json::from_str(text).ok());
+    let newest_id = builds.first().map(|newest| newest.id.clone());
     Ok(Json(DepotGameDetail {
-        game,
+        game: build.to_game(),
         files,
         launch: LaunchManifest {
             executable: row.executable,
@@ -125,6 +218,16 @@ async fn game_detail(
             working_directory: None,
         },
         setup,
+        builds: builds
+            .iter()
+            .map(|other| DepotBuild {
+                id: other.id.clone(),
+                version: other.version.clone(),
+                size_bytes: other.size_bytes,
+                added_at: other.added_at,
+                is_current: Some(&other.id) == newest_id.as_ref(),
+            })
+            .collect(),
     }))
 }
 
@@ -149,6 +252,8 @@ async fn recorded_files(pool: &sqlx::SqlitePool, game_id: &str) -> ApiResult<Vec
 #[derive(Debug, Deserialize)]
 struct FileQuery {
     path: String,
+    /// A build of the game; the newest when absent.
+    build: Option<String>,
 }
 
 /// Serves one file, with HTTP ranges so a download can resume. Only paths
@@ -164,10 +269,14 @@ async fn download_file(
         .downloads
         .take(client.key_id, Instant::now())
         .map_err(ApiError::RateLimited)?;
-    if !library::is_visible(&state.pool, client.user_id, &game_id).await? {
-        return Err(ApiError::NotFound);
-    }
-    serve_recorded_file(&state, &client, game_id, query.path, request).await
+    let (build, _) = resolve_build(
+        &state.pool,
+        client.user_id,
+        &game_id,
+        query.build.as_deref(),
+    )
+    .await?;
+    serve_recorded_file(&state, &client, build.id, query.path, request).await
 }
 
 /// Serves a file a scan recorded and hashed, for a game or system files the
@@ -251,7 +360,7 @@ async fn visible_system_files(
            WHERE s.kind != 'game' AND s.is_missing = 0
              AND NOT EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = s.id AND h.blake3 IS NULL)
              AND (u.can_see_all_games = 1
-                  OR EXISTS (SELECT 1 FROM user_games ug JOIN games g ON g.id = ug.game_id
+                  OR EXISTS (SELECT 1 FROM user_games ug JOIN games g ON g.family_id = ug.game_id
                              WHERE ug.user_id = u.id AND g.kind = 'game' AND g.platform = s.platform
                                AND g.status = 'ready' AND g.is_missing = 0))
            GROUP BY s.id
@@ -339,9 +448,8 @@ async fn submit_setup_report(
     Path(game_id): Path<String>,
     Json(request): Json<SetupReportRequest>,
 ) -> ApiResult<StatusCode> {
-    if !library::is_visible(&state.pool, client.user_id, &game_id).await? {
-        return Err(ApiError::NotFound);
-    }
+    // A report is about the build the player has: the newest one.
+    let (build, _) = resolve_build(&state.pool, client.user_id, &game_id, None).await?;
     request
         .setup
         .validate()
@@ -365,7 +473,7 @@ async fn submit_setup_report(
     let now = now_seconds();
     sqlx::query!(
         "INSERT INTO setup_reports (game_id, user_id, setup, created_at) VALUES (?, ?, ?, ?)",
-        game_id,
+        build.id,
         client.user_id,
         setup,
         now

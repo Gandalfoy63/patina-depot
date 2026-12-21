@@ -1,5 +1,6 @@
 //! `/api/v1/admin`: the owner's library, review queue and dashboard.
 
+use std::collections::HashMap;
 use std::path::Path as FsPath;
 use std::sync::atomic::Ordering;
 
@@ -18,7 +19,7 @@ use patina_core::system::SystemFileKind;
 use crate::auth::Owner;
 use crate::db::now_seconds;
 use crate::error::{ApiError, ApiResult};
-use crate::library::{self, discover::FoundFile, executables};
+use crate::library::{self, discover::FoundFile, executables, versions};
 use crate::state::AppState;
 use crate::validate;
 
@@ -33,7 +34,7 @@ pub fn router() -> Router<AppState> {
         .route("/library", get(library_status))
         .route("/library/scan", post(start_scan))
         .route("/games", get(list_games))
-        .route("/games/{game_id}", patch(update_game))
+        .route("/games/{game_id}", patch(update_game).delete(delete_build))
         .route("/games/{game_id}/executables", get(executable_candidates))
         .route("/setup-reports", get(list_setup_reports))
         .route(
@@ -80,23 +81,26 @@ async fn start_scan(State(state): State<AppState>, _owner: Owner) -> StatusCode 
     StatusCode::ACCEPTED
 }
 
+/// Every build, review first, with its game's build count and whether it is
+/// the build launchers get. One build when `only` is set.
 async fn load_games(pool: &sqlx::SqlitePool, only: Option<&str>) -> ApiResult<Vec<AdminGame>> {
     let rows = sqlx::query!(
-        r#"SELECT g.id AS "id!", g.title, g.platform, g.format, g.version, g.status, g.match_kind,
+        r#"SELECT g.id AS "id!", g.family_id, g.title, g.platform, g.format, g.version, g.status, g.match_kind,
                   g.is_missing AS "is_missing: bool", g.executable, g.arguments, g.setup,
                   g.storage_path, g.folder, g.added_at,
                   COALESCE(SUM(f.size_bytes), 0) AS "size_bytes!: i64",
                   COUNT(f.path) AS "file_count!: i64",
                   COUNT(f.blake3) AS "hashed_count!: i64"
            FROM games g LEFT JOIN game_files f ON f.game_id = g.id
-           WHERE (?1 IS NULL OR g.id = ?1) AND g.kind = 'game'
+           WHERE g.kind = 'game'
+             AND (?1 IS NULL OR g.family_id = (SELECT family_id FROM games WHERE id = ?1))
            GROUP BY g.id
-           ORDER BY g.status = 'ready', g.title COLLATE NOCASE"#,
+           ORDER BY g.status = 'ready', g.title COLLATE NOCASE, g.added_at DESC"#,
         only
     )
     .fetch_all(pool)
     .await?;
-    Ok(rows
+    let mut games: Vec<AdminGame> = rows
         .into_iter()
         .map(|row| AdminGame {
             id: row.id,
@@ -121,8 +125,58 @@ async fn load_games(pool: &sqlx::SqlitePool, only: Option<&str>) -> ApiResult<Ve
                 .display()
                 .to_string(),
             added_at: row.added_at,
+            family_id: row.family_id,
+            build_count: 0,
+            is_current_build: false,
         })
-        .collect())
+        .collect();
+    mark_current_builds(&mut games);
+    if let Some(only) = only {
+        games.retain(|game| game.id == only);
+    }
+    Ok(games)
+}
+
+/// Fills in each build's count and marks the one launchers get: the newest
+/// build that is ready, present and hashed, else the newest build.
+fn mark_current_builds(games: &mut [AdminGame]) {
+    let mut families: HashMap<String, Vec<usize>> = HashMap::new();
+    for (index, game) in games.iter().enumerate() {
+        families
+            .entry(game.family_id.clone())
+            .or_default()
+            .push(index);
+    }
+    for indexes in families.values() {
+        let is_downloadable = |game: &AdminGame| {
+            game.status == GameStatus::Ready
+                && !game.is_missing
+                && game.file_count > 0
+                && game.hashed_count == game.file_count
+        };
+        let newest = |candidates: &mut dyn Iterator<Item = &usize>| {
+            candidates
+                .max_by(|left, right| {
+                    let (left, right) = (&games[**left], &games[**right]);
+                    versions::compare_builds(
+                        (left.version.as_deref(), left.added_at),
+                        (right.version.as_deref(), right.added_at),
+                    )
+                })
+                .copied()
+        };
+        let current = newest(
+            &mut indexes
+                .iter()
+                .filter(|index| is_downloadable(&games[**index])),
+        )
+        .or_else(|| newest(&mut indexes.iter()));
+        let count = u32::try_from(indexes.len()).unwrap_or(u32::MAX);
+        for index in indexes {
+            games[*index].build_count = count;
+            games[*index].is_current_build = Some(*index) == current;
+        }
+    }
 }
 
 async fn list_games(
@@ -138,6 +192,59 @@ async fn find_game(pool: &sqlx::SqlitePool, game_id: &str) -> ApiResult<AdminGam
         .into_iter()
         .next()
         .ok_or(ApiError::NotFound)
+}
+
+/// Deletes a previous build: its files on disk, then its record. The build
+/// launchers get, and a game's only build, stay.
+async fn delete_build(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Path(game_id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let build = find_game(&state.pool, &game_id).await?;
+    if build.is_current_build || build.build_count < 2 {
+        return Err(ApiError::Conflict(
+            "Only a previous build can be deleted.".to_owned(),
+        ));
+    }
+    // A scan running now could record the files again while they go.
+    if state.library.is_scanning.swap(true, Ordering::SeqCst) {
+        return Err(ApiError::Conflict(
+            "The library is being scanned. Try again when it finishes.".to_owned(),
+        ));
+    }
+    let result = delete_build_now(&state, &game_id).await;
+    state.library.is_scanning.store(false, Ordering::SeqCst);
+    result?;
+    tracing::info!(title = %build.title, version = ?build.version, "deleted a previous build");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_build_now(state: &AppState, game_id: &str) -> ApiResult<()> {
+    let row = sqlx::query!(
+        "SELECT storage_path, folder FROM games WHERE id = ?",
+        game_id
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    let paths = sqlx::query_scalar!("SELECT path FROM game_files WHERE game_id = ?", game_id)
+        .fetch_all(&state.pool)
+        .await?;
+    let deleted = tokio::task::spawn_blocking(move || {
+        library::delete_build_files(&row.storage_path, &row.folder, &paths)
+    })
+    .await?;
+    if let Err(error) = deleted {
+        tracing::error!(%error, "could not delete a previous build");
+        return Err(ApiError::Conflict(
+            "The build's files could not be deleted. Check that the storage is writable."
+                .to_owned(),
+        ));
+    }
+    sqlx::query!("DELETE FROM games WHERE id = ?", game_id)
+        .execute(&state.pool)
+        .await?;
+    Ok(())
 }
 
 async fn has_file(pool: &sqlx::SqlitePool, game_id: &str, path: &str) -> ApiResult<bool> {
@@ -229,12 +336,14 @@ async fn update_game(
     let status = library::status_text(status);
     let match_kind = library::match_text(match_kind);
     let now = now_seconds();
+    let is_version_manual = request.version.is_some();
+    let mut transaction = state.pool.begin().await?;
     sqlx::query!(
-        "UPDATE games SET title = ?, version = ?, executable = ?, arguments = ?, setup = ?, status = ?,
-             match_kind = ?, updated_at = ?
+        "UPDATE games SET version = ?, is_version_manual = MAX(is_version_manual, ?), executable = ?,
+             arguments = ?, setup = ?, status = ?, match_kind = ?, updated_at = ?
          WHERE id = ? AND kind = 'game'",
-        title,
         version,
+        is_version_manual,
         executable,
         arguments,
         setup,
@@ -243,8 +352,18 @@ async fn update_game(
         now,
         game_id
     )
-    .execute(&state.pool)
+    .execute(&mut *transaction)
     .await?;
+    // Launchers show one title per game: every build carries it.
+    sqlx::query!(
+        "UPDATE games SET title = ?, updated_at = ? WHERE family_id = ? AND kind = 'game'",
+        title,
+        now,
+        current.family_id
+    )
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
     Ok(Json(find_game(&state.pool, &game_id).await?))
 }
 
@@ -416,10 +535,11 @@ async fn dashboard(State(state): State<AppState>, _owner: Owner) -> ApiResult<Js
     .collect();
 
     let popular = sqlx::query!(
-        r#"SELECT g.id AS "id!", g.title, g.platform, COUNT(DISTINCT d.user_id) AS "downloaders!: i64"
+        r#"SELECT g.family_id AS "id!", MAX(g.title) AS "title!: String", MAX(g.platform) AS "platform!: String",
+                  COUNT(DISTINCT d.user_id) AS "downloaders!: i64"
            FROM downloads d JOIN games g ON g.id = d.game_id
            WHERE d.requested_at >= ? AND g.kind = 'game'
-           GROUP BY g.id ORDER BY 4 DESC, g.title LIMIT ?"#,
+           GROUP BY g.family_id ORDER BY 4 DESC, g.title LIMIT ?"#,
         since,
         POPULAR_GAMES
     )

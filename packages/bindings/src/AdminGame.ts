@@ -11,4 +11,17 @@ export type AdminGame = { id: string, title: string, platform: Platform, format:
 /**
  * Where the game is, for the owner: storage path and folder inside it.
  */
-location: string, added_at: number, };
+location: string, added_at: number, 
+/**
+ * The game this build belongs to; access is given per game.
+ */
+family_id: string, 
+/**
+ * How many builds the game has, this one included.
+ */
+build_count: number, 
+/**
+ * The build launchers get: the newest one ready to download, else the
+ * newest one.
+ */
+is_current_build: boolean, };

@@ -238,6 +238,11 @@ system-files-count = { $count ->
 }
 system-files-shared = Partagés avec les launchers
 system-files-hashing = Calcul des sommes de contrôle
+imports-version-help = Facultatif. Un jeu déjà présent sur le Depot avec une autre version reçoit celle-ci comme nouvelle version.
+build-current = Version actuelle
+build-previous = Version précédente
+delete-build-title = Supprimer { $title } { $version } ?
+delete-build-description = Les fichiers de cette version sont supprimés du stockage du Depot. Les launchers continuent de recevoir la version actuelle et chacun garde son accès.
 field-import-what = Ce que c'est
 imports-what-game = Un jeu
 imports-dialog-title-system = Importer des fichiers système

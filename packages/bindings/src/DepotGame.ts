@@ -6,9 +6,13 @@ import type { Platform } from "./Platform";
  */
 export type DepotGame = { 
 /**
- * Also the id in the game's `.patina/game.json`.
+ * The game across its builds. Also the id in its `.patina/game.json`.
  */
-id: string, title: string, platform: Platform, 
+id: string, 
+/**
+ * The build this entry describes: the newest one, unless another was asked for.
+ */
+build_id: string, title: string, platform: Platform, 
 /**
  * File format, or for PC games the store folder (`native`, `gog`).
  */

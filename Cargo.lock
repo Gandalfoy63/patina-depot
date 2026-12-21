@@ -3478,6 +3478,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "object"
+version = "0.41.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61d294bc254b94d6535104c15fed6c315463ff2fd097f2c8ee4786c70431001b"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "oid-registry"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3755,6 +3764,7 @@ dependencies = [
  "blake3",
  "futures-util",
  "mdns-sd",
+ "object",
  "patina-core",
  "patina-importers",
  "rcgen",

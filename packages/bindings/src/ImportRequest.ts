@@ -15,4 +15,9 @@ format: string,
  * Set when the item is system files (keys, firmware, BIOS) rather than
  * a game. Its platform must be the kind's platform.
  */
-system_kind: SystemFileKind | null, };
+system_kind: SystemFileKind | null, 
+/**
+ * The build's version. A game already on the Depot with another
+ * version gets this as a new build.
+ */
+version: string | null, };

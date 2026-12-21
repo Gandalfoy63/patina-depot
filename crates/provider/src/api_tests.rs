@@ -1428,3 +1428,130 @@ async fn system_files_follow_the_platforms_a_person_can_play() {
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].id, bios_id);
 }
+
+// Builds: a new version folder is an update; the previous build stays.
+
+fn build_file_request(game_id: &str, path: &str, build: &str, key: &str) -> Request<Body> {
+    client_request(
+        &format!(
+            "/api/v1/games/{game_id}/file?path={}&build={build}",
+            crate::validate::percent_encode(path)
+        ),
+        key,
+    )
+}
+
+#[tokio::test]
+async fn a_new_build_becomes_the_update_and_the_previous_one_stays() {
+    let library = library().await;
+    let quest = library.publish_pc_game().await;
+    library.limit_access_to(&[&quest]).await;
+
+    let new_dir = library._storage.path().join("pc/native/Patina Quest v2.0");
+    std::fs::create_dir_all(&new_dir).unwrap();
+    std::fs::write(new_dir.join("Patina Quest.exe"), b"MZ patina quest 2.0").unwrap();
+    assert!(crate::library::scan(&library.depot.state).await);
+    crate::library::hash_pending(&library.depot.state).await;
+
+    let admin = library.admin_games().await;
+    let new_build = admin
+        .iter()
+        .find(|game| game.version.as_deref() == Some("2.0"))
+        .unwrap()
+        .clone();
+    assert_eq!(new_build.family_id, quest);
+    assert_eq!(new_build.title, "Patina Quest");
+    assert_eq!(new_build.executable.as_deref(), Some("Patina Quest.exe"));
+    assert_eq!(new_build.status, patina_core::api::GameStatus::Review);
+    assert_eq!(new_build.build_count, 2);
+    // In review, launchers still get the first build.
+    let games = library.client_games().await;
+    assert_eq!(
+        (games[0].id.as_str(), games[0].build_id.as_str()),
+        (quest.as_str(), quest.as_str())
+    );
+
+    let response = library
+        .patch_game(&new_build.id, json!({ "status": "ready" }))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let games = library.client_games().await;
+    assert_eq!(games.len(), 1, "one game, whatever its builds");
+    assert_eq!(games[0].id, quest, "the game keeps its id");
+    assert_eq!(games[0].build_id, new_build.id);
+    assert_eq!(games[0].version.as_deref(), Some("2.0"));
+
+    let detail: patina_core::api::DepotGameDetail = body(
+        library
+            .depot
+            .send(client_request(
+                &format!("/api/v1/games/{quest}"),
+                &library.key,
+            ))
+            .await,
+    )
+    .await;
+    assert_eq!(detail.builds.len(), 2);
+    assert!(detail.builds[0].is_current && detail.builds[0].id == new_build.id);
+    let newest = library
+        .depot
+        .send(file_request(&quest, "Patina Quest.exe", &library.key))
+        .await;
+    assert_eq!(bytes_of(newest).await, b"MZ patina quest 2.0");
+    let previous = library
+        .depot
+        .send(build_file_request(
+            &quest,
+            "Patina Quest.exe",
+            &quest,
+            &library.key,
+        ))
+        .await;
+    assert_eq!(bytes_of(previous).await, PC_GAME_EXE);
+    let foreign = library
+        .depot
+        .send(build_file_request(
+            &quest,
+            "Patina Quest.exe",
+            "not-a-build",
+            &library.key,
+        ))
+        .await;
+    assert_eq!(foreign.status(), StatusCode::NOT_FOUND);
+
+    let delete = |id: String| {
+        admin_request(
+            Method::DELETE,
+            &format!("/api/v1/admin/games/{id}"),
+            &library.session,
+            None,
+        )
+    };
+    let refused = library.depot.send(delete(new_build.id.clone())).await;
+    assert_eq!(
+        refused.status(),
+        StatusCode::CONFLICT,
+        "the current build stays"
+    );
+    let deleted = library.depot.send(delete(quest.clone())).await;
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    assert!(
+        !library
+            ._storage
+            .path()
+            .join("pc/native/Patina Quest/Patina Quest.exe")
+            .exists()
+    );
+    // Access was given to the game, not to the deleted build.
+    let games = library.client_games().await;
+    assert_eq!(
+        (games[0].id.as_str(), games[0].build_id.as_str()),
+        (quest.as_str(), new_build.id.as_str())
+    );
+    let last = library.depot.send(delete(new_build.id.clone())).await;
+    assert_eq!(
+        last.status(),
+        StatusCode::CONFLICT,
+        "a game's only build stays"
+    );
+}

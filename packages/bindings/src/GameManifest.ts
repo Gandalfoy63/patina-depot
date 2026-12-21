@@ -13,7 +13,11 @@ id: string, title: string, platform: Platform,
 /**
  * File format, or for PC games the store folder (`steam`, `gog`, `native`).
  */
-format: string, store: Store | null, version: string | null, launch: LaunchManifest, 
+format: string, store: Store | null, version: string | null, 
+/**
+ * The Depot build installed, to tell when the Depot has a newer one.
+ */
+build?: string | null, launch: LaunchManifest, 
 /**
  * Relative file path to `blake3:<hex>` checksum.
  */

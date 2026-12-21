@@ -7,6 +7,10 @@ import type { SystemFileKind } from "./SystemFileKind";
  */
 export type ImportGuess = { title: string, platform: Platform | null, format: string | null, 
 /**
+ * From the name: `Patina Quest v1.2`, `(Rev 1)`.
+ */
+version: string | null, 
+/**
  * Set when the item looks like system files rather than a game.
  */
 system_kind: SystemFileKind | null, 

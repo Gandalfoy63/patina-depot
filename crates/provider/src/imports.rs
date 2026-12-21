@@ -21,6 +21,7 @@ use patina_importers::rom_detect;
 use patina_importers::rom_folder::clean_title;
 
 use crate::library::discover::DatIndex;
+use crate::library::versions;
 
 pub const INBOX_DIR: &str = "inbox";
 pub const WORK_DIR: &str = "work";
@@ -244,14 +245,20 @@ pub fn guess(path: &Path, name: &str, is_folder: bool) -> ImportGuess {
             title,
             platform: Some(kind.platform()),
             format: None,
+            version: None,
             is_verified: false,
             system_kind: Some(kind),
         };
     }
+    let (title, title_version) = versions::split_title(&title);
+    let version = title_version
+        .or_else(|| versions::split_title(&title_from_name(name)).1)
+        .or_else(|| versions::version_from_tags(name));
     ImportGuess {
         title,
         platform,
         format,
+        version,
         is_verified: false,
         system_kind: None,
     }
@@ -398,13 +405,34 @@ pub fn validate_request(request: &ImportRequest) -> Result<ImportTarget, ImportE
             "Pick a format this platform uses.",
         ));
     }
-    Ok(ImportTarget::Game { title, format })
+    let version = request
+        .version
+        .as_deref()
+        .map(str::trim)
+        .filter(|version| !version.is_empty());
+    if version.is_some_and(|version| {
+        version.chars().count() > versions::MAX_VERSION_CHARACTERS
+            || version.chars().any(char::is_control)
+    }) {
+        return Err(ImportError::InvalidRequest(
+            "A version is up to 64 characters.",
+        ));
+    }
+    Ok(ImportTarget::Game {
+        title,
+        format,
+        version: version.map(str::to_owned),
+    })
 }
 
 /// What an import becomes, once the owner's choice is checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImportTarget {
-    Game { title: String, format: String },
+    Game {
+        title: String,
+        format: String,
+        version: Option<String>,
+    },
     SystemFiles(SystemFileKind),
 }
 
@@ -412,8 +440,20 @@ impl ImportTarget {
     /// Where it goes in the Depot's library folder.
     fn folder(&self, library: &Path, platform: Platform) -> PathBuf {
         match self {
-            Self::Game { title, format } => {
-                game_folder(library, platform, format, &folder_name(title))
+            Self::Game {
+                title,
+                format,
+                version,
+            } => {
+                // A new version sits beside the first: `Patina Quest v1.3`.
+                let name = match version.as_deref() {
+                    Some(version) if version.starts_with(|c: char| c.is_ascii_digit()) => {
+                        format!("{title} v{version}")
+                    }
+                    Some(version) => format!("{title} ({version})"),
+                    None => title.clone(),
+                };
+                game_folder(library, platform, format, &folder_name(&name))
             }
             Self::SystemFiles(kind) => library
                 .join(platform.info().folder)
@@ -471,8 +511,13 @@ pub fn import(
         }
         let root = content_root(&content)?;
         // System files carry no manifest: the folder says what they are.
-        if let ImportTarget::Game { title, format } = &import_target {
-            write_manifest(&root, title, request.platform, format)?;
+        if let ImportTarget::Game {
+            title,
+            format,
+            version,
+        } = &import_target
+        {
+            write_manifest(&root, title, request.platform, format, version.as_deref())?;
         }
         std::fs::create_dir_all(target.parent().expect("a game folder has a parent"))?;
         if is_system_files && std::fs::symlink_metadata(&target).is_ok() {
@@ -497,6 +542,7 @@ fn write_manifest(
     title: &str,
     platform: Platform,
     format: &str,
+    version: Option<&str>,
 ) -> std::io::Result<()> {
     let folder = root.join(MANIFEST_DIR);
     let path = folder.join(MANIFEST_FILE);
@@ -505,12 +551,13 @@ fn write_manifest(
     }
     let manifest = GameManifest {
         schema_version: CURRENT_SCHEMA_VERSION,
+        build: None,
         id: uuid::Uuid::new_v4().to_string(),
         title: title.to_owned(),
         platform,
         format: format.to_owned(),
         store: Some(Store::Manual),
-        version: None,
+        version: version.map(str::to_owned),
         launch: Default::default(),
         checksums: Default::default(),
         metadata: Default::default(),
@@ -551,6 +598,7 @@ mod tests {
             platform,
             format: format.to_owned(),
             system_kind: None,
+            version: None,
         }
     }
 
@@ -800,6 +848,7 @@ mod tests {
             platform: Platform::Switch,
             format: String::new(),
             system_kind: Some(SystemFileKind::SwitchFirmware),
+            version: None,
         };
         let target = import(dir.path(), "firmware.zip", &request, LIMIT).unwrap();
         assert_eq!(target, dir.path().join("library/switch/system/firmware"));
@@ -829,6 +878,7 @@ mod tests {
             platform: Platform::Ps2,
             format: String::new(),
             system_kind: Some(SystemFileKind::SwitchFirmware),
+            version: None,
         };
         assert!(matches!(
             validate_request(&request),
@@ -849,5 +899,51 @@ mod tests {
             Some(SystemFileKind::Ps2Bios)
         );
         assert_eq!(system_kind_of(missing, "Game (USA).bin", false), None);
+    }
+
+    #[test]
+    fn a_versioned_import_sits_beside_the_first_build() {
+        let dir = import_dir();
+        std::fs::write(
+            dir.path()
+                .join(INBOX_DIR)
+                .join("Patina Racer (USA) (Rev 1).gba"),
+            b"rom",
+        )
+        .unwrap();
+        let guessed = guess(
+            &dir.path()
+                .join(INBOX_DIR)
+                .join("Patina Racer (USA) (Rev 1).gba"),
+            "Patina Racer (USA) (Rev 1).gba",
+            false,
+        );
+        assert_eq!(guessed.version.as_deref(), Some("Rev 1"));
+        let mut request = request("Patina Racer", Platform::Gba, "gba");
+        request.version = Some(" Rev 1 ".to_owned());
+        let target = import(
+            dir.path(),
+            "Patina Racer (USA) (Rev 1).gba",
+            &request,
+            LIMIT,
+        )
+        .unwrap();
+        assert_eq!(
+            target,
+            dir.path().join("library/gba/gba/Patina Racer (Rev 1)")
+        );
+        let manifest =
+            std::fs::read_to_string(target.join(MANIFEST_DIR).join(MANIFEST_FILE)).unwrap();
+        assert!(manifest.contains("\"version\": \"Rev 1\""), "{manifest}");
+
+        let guessed = guess(
+            Path::new("/nonexistent/Patina_Quest-v1.2.zip"),
+            "Patina_Quest-v1.2.zip",
+            false,
+        );
+        assert_eq!(
+            (guessed.title.as_str(), guessed.version.as_deref()),
+            ("Patina Quest", Some("1.2"))
+        );
     }
 }

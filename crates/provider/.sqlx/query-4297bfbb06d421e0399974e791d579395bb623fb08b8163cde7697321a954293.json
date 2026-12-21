@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.id AS \"id!\", g.title, g.platform, g.format, g.version, g.setup, g.updated_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\", COUNT(f.path) AS \"file_count!: i64\"\n           FROM games g JOIN users u ON u.id = ?\n           JOIN game_files f ON f.game_id = g.id\n           WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0\n             AND NOT EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = g.id AND h.blake3 IS NULL)\n             AND (u.can_see_all_games = 1\n                  OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.id))\n           GROUP BY g.id\n           ORDER BY g.title COLLATE NOCASE",
+  "query": "SELECT g.id AS \"id!\", g.family_id, g.title, g.platform, g.format, g.version, g.setup,\n                  g.added_at, g.updated_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\", COUNT(f.path) AS \"file_count!: i64\"\n           FROM games g JOIN users u ON u.id = ?1\n           JOIN game_files f ON f.game_id = g.id\n           WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0\n             AND (?2 IS NULL OR g.family_id = ?2)\n             AND NOT EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = g.id AND h.blake3 IS NULL)\n             AND (u.can_see_all_games = 1\n                  OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.family_id))\n           GROUP BY g.id",
   "describe": {
     "columns": [
       {
@@ -15,8 +15,19 @@
         }
       },
       {
-        "name": "title",
+        "name": "family_id",
         "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "family_id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "platform",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "format",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "version",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +71,7 @@
       },
       {
         "name": "setup",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -70,8 +81,19 @@
         }
       },
       {
+        "name": "added_at",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "added_at"
+          }
+        }
+      },
+      {
         "name": "updated_at",
-        "ordinal": 6,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,31 +104,33 @@
       },
       {
         "name": "size_bytes!: i64",
-        "ordinal": 7,
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
         "name": "file_count!: i64",
-        "ordinal": 8,
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": "Expression"
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false,
       false,
       false,
       false,
+      false,
       true,
       true,
+      false,
       false,
       false,
       false
     ]
   },
-  "hash": "cf23211139585080fe28465daa21c059713508190636ad686d008d019d9c4f83"
+  "hash": "4297bfbb06d421e0399974e791d579395bb623fb08b8163cde7697321a954293"
 }

@@ -28,4 +28,8 @@ pause_downloads_while_playing: boolean,
 /**
  * KiB per second, 0 for no limit.
  */
-download_speed_limit: number, };
+download_speed_limit: number, 
+/**
+ * Download new Depot builds of installed games in the background.
+ */
+predownload_updates: boolean, };

@@ -293,7 +293,9 @@ function InboxRow({
                     size: formatBytes(item.size_bytes, locale),
                   })
                 : t("imports-guess", {
-                    title: item.guess.title,
+                    title: item.guess.version
+                      ? `${item.guess.title} ${item.guess.version}`
+                      : item.guess.title,
                     platform: guess,
                     size: formatBytes(item.size_bytes, locale),
                   })}
@@ -365,6 +367,7 @@ function ImportDialog({
   const [what, setWhat] = useState<SystemFileKind | typeof GAME>(item.guess.system_kind ?? GAME);
   const systemKind = systemKinds.find((choice) => choice.kind === what);
   const [title, setTitle] = useState(item.guess.title);
+  const [version, setVersion] = useState(item.guess.version ?? "");
   const [platform, setPlatform] = useState<Platform | "">(item.guess.platform ?? "");
   const formats = platforms.find((choice) => choice.platform === platform)?.formats ?? [];
   const guessedFormat = item.guess.format ?? "";
@@ -376,12 +379,19 @@ function ImportDialog({
       api.startImport(
         item.name,
         systemKind
-          ? { title: "", platform: systemKind.platform, format: "", system_kind: systemKind.kind }
+          ? {
+              title: "",
+              platform: systemKind.platform,
+              format: "",
+              system_kind: systemKind.kind,
+              version: null,
+            }
           : {
               title: title.trim(),
               platform: platform as Platform,
               format: chosenFormat,
               system_kind: null,
+              version: version.trim() || null,
             },
       ),
     onSuccess: () => {
@@ -484,6 +494,16 @@ function ImportDialog({
                 )}
               </Field>
             )}
+            <Field label={t("field-version")} description={t("imports-version-help")}>
+              {(id) => (
+                <Input
+                  id={id}
+                  value={version}
+                  maxLength={64}
+                  onChange={(event) => setVersion(event.target.value)}
+                />
+              )}
+            </Field>
           </>
         )}
         {start.error && (

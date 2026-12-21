@@ -37,6 +37,7 @@ tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+object.workspace = true
 walkdir.workspace = true
 zip.workspace = true
 

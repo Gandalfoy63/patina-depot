@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT storage_path, folder FROM games WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "storage_path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "storage_path"
+          }
+        }
+      },
+      {
+        "name": "folder",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "folder"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e79aaa7482c39cc2f09a60efbb9882d176943c82805023c069387b42b66f7789"
+}

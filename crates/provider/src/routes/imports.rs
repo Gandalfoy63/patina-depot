@@ -204,6 +204,7 @@ async fn list(State(state): State<AppState>, _owner: Owner) -> ApiResult<Json<Im
                     title: name.clone(),
                     platform: None,
                     format: None,
+                    version: None,
                     is_verified: false,
                     system_kind: None,
                 },

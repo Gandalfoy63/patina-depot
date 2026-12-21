@@ -17,6 +17,8 @@ use patina_importers::dat::Dat;
 use patina_importers::rom_folder::{RomFolderSource, clean_title, game_files};
 use patina_importers::{LaunchTarget, LibrarySource, hashing};
 
+use super::{executables, versions};
+
 const PC_FOLDER: &str = "pc";
 /// `<root>/<platform>/<format>/<game>/.patina/game.json`.
 const MANIFEST_DEPTH: usize = 5;
@@ -50,6 +52,10 @@ pub struct FoundGame {
     pub files: Vec<FoundFile>,
     /// Set for system files (keys, firmware, BIOS) rather than a game.
     pub system_kind: Option<SystemFileKind>,
+    /// What stays the same between builds of the game: its title or file
+    /// name without the version, lowercase. Empty when builds are found by
+    /// manifest id instead.
+    pub build_key: String,
 }
 
 #[derive(Debug, Default)]
@@ -192,6 +198,7 @@ fn manifest_games(root: &Path, discovery: &mut Discovery) -> Vec<PathBuf> {
             manifest_id: Some(manifest.id),
             source_key: folder.clone(),
             folder,
+            build_key: versions::split_title(&manifest.title).0.to_lowercase(),
             title: manifest.title,
             platform: manifest.platform,
             format: manifest.format,
@@ -239,14 +246,21 @@ fn pc_games(root: &Path, claimed: &[PathBuf], discovery: &mut Discovery) {
             if files.is_empty() {
                 continue;
             }
+            let folder_name = game.file_name().to_string_lossy().into_owned();
+            let (title, title_version) = versions::split_title(&clean_title(&folder_name));
+            let version = title_version
+                .or_else(|| versions::version_from_tags(&folder_name))
+                .or_else(|| versions::version_from_file(&game_dir))
+                .or_else(|| likely_executable_version(&game_dir, &files, &title));
             discovery.games.push(FoundGame {
                 manifest_id: None,
                 source_key: folder.clone(),
                 folder,
-                title: clean_title(&game.file_name().to_string_lossy()),
+                build_key: title.to_lowercase(),
+                title,
                 platform: Platform::Pc,
                 format: format.clone(),
-                version: None,
+                version,
                 executable: None,
                 arguments: Vec::new(),
                 setup: None,
@@ -298,6 +312,10 @@ fn rom_games(root: &Path, dats: &DatIndex, discovery: &mut Discovery) {
             Some(name) => (clean_title(&name), MatchKind::Hash),
             None => (game.title, MatchKind::Title),
         };
+        let version = game
+            .version
+            .or_else(|| versions::version_from_tags(&main_name));
+        let build_key = versions::without_version_tags(&main_name).to_lowercase();
         discovery.games.push(FoundGame {
             manifest_id: None,
             source_key,
@@ -305,7 +323,8 @@ fn rom_games(root: &Path, dats: &DatIndex, discovery: &mut Discovery) {
             title,
             platform: game.platform,
             format: game.file_format.unwrap_or_default(),
-            version: game.version,
+            version,
+            build_key,
             executable: Some(main_name),
             arguments: Vec::new(),
             setup: None,
@@ -358,8 +377,19 @@ fn system_files(root: &Path, discovery: &mut Discovery) {
             match_kind: MatchKind::Manual,
             files,
             system_kind: Some(kind),
+            build_key: String::new(),
         });
     }
+}
+
+/// Blocking: the version stamped in the executable Patina would suggest.
+fn likely_executable_version(game_dir: &Path, files: &[FoundFile], title: &str) -> Option<String> {
+    let candidate = executables::rank(files, title).into_iter().next()?;
+    let is_windows_program = candidate.path.to_ascii_lowercase().ends_with(".exe");
+    if !is_windows_program {
+        return None;
+    }
+    versions::version_from_executable(&game_dir.join(&candidate.path))
 }
 
 pub fn discover(root: &Path, dats: &DatIndex) -> Discovery {
@@ -424,6 +454,7 @@ mod tests {
         write(&game_dir.join("game.exe"), b"MZ");
         let manifest = GameManifest {
             schema_version: 1,
+            build: None,
             id: "6f0b6f8e-3f0c-4f53-9d0e-2a7c3b1d9e10".to_owned(),
             title: "Real Title".to_owned(),
             platform: Platform::Pc,

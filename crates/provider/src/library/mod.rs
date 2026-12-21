@@ -2,6 +2,7 @@
 
 pub mod discover;
 pub mod executables;
+pub mod versions;
 
 use std::collections::{HashMap, HashSet};
 use std::io::BufReader;
@@ -180,76 +181,32 @@ pub async fn merge(pool: &SqlitePool, root: &Path, games: &[FoundGame]) -> Resul
         .collect();
 
     let mut found_ids = HashSet::new();
+    let mut new_games = Vec::new();
+    // Known folders first, so new ones compare against fresh versions and keys.
     for game in games {
-        let platform = game.platform.info().folder;
-        let id = match by_key.remove(&game.source_key) {
-            Some(id) => {
-                sqlx::query!(
-                    "UPDATE games SET folder = ?, is_missing = 0, updated_at = ? WHERE id = ?",
-                    game.folder,
-                    now,
-                    id
-                )
-                .execute(&mut *transaction)
-                .await?;
-                id
-            }
-            None => {
-                let id = game
-                    .manifest_id
-                    .clone()
-                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-                let status = match game.match_kind {
-                    MatchKind::Hash | MatchKind::Manual => GameStatus::Ready,
-                    MatchKind::Title => GameStatus::Review,
-                };
-                // A PC game cannot be ready without an executable.
-                let status = if game.platform == Platform::Pc && game.executable.is_none() {
-                    GameStatus::Review
-                } else {
-                    status
-                };
-                let status = status_text(status);
-                let match_kind = match_text(game.match_kind);
-                let kind = game
-                    .system_kind
-                    .map_or(GAME_KIND, patina_core::system::SystemFileKind::as_text);
-                let arguments = serde_json::to_string(&game.arguments).expect("strings serialize");
-                let setup = game
-                    .setup
-                    .as_ref()
-                    .map(|setup| serde_json::to_string(setup).expect("setup serializes"));
-                let inserted = sqlx::query!(
-                    "INSERT INTO games (id, title, platform, format, storage_path, folder, source_key, version,
-                         executable, arguments, setup, status, match_kind, kind, added_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                     ON CONFLICT (id) DO NOTHING",
-                    id,
-                    game.title,
-                    platform,
-                    game.format,
-                    root_text,
-                    game.folder,
-                    game.source_key,
-                    game.version,
-                    game.executable,
-                    arguments,
-                    setup,
-                    status,
-                    match_kind,
-                    kind,
-                    now,
-                    now
-                )
-                .execute(&mut *transaction)
-                .await?;
-                if inserted.rows_affected() == 0 {
-                    // The same manifest id in two places: a copied folder.
-                    tracing::warn!(folder = %game.folder, "skipping a copy of a game already in the library");
-                    continue;
-                }
-                id
-            }
+        let Some(id) = by_key.remove(&game.source_key) else {
+            new_games.push(game);
+            continue;
+        };
+        sqlx::query!(
+            "UPDATE games SET folder = ?, build_key = ?, is_missing = 0, updated_at = ?,
+                 version = CASE WHEN is_version_manual = 0 AND ? IS NOT NULL THEN ? ELSE version END
+             WHERE id = ?",
+            game.folder,
+            game.build_key,
+            now,
+            game.version,
+            game.version,
+            id
+        )
+        .execute(&mut *transaction)
+        .await?;
+        merge_files(&mut transaction, &id, game).await?;
+        found_ids.insert(id);
+    }
+    for game in new_games {
+        let Some(id) = insert_game(&mut transaction, &root_text, game, now).await? else {
+            continue;
         };
         merge_files(&mut transaction, &id, game).await?;
         found_ids.insert(id);
@@ -264,6 +221,201 @@ pub async fn merge(pool: &SqlitePool, root: &Path, games: &[FoundGame]) -> Resul
         .await?;
     }
     transaction.commit().await
+}
+
+/// What a new build takes from the game it belongs to.
+#[derive(Debug)]
+struct Family {
+    id: String,
+    /// The latest build found by name: the owner's title, executable,
+    /// arguments and setup carry over to the new one.
+    template: Option<FamilyTemplate>,
+}
+
+#[derive(Debug)]
+struct FamilyTemplate {
+    title: String,
+    executable: Option<String>,
+    arguments: String,
+    setup: Option<String>,
+}
+
+/// The game a newly found folder is a later build of, if any. `None` from
+/// the outer result means the folder is a copy of a build already known.
+async fn find_family(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    game: &FoundGame,
+) -> Result<Option<Option<Family>>, sqlx::Error> {
+    if game.system_kind.is_some() {
+        return Ok(Some(None));
+    }
+    let known_family = match &game.manifest_id {
+        Some(manifest_id) => {
+            sqlx::query_scalar!("SELECT family_id FROM games WHERE id = ?", manifest_id)
+                .fetch_optional(&mut **transaction)
+                .await?
+        }
+        None => None,
+    };
+    // An unknown manifest id (a fresh import) can still be a build by name.
+    if let Some(family_id) = known_family {
+        let versions =
+            sqlx::query_scalar!("SELECT version FROM games WHERE family_id = ?", family_id)
+                .fetch_all(&mut **transaction)
+                .await?;
+        if has_version(&versions, game.version.as_deref()) {
+            return Ok(None);
+        }
+        return Ok(Some(Some(Family {
+            id: family_id,
+            template: None,
+        })));
+    }
+    let Some(version) = game.version.as_deref() else {
+        return Ok(Some(None));
+    };
+    if game.build_key.is_empty() {
+        return Ok(Some(None));
+    }
+    let platform = game.platform.info().folder;
+    let builds = sqlx::query!(
+        r#"SELECT family_id, version, title, executable, arguments, setup FROM games
+           WHERE kind = 'game' AND platform = ? AND format = ? AND build_key = ?
+           ORDER BY added_at DESC"#,
+        platform,
+        game.format,
+        game.build_key
+    )
+    .fetch_all(&mut **transaction)
+    .await?;
+    // The most recently added game with this name, unless it has this version.
+    let Some(latest) = builds.first() else {
+        return Ok(Some(None));
+    };
+    let family_versions: Vec<Option<String>> = builds
+        .iter()
+        .filter(|build| build.family_id == latest.family_id)
+        .map(|build| build.version.clone())
+        .collect();
+    if has_version(&family_versions, Some(version)) {
+        return Ok(None);
+    }
+    let executable = latest
+        .executable
+        .clone()
+        .filter(|executable| game.files.iter().any(|file| file.path == *executable));
+    Ok(Some(Some(Family {
+        id: latest.family_id.clone(),
+        template: Some(FamilyTemplate {
+            title: latest.title.clone(),
+            executable,
+            arguments: latest.arguments.clone(),
+            setup: latest.setup.clone(),
+        }),
+    })))
+}
+
+fn has_version(versions: &[Option<String>], wanted: Option<&str>) -> bool {
+    versions
+        .iter()
+        .any(|version| match (version.as_deref(), wanted) {
+            (Some(version), Some(wanted)) => {
+                versions::compare(version, wanted) == std::cmp::Ordering::Equal
+            }
+            (None, None) => true,
+            _ => false,
+        })
+}
+
+/// Records a newly found folder: a new game, or a new build of one. `None`
+/// when it is a copy of a build already in the library.
+async fn insert_game(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    root_text: &str,
+    game: &FoundGame,
+    now: i64,
+) -> Result<Option<String>, sqlx::Error> {
+    let Some(family) = find_family(transaction, game).await? else {
+        // Same id or name and same version: a copied folder.
+        tracing::warn!(folder = %game.folder, "skipping a copy of a game already in the library");
+        return Ok(None);
+    };
+    let id = match (&game.manifest_id, &family) {
+        (Some(manifest_id), None) => manifest_id.clone(),
+        _ => uuid::Uuid::new_v4().to_string(),
+    };
+    let family_id = family
+        .as_ref()
+        .map_or_else(|| id.clone(), |family| family.id.clone());
+    let template = family.and_then(|family| family.template);
+    let title = template
+        .as_ref()
+        .map_or_else(|| game.title.clone(), |template| template.title.clone());
+    let executable = match &template {
+        Some(template) => template.executable.clone(),
+        None => game.executable.clone(),
+    };
+    let arguments = match &template {
+        Some(template) => template.arguments.clone(),
+        None => serde_json::to_string(&game.arguments).expect("strings serialize"),
+    };
+    let setup = match &template {
+        Some(template) => template.setup.clone(),
+        None => game
+            .setup
+            .as_ref()
+            .map(|setup| serde_json::to_string(setup).expect("setup serializes")),
+    };
+    let status = match game.match_kind {
+        MatchKind::Hash | MatchKind::Manual => GameStatus::Ready,
+        MatchKind::Title => GameStatus::Review,
+    };
+    // A PC game cannot be ready without an executable.
+    let status = if game.platform == Platform::Pc && executable.is_none() {
+        GameStatus::Review
+    } else {
+        status
+    };
+    let status = status_text(status);
+    let match_kind = match_text(game.match_kind);
+    let kind = game
+        .system_kind
+        .map_or(GAME_KIND, patina_core::system::SystemFileKind::as_text);
+    let platform = game.platform.info().folder;
+    let inserted = sqlx::query!(
+        "INSERT INTO games (id, family_id, build_key, title, platform, format, storage_path, folder, source_key,
+             version, executable, arguments, setup, status, match_kind, kind, added_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO NOTHING",
+        id,
+        family_id,
+        game.build_key,
+        title,
+        platform,
+        game.format,
+        root_text,
+        game.folder,
+        game.source_key,
+        game.version,
+        executable,
+        arguments,
+        setup,
+        status,
+        match_kind,
+        kind,
+        now,
+        now
+    )
+    .execute(&mut **transaction)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        tracing::warn!(folder = %game.folder, "skipping a copy of a game already in the library");
+        return Ok(None);
+    }
+    if family_id != id {
+        tracing::info!(title = %title, version = ?game.version, "found a new build");
+    }
+    Ok(Some(id))
 }
 
 async fn merge_files(
@@ -322,6 +474,91 @@ pub fn resolve_file(storage_path: &str, folder: &str, path: &str) -> Option<Path
     let full = game_dir.join(path).canonicalize().ok()?;
     let is_inside = full.starts_with(&game_dir);
     (is_inside && full.is_file()).then_some(full)
+}
+
+/// Blocking: removes a build's recorded files, then the folders this left
+/// empty inside its folder. Links are never followed and nothing outside the
+/// build's folder is touched, so other games sharing it keep their files.
+pub fn delete_build_files(
+    storage_path: &str,
+    folder: &str,
+    paths: &[String],
+) -> std::io::Result<()> {
+    let root = Path::new(storage_path).canonicalize()?;
+    let game_dir = Path::new(storage_path).join(folder).canonicalize()?;
+    if !game_dir.starts_with(&root) || game_dir == root {
+        return Err(std::io::Error::other(
+            "the build folder is not inside its storage path",
+        ));
+    }
+    for path in paths {
+        if !patina_core::manifest::is_contained_relative_path(path) {
+            continue;
+        }
+        let full = game_dir.join(path);
+        let is_inside = full
+            .parent()
+            .and_then(|parent| parent.canonicalize().ok())
+            .is_some_and(|parent| parent.starts_with(&game_dir));
+        match std::fs::symlink_metadata(&full) {
+            // Removing a link deletes the link itself, never what it points to.
+            Ok(metadata) if (metadata.is_file() || metadata.is_symlink()) && is_inside => {
+                std::fs::remove_file(&full)?;
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    if holds_only_metadata(&game_dir) {
+        remove_metadata(&game_dir)?;
+    }
+    let folders: Vec<PathBuf> = walkdir::WalkDir::new(&game_dir)
+        .contents_first(true)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_dir())
+        .map(walkdir::DirEntry::into_path)
+        .collect();
+    for empty_candidate in folders {
+        // A folder that still holds anything stays.
+        if let Err(error) = std::fs::remove_dir(&empty_candidate)
+            && error.kind() != std::io::ErrorKind::DirectoryNotEmpty
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+/// Whether nothing but `.patina` is left in a build's folder. A folder that
+/// other games share still holds their files.
+fn holds_only_metadata(game_dir: &Path) -> bool {
+    let metadata_dir = game_dir.join(patina_core::manifest::MANIFEST_DIR);
+    walkdir::WalkDir::new(game_dir)
+        .min_depth(1)
+        .into_iter()
+        .filter_entry(|entry| entry.path() != metadata_dir)
+        .filter_map(Result::ok)
+        .all(|entry| entry.file_type().is_dir())
+}
+
+/// Deletes the plain files under `.patina` (the manifest Patina wrote and
+/// saved art): left behind, the manifest would bring a deleted build back
+/// at the next scan. Links are removed, never followed.
+fn remove_metadata(game_dir: &Path) -> std::io::Result<()> {
+    let metadata_dir = game_dir.join(patina_core::manifest::MANIFEST_DIR);
+    if !std::fs::symlink_metadata(&metadata_dir).is_ok_and(|metadata| metadata.is_dir()) {
+        return Ok(());
+    }
+    for entry in walkdir::WalkDir::new(&metadata_dir).min_depth(1) {
+        let entry = entry.map_err(std::io::Error::other)?;
+        if !entry.file_type().is_dir() {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// Blocking: BLAKE3 of a whole file, streamed.
@@ -393,31 +630,6 @@ async fn hash_loop(state: &AppState) -> Result<(), sqlx::Error> {
             }
         }
     }
-}
-
-/// True when the user may see the game: ready, present, fully hashed, and
-/// allowed for this user.
-pub async fn is_visible(
-    pool: &SqlitePool,
-    user_id: i64,
-    game_id: &str,
-) -> Result<bool, sqlx::Error> {
-    let visible = sqlx::query_scalar!(
-        r#"SELECT EXISTS (
-             SELECT 1 FROM games g, users u
-             WHERE g.id = ? AND u.id = ? AND g.kind = 'game'
-               AND g.status = 'ready' AND g.is_missing = 0
-               AND NOT EXISTS (SELECT 1 FROM game_files f WHERE f.game_id = g.id AND f.blake3 IS NULL)
-               AND EXISTS (SELECT 1 FROM game_files f WHERE f.game_id = g.id)
-               AND (u.can_see_all_games = 1
-                    OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.id))
-           ) AS "visible!: bool""#,
-        game_id,
-        user_id
-    )
-    .fetch_one(pool)
-    .await?;
-    Ok(visible)
 }
 
 #[cfg(test)]
@@ -520,6 +732,236 @@ mod tests {
         assert_eq!(
             blake3_file(&path).unwrap(),
             blake3::hash(b"patina").to_hex().to_string()
+        );
+    }
+
+    /// `(id, family_id, title, version)` of every game row, by folder.
+    async fn builds(pool: &SqlitePool) -> Vec<(String, String, String, Option<String>, String)> {
+        sqlx::query_as("SELECT id, family_id, title, version, folder FROM games WHERE kind = 'game' ORDER BY folder")
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    }
+
+    fn manifest_json(id: &str, version: &str) -> String {
+        patina_core::manifest::GameManifest {
+            schema_version: 1,
+            build: None,
+            id: id.to_owned(),
+            title: "Patina Quest".to_owned(),
+            platform: Platform::Pc,
+            format: "native".to_owned(),
+            store: None,
+            version: Some(version.to_owned()),
+            launch: patina_core::manifest::LaunchManifest {
+                executable: Some("quest.exe".to_owned()),
+                ..Default::default()
+            },
+            checksums: Default::default(),
+            metadata: Default::default(),
+            setup: None,
+        }
+        .to_json()
+    }
+
+    #[tokio::test]
+    async fn a_new_version_folder_is_a_build_of_the_same_game() {
+        let pool = test_pool().await;
+        let root = tempfile::tempdir().unwrap();
+        write(
+            &root.path().join("pc/native/Patina Quest v1.2/quest.exe"),
+            b"MZ old",
+        );
+        write(&root.path().join("pc/native/Portal/portal.exe"), b"MZ");
+        scan_root(&pool, root.path()).await;
+        // The owner names the game and picks its executable once.
+        let first = builds(&pool)
+            .await
+            .into_iter()
+            .find(|row| row.4.ends_with("v1.2"))
+            .unwrap()
+            .0;
+        sqlx::query("UPDATE games SET title = 'Patina Quest: Remastered', executable = 'quest.exe' WHERE id = ?")
+            .bind(&first)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        write(
+            &root.path().join("pc/native/Patina Quest v1.3/quest.exe"),
+            b"MZ new",
+        );
+        write(
+            &root.path().join("pc/native/Patina Quest (v1.2)/quest.exe"),
+            b"MZ copy",
+        );
+        write(&root.path().join("pc/native/Portal 2/portal2.exe"), b"MZ");
+        scan_root(&pool, root.path()).await;
+
+        let rows = builds(&pool).await;
+        let titles: Vec<&str> = rows.iter().map(|row| row.4.as_str()).collect();
+        assert_eq!(
+            titles,
+            [
+                "pc/native/Patina Quest v1.2",
+                "pc/native/Patina Quest v1.3",
+                "pc/native/Portal",
+                "pc/native/Portal 2"
+            ],
+            "the copy of 1.2 is skipped"
+        );
+        let (old, new) = (&rows[0], &rows[1]);
+        assert_eq!(new.1, old.0, "1.3 joins the game of 1.2");
+        assert_ne!(new.0, old.0);
+        assert_eq!(
+            new.2, "Patina Quest: Remastered",
+            "the owner's title carries over"
+        );
+        assert_eq!(new.3.as_deref(), Some("1.3"));
+        let executable: Option<String> =
+            sqlx::query_scalar("SELECT executable FROM games WHERE id = ?")
+                .bind(&new.0)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(executable.as_deref(), Some("quest.exe"));
+        // No version: Portal 2 is its own game.
+        assert_eq!(rows[3].1, rows[3].0);
+    }
+
+    #[tokio::test]
+    async fn the_same_manifest_id_with_a_new_version_is_a_build() {
+        let pool = test_pool().await;
+        let root = tempfile::tempdir().unwrap();
+        let id = "6f0b6f8e-3f0c-4f53-9d0e-2a7c3b1d9e10";
+        for (folder, version) in [
+            ("Patina Quest", "1.0"),
+            ("Patina Quest 1.1", "1.1"),
+            ("Copy", "1.0"),
+        ] {
+            let game_dir = root.path().join("pc/native").join(folder);
+            write(&game_dir.join("quest.exe"), b"MZ");
+            write(
+                &game_dir.join(".patina/game.json"),
+                manifest_json(id, version).as_bytes(),
+            );
+        }
+        scan_root(&pool, root.path()).await;
+
+        let rows = builds(&pool).await;
+        assert_eq!(rows.len(), 2, "the second 1.0 is a copy: {rows:?}");
+        assert!(rows.iter().all(|row| row.1 == id));
+        assert!(rows.iter().any(|row| row.0 == id));
+
+        // An import writes a fresh id: the title and a new version still match.
+        let imported = root.path().join("pc/native/Patina Quest v1.2");
+        write(&imported.join("quest.exe"), b"MZ");
+        write(
+            &imported.join(".patina/game.json"),
+            manifest_json("0c3d5f2a-8b1e-4c7d-9a6f-3e2b1d0c9f8a", "1.2").as_bytes(),
+        );
+        scan_root(&pool, root.path()).await;
+        let rows = builds(&pool).await;
+        assert_eq!(rows.len(), 3);
+        assert!(rows.iter().all(|row| row.1 == id), "{rows:?}");
+    }
+
+    #[tokio::test]
+    async fn a_rom_revision_is_a_build_but_another_region_is_not() {
+        let pool = test_pool().await;
+        let root = tempfile::tempdir().unwrap();
+        write(
+            &root.path().join("gba/gba/Patina Racer (USA).gba"),
+            b"rev 0",
+        );
+        scan_root(&pool, root.path()).await;
+        write(
+            &root.path().join("gba/gba/Patina Racer (USA) (Rev 1).gba"),
+            b"rev 1",
+        );
+        write(
+            &root.path().join("gba/gba/Patina Racer (Europe).gba"),
+            b"europe",
+        );
+        scan_root(&pool, root.path()).await;
+
+        let rows: Vec<(String, String, Option<String>, String)> = sqlx::query_as(
+            "SELECT id, family_id, version, source_key FROM games ORDER BY source_key",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let by_key = |key: &str| rows.iter().find(|row| row.3.ends_with(key)).unwrap();
+        let (usa, revision, europe) = (
+            by_key("(USA).gba"),
+            by_key("(Rev 1).gba"),
+            by_key("(Europe).gba"),
+        );
+        assert_eq!(revision.1, usa.0);
+        assert_eq!(revision.2.as_deref(), Some("Rev 1"));
+        assert_eq!(europe.1, europe.0);
+    }
+
+    #[test]
+    fn deleting_a_build_spares_other_games_and_links() {
+        let storage = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        write(&outside.path().join("keep.txt"), b"outside");
+        write(&storage.path().join("gba/gba/Old (Rev 0).gba"), b"old");
+        write(&storage.path().join("gba/gba/Other.gba"), b"other game");
+        write(&storage.path().join("gba/gba/.patina/game.json"), b"{}");
+        write(
+            &storage.path().join("pc/native/Quest v1/.patina/game.json"),
+            b"{}",
+        );
+        write(
+            &storage.path().join("pc/native/Quest v1/.patina/cover.jpg"),
+            b"cover",
+        );
+        write(
+            &storage.path().join("pc/native/Quest v1/data/level.pak"),
+            b"level",
+        );
+        write(&storage.path().join("pc/native/Quest v1/quest.exe"), b"MZ");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(
+            outside.path().join("keep.txt"),
+            storage.path().join("pc/native/Quest v1/link.txt"),
+        )
+        .unwrap();
+        let root = storage.path().to_str().unwrap();
+
+        delete_build_files(root, "gba/gba", &["Old (Rev 0).gba".to_owned()]).unwrap();
+        assert!(!storage.path().join("gba/gba/Old (Rev 0).gba").exists());
+        assert!(storage.path().join("gba/gba/Other.gba").exists());
+        assert!(
+            storage.path().join("gba/gba/.patina/game.json").exists(),
+            "a shared folder keeps its metadata"
+        );
+
+        let recorded = [
+            "quest.exe".to_owned(),
+            "data/level.pak".to_owned(),
+            "link.txt".to_owned(),
+            "../../../escape".to_owned(),
+        ];
+        delete_build_files(root, "pc/native/Quest v1", &recorded).unwrap();
+        assert!(
+            outside.path().join("keep.txt").exists(),
+            "a link is never followed"
+        );
+        assert!(
+            !storage.path().join("pc/native/Quest v1/data").exists(),
+            "empty folders go"
+        );
+        assert!(
+            !storage.path().join("pc/native/Quest v1/.patina").exists(),
+            "the manifest goes, so no scan brings the build back"
+        );
+        assert!(storage.path().join("pc/native").exists());
+        assert!(
+            delete_build_files(root, "", &[]).is_err(),
+            "never the storage path itself"
         );
     }
 }

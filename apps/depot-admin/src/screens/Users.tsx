@@ -413,16 +413,19 @@ function AccessDialog({ user, onClose }: { user: DepotUser; onClose: () => void 
         )}
         {!canSeeAll && games.isSuccess && games.data.length > 0 && (
           <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
-            {games.data.map((game) => (
-              <li key={game.id}>
-                <Checkbox
-                  label={game.title}
-                  description={t(`platform-${game.platform}`)}
-                  checked={selected.has(game.id)}
-                  onChange={(isChecked) => toggleGame(game.id, isChecked)}
-                />
-              </li>
-            ))}
+            {/* Access is per game: one entry for all of a game's builds. */}
+            {games.data
+              .filter((game) => game.is_current_build)
+              .map((game) => (
+                <li key={game.family_id}>
+                  <Checkbox
+                    label={game.title}
+                    description={t(`platform-${game.platform}`)}
+                    checked={selected.has(game.family_id)}
+                    onChange={(isChecked) => toggleGame(game.family_id, isChecked)}
+                  />
+                </li>
+              ))}
           </ul>
         )}
         {save.isError && (

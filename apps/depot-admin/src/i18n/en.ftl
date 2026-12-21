@@ -238,6 +238,11 @@ system-files-count = { $count ->
 }
 system-files-shared = Shared with launchers
 system-files-hashing = Computing checksums
+imports-version-help = Optional. A game already on the Depot with another version gets this as a new build.
+build-current = Current build
+build-previous = Previous build
+delete-build-title = Delete { $title } { $version }?
+delete-build-description = The build's files are deleted from the Depot's storage. Launchers keep getting the current build, and people keep their access.
 field-import-what = What it is
 imports-what-game = A game
 imports-dialog-title-system = Import system files
