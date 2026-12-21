@@ -3651,9 +3651,9 @@ name = "patina-emulators"
 version = "0.1.0"
 dependencies = [
  "patina-core",
+ "patina-importers",
  "serde",
  "serde_json",
- "sevenz-rust2",
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
@@ -3672,11 +3672,13 @@ dependencies = [
  "quick-xml",
  "serde",
  "serde_json",
+ "sevenz-rust2",
  "sha1",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
  "walkdir 3.1.1",
+ "zip",
 ]
 
 [[package]]
