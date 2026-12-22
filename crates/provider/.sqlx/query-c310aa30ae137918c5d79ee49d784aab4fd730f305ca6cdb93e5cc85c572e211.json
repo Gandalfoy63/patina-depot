@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM screenscraper_games WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "c310aa30ae137918c5d79ee49d784aab4fd730f305ca6cdb93e5cc85c572e211"
+}

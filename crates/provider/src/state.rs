@@ -34,6 +34,8 @@ pub struct Inner {
     pub acquisition: Option<Arc<crate::acquire::pipeline::Acquisition>>,
     /// Whether the Discord bot is signed in now.
     pub discord_bot_connected: std::sync::atomic::AtomicBool,
+    /// Spaces the Depot's ScreenScraper requests.
+    pub screenscraper: crate::screenscraper::Throttle,
 }
 
 impl std::ops::Deref for AppState {
@@ -81,6 +83,7 @@ impl AppState {
             dat_matches: DatMatches::default(),
             live: crate::live::Hub::default(),
             discord_bot_connected: std::sync::atomic::AtomicBool::new(false),
+            screenscraper: crate::screenscraper::Throttle::default(),
             acquisition,
         }))
     }

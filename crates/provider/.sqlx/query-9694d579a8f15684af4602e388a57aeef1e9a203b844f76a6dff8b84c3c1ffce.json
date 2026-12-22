@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!\", format FROM screenscraper_media WHERE game_row_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "screenscraper_media",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "format",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "screenscraper_media",
+            "name": "format"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9694d579a8f15684af4602e388a57aeef1e9a203b844f76a6dff8b84c3c1ffce"
+}

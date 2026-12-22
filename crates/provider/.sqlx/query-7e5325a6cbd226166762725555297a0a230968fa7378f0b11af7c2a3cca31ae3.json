@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO screenscraper_media (game_row_id, kind, region, format, url)\n             VALUES (?, ?, ?, ?, ?) ON CONFLICT (game_row_id, kind, region) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "7e5325a6cbd226166762725555297a0a230968fa7378f0b11af7c2a3cca31ae3"
+}

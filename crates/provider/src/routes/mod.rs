@@ -23,6 +23,7 @@ pub mod remote;
 pub mod requests;
 pub mod save_states;
 pub mod saves;
+pub mod scans;
 pub mod screenshots;
 pub mod social;
 pub mod storage;

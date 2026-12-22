@@ -61,6 +61,7 @@ impl Depot {
             discord,
             discord_bot_token: None,
             shared_upload_bytes: None,
+            screenscraper: None,
         };
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
@@ -5743,5 +5744,147 @@ mod performance {
                 .sum::<u32>(),
             2
         );
+    }
+}
+
+mod scans {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::extract::Query;
+    use axum::routing::get;
+    use patina_core::emulator_data::SHADER_CACHE_CHECKSUM_HEADER;
+    use patina_core::scans::{ScanKind, ScanLookup};
+
+    use super::*;
+    use crate::config::{ScreenScraperConfig, Secret};
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\nfake image data";
+    const LOOKUP: &str = "/api/v1/scans?platform=snes&rom_crc32=2d206bf7&size_bytes=4194304\
+                          &file_name=Chrono%20Trigger%20(USA).sfc";
+
+    /// ScreenScraper's lookup and media endpoints, counting lookups.
+    async fn fake_screenscraper(lookups: Arc<AtomicUsize>) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let media_base = format!("{base}/api2");
+        let app = Router::new()
+            .route(
+                "/api2/jeuInfos.php",
+                get(move |Query(query): Query<HashMap<String, String>>| {
+                    let media_base = media_base.clone();
+                    let lookups = lookups.clone();
+                    async move {
+                        lookups.fetch_add(1, Ordering::SeqCst);
+                        assert_eq!(query["crc"], "2D206BF7");
+                        assert_eq!(query["sspassword"], "fake-user-password");
+                        axum::Json(json!({ "response": { "jeu": {
+                            "noms": [{ "region": "us", "text": "Chrono Trigger" }],
+                            "medias": [
+                                { "type": "box-2D", "region": "us", "format": "png",
+                                  "url": format!("{media_base}/mediaJeu.php?devid=leak&jeuid=3&media=front") },
+                                { "type": "box-2D-back", "region": "us", "format": "png",
+                                  "url": format!("{media_base}/mediaJeu.php?jeuid=3&media=back") },
+                                { "type": "box-2D-side", "region": "us", "format": "png",
+                                  "url": "http://192.168.1.1/router.png" }
+                            ]
+                        }}}))
+                    }
+                }),
+            )
+            .route(
+                "/api2/mediaJeu.php",
+                get(|Query(query): Query<HashMap<String, String>>| async move {
+                    assert_eq!(query["devpassword"], "fake-dev-password");
+                    assert_eq!(query["devid"], "patina-dev", "the stored value was dropped");
+                    if query["media"] == "front" {
+                        PNG.to_vec()
+                    } else {
+                        b"NOMEDIA".to_vec()
+                    }
+                }),
+            );
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        format!("{base}/api2")
+    }
+
+    async fn depot(lookups: Arc<AtomicUsize>) -> (Depot, String) {
+        let mut depot = Depot::new(AccessMode::Lan).await;
+        let mut config = depot.state.config.clone();
+        config.screenscraper = Some(ScreenScraperConfig {
+            dev_id: "patina-dev".to_owned(),
+            dev_password: Secret::new("fake-dev-password"),
+            user: "owner".to_owned(),
+            password: Secret::new("fake-user-password"),
+            api_url: fake_screenscraper(lookups).await,
+        });
+        depot.state = AppState::new(
+            depot.state.pool.clone(),
+            config,
+            AccessMode::Lan,
+            Some(FINGERPRINT.to_owned()),
+        );
+        let depot = depot.with_owner().await;
+        let session = depot.sign_in().await;
+        let key = new_key(&depot, &session, "sam").await.secret;
+        (depot, key)
+    }
+
+    #[tokio::test]
+    async fn scans_are_off_until_configured() {
+        let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+        let session = depot.sign_in().await;
+        let key = new_key(&depot, &session, "sam").await.secret;
+        let answer: ScanLookup = body(depot.send(client_request(LOOKUP, &key)).await).await;
+        assert_eq!(answer, ScanLookup::NotConfigured);
+    }
+
+    #[tokio::test]
+    async fn games_are_looked_up_once_and_media_served_from_the_depot() {
+        let lookups = Arc::new(AtomicUsize::new(0));
+        let (depot, key) = depot(lookups.clone()).await;
+
+        let answer: ScanLookup = body(depot.send(client_request(LOOKUP, &key)).await).await;
+        let ScanLookup::Found { title, media } = answer else {
+            panic!("the game is found");
+        };
+        assert_eq!(title, "Chrono Trigger");
+        let kinds: Vec<ScanKind> = media.iter().map(|item| item.kind).collect();
+        assert_eq!(kinds, [ScanKind::BoxFront, ScanKind::BoxBack], "no outside hosts");
+        let stored: Vec<String> = sqlx::query_scalar!("SELECT url FROM screenscraper_media")
+            .fetch_all(&depot.state.pool)
+            .await
+            .unwrap();
+        assert!(stored.iter().all(|url| !url.contains("devid")));
+
+        let again: ScanLookup = body(depot.send(client_request(LOOKUP, &key)).await).await;
+        assert!(matches!(again, ScanLookup::Found { .. }));
+        assert_eq!(lookups.load(Ordering::SeqCst), 1, "kept answers cost nothing");
+
+        let uri = format!("/api/v1/scans/media/{}/file", media[0].id);
+        let file = depot.send(client_request(&uri, &key)).await;
+        assert_eq!(file.status(), StatusCode::OK);
+        assert_eq!(file.headers()[header::CONTENT_TYPE], "image/png");
+        assert_eq!(
+            file.headers()[SHADER_CACHE_CHECKSUM_HEADER],
+            blake3::hash(PNG).to_hex().as_str()
+        );
+        let bytes = to_bytes(file.into_body(), MAX_TEST_BODY_BYTES)
+            .await
+            .unwrap();
+        assert_eq!(bytes.as_ref(), PNG);
+
+        let missing = format!("/api/v1/scans/media/{}/file", media[1].id);
+        let response = depot.send(client_request(&missing, &key)).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "NOMEDIA is not an image");
+
+        let bad = depot
+            .send(client_request(
+                "/api/v1/scans?platform=pc&rom_crc32=2d206bf7&size_bytes=1&file_name=a",
+                &key,
+            ))
+            .await;
+        assert_eq!(bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }

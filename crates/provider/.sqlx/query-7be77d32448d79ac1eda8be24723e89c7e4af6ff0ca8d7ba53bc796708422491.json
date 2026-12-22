@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO screenscraper_games (system_id, rom_crc32, size_bytes, title, fetched_at)\n           VALUES (?, ?, ?, ?, ?)\n           ON CONFLICT (system_id, rom_crc32, size_bytes)\n           DO UPDATE SET title = excluded.title, fetched_at = excluded.fetched_at\n           RETURNING id AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "screenscraper_games",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7be77d32448d79ac1eda8be24723e89c7e4af6ff0ca8d7ba53bc796708422491"
+}

@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT format, url, blake3 FROM screenscraper_media WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "format",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "screenscraper_media",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "name": "url",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "screenscraper_media",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "name": "blake3",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "screenscraper_media",
+            "name": "blake3"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "fd2c0bf96f8158a10881680837b1dcdd5337373b5c47c5c17772e01938d1e750"
+}

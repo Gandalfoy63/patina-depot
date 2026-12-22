@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE screenscraper_media SET blake3 = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "0d64fc9b3d7a3e89ecaa083cbab2704b0aa0045e3f0a5bf8b652ac5eae94de84"
+}

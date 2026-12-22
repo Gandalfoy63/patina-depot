@@ -22,6 +22,7 @@ mod live;
 mod quota;
 mod requests;
 mod routes;
+mod screenscraper;
 mod server;
 mod state;
 mod tls;

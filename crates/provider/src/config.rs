@@ -61,6 +61,15 @@ const DISCORD_AUTHORIZE: &str = "https://discord.com/oauth2/authorize";
 /// Discord ids are snowflakes: up to 20 digits.
 const MAX_SNOWFLAKE_DIGITS: usize = 20;
 
+const SCREENSCRAPER_DEV_ID: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_ID";
+const SCREENSCRAPER_DEV_PASSWORD: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_PASSWORD";
+const SCREENSCRAPER_DEV_PASSWORD_FILE: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_PASSWORD_FILE";
+const SCREENSCRAPER_USER: &str = "PATINA_DEPOT_SCREENSCRAPER_USER";
+const SCREENSCRAPER_PASSWORD: &str = "PATINA_DEPOT_SCREENSCRAPER_PASSWORD";
+const SCREENSCRAPER_PASSWORD_FILE: &str = "PATINA_DEPOT_SCREENSCRAPER_PASSWORD_FILE";
+const SCREENSCRAPER_API: &str = "https://api.screenscraper.fr/api2";
+const MAX_SCREENSCRAPER_NAME_CHARACTERS: usize = 64;
+
 const DEFAULT_QBITTORRENT_CATEGORY: &str = "patina";
 const MAX_CATEGORY_CHARACTERS: usize = 64;
 
@@ -95,6 +104,21 @@ pub struct Config {
     /// What each person may keep in shared emulator data (shader caches),
     /// in bytes. `None`: no allowance, only the low disk check.
     pub shared_upload_bytes: Option<u64>,
+    /// Box art, scans and manuals from ScreenScraper; off unless all four
+    /// values are set.
+    pub screenscraper: Option<ScreenScraperConfig>,
+}
+
+/// A developer account (id and password) and the owner's own account.
+/// Never sent to launchers: the Depot makes every ScreenScraper request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenScraperConfig {
+    pub dev_id: String,
+    pub dev_password: Secret,
+    pub user: String,
+    pub password: Secret,
+    /// ScreenScraper's API; tests point it at a local server.
+    pub api_url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -513,6 +537,51 @@ fn read_discord<F: Fn(&str) -> Result<String, VarError>>(
     }
 }
 
+/// The four ScreenScraper values or none.
+fn read_screenscraper<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+) -> Option<ScreenScraperConfig> {
+    let is_name = |value: &str| {
+        let is_valid = !value.is_empty()
+            && value.chars().count() <= MAX_SCREENSCRAPER_NAME_CHARACTERS
+            && !value.chars().any(char::is_control);
+        is_valid.then(|| value.to_owned())
+    };
+    let dev_id_value = reader.optional(SCREENSCRAPER_DEV_ID);
+    let user_value = reader.optional(SCREENSCRAPER_USER);
+    let dev_password = reader.secret(SCREENSCRAPER_DEV_PASSWORD, SCREENSCRAPER_DEV_PASSWORD_FILE);
+    let password = reader.secret(SCREENSCRAPER_PASSWORD, SCREENSCRAPER_PASSWORD_FILE);
+    let given = [
+        dev_id_value.is_some(),
+        dev_password.is_some(),
+        user_value.is_some(),
+        password.is_some(),
+    ];
+    if given.iter().all(|is_given| !is_given) {
+        return None;
+    }
+    let names = [
+        SCREENSCRAPER_DEV_ID,
+        SCREENSCRAPER_DEV_PASSWORD,
+        SCREENSCRAPER_USER,
+        SCREENSCRAPER_PASSWORD,
+    ];
+    for (name, is_given) in names.into_iter().zip(given) {
+        if !is_given && !reader.invalid.contains(&name) {
+            reader.missing.push(name);
+        }
+    }
+    let dev_id = reader.parsed(SCREENSCRAPER_DEV_ID, dev_id_value, is_name);
+    let user = reader.parsed(SCREENSCRAPER_USER, user_value, is_name);
+    Some(ScreenScraperConfig {
+        dev_id: dev_id?,
+        dev_password: Secret::new(dev_password?),
+        user: user?,
+        password: Secret::new(password?),
+        api_url: SCREENSCRAPER_API.to_owned(),
+    })
+}
+
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::from_lookup(|name| std::env::var(name))
@@ -670,6 +739,7 @@ impl Config {
         let discord_bot_token = reader
             .secret(DISCORD_BOT_TOKEN, DISCORD_BOT_TOKEN_FILE)
             .map(Secret::new);
+        let screenscraper = read_screenscraper(&mut reader);
 
         let Reader {
             missing, invalid, ..
@@ -699,6 +769,7 @@ impl Config {
                     discord,
                     discord_bot_token,
                     shared_upload_bytes,
+                    screenscraper,
                 })
             }
             _ => Err(ConfigError { missing, invalid }),
@@ -776,6 +847,35 @@ mod tests {
         let token = config.discord_bot_token.unwrap();
         assert_eq!(token.expose(), "fake-bot-token");
         assert!(!format!("{token:?}").contains("fake-bot-token"));
+    }
+
+    #[test]
+    fn screenscraper_needs_all_four_values_and_hides_its_passwords() {
+        let all = [
+            (SCREENSCRAPER_DEV_ID, "patina-dev"),
+            (SCREENSCRAPER_DEV_PASSWORD, "fake-dev-password"),
+            (SCREENSCRAPER_USER, "owner"),
+            (SCREENSCRAPER_PASSWORD, "fake-user-password"),
+        ];
+        let config = Config::from_lookup(lookup_from(&with(&all))).unwrap();
+        let screenscraper = config.screenscraper.unwrap();
+        assert_eq!(screenscraper.dev_id, "patina-dev");
+        assert_eq!(screenscraper.password.expose(), "fake-user-password");
+        let printed = format!("{screenscraper:?}");
+        assert!(!printed.contains("fake-dev-password") && !printed.contains("fake-user-password"));
+
+        assert!(
+            Config::from_lookup(lookup_from(&with(&[])))
+                .unwrap()
+                .screenscraper
+                .is_none()
+        );
+        let error = Config::from_lookup(lookup_from(&with(&all[..2]))).unwrap_err();
+        assert_eq!(
+            error.missing,
+            vec![SCREENSCRAPER_USER, SCREENSCRAPER_PASSWORD]
+        );
+        assert!(error.invalid.is_empty());
     }
 
     #[test]
