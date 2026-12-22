@@ -207,4 +207,9 @@ discord_presence: boolean, update_channel: UpdateChannel,
 /**
  * Look for a new Patina at start and once a day.
  */
-check_app_updates: boolean, };
+check_app_updates: boolean, 
+/**
+ * Turn off the onboarding scenes, the launch scene and other motion,
+ * on top of the system's own reduced motion setting.
+ */
+reduce_motion: boolean, };
