@@ -1,4 +1,4 @@
-import { Button, cx, Logo } from "@patina/ui";
+import { Button, cx, DepotLogo } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ClipboardCheck,
@@ -80,9 +80,8 @@ export function Shell({ username }: { username: string }) {
         aria-label={t("nav-label")}
         className="flex flex-col gap-1 border-r border-border bg-surface p-3"
       >
-        <div className="mb-4 flex items-center gap-2 px-2 py-2">
-          <Logo size={32} />
-          <span className="text-fg-muted">{t("app-name")}</span>
+        <div className="mb-4 px-2 py-2">
+          <DepotLogo size={32} />
         </div>
         {sections.map(({ to, label, icon: Icon, count }) => (
           <NavLink
