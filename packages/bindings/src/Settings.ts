@@ -6,6 +6,7 @@ import type { HotkeyCombos } from "./HotkeyCombos";
 import type { LanScope } from "./LanScope";
 import type { Language } from "./Language";
 import type { Platform } from "./Platform";
+import type { PlatformDisplayFilter } from "./PlatformDisplayFilter";
 import type { ThemeBase } from "./ThemeBase";
 import type { UpdateChannel } from "./UpdateChannel";
 import type { ViewingDistance } from "./ViewingDistance";
@@ -133,6 +134,10 @@ controller_combos: HotkeyCombos,
  * Windows: the virtual gamepad driver remapping uses; none turns it off.
  */
 windows_gamepad_driver: GamepadDriver, 
+/**
+ * The display filter (shader and frame) of each emulated platform.
+ */
+display_filters: Array<PlatformDisplayFilter>, 
 /**
  * Record the game's sound with the clip, where the recorder can.
  */
