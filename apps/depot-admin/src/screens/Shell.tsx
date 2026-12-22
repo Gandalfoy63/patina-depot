@@ -81,7 +81,7 @@ export function Shell({ username }: { username: string }) {
         className="flex flex-col gap-1 border-r border-border bg-surface p-3"
       >
         <div className="mb-4 flex items-center gap-2 px-2 py-2">
-          <Logo size={24} />
+          <Logo size={32} />
           <span className="text-fg-muted">{t("app-name")}</span>
         </div>
         {sections.map(({ to, label, icon: Icon, count }) => (

@@ -14,7 +14,8 @@
     "lint": "biome check . && pnpm -r typecheck",
     "format": "biome format --write .",
     "tauri": "cd crates/launcher && tauri",
-    "brand:icons": "./scripts/brand-icons.sh"
+    "brand:icons": "./scripts/brand-icons.sh",
+    "brand:intro": "python3 -I scripts/brand-intro.py"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

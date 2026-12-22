@@ -51,7 +51,7 @@ export function SignIn({ error }: { error: Error | null }) {
         className="flex w-full max-w-sm flex-col gap-6 rounded-lg border border-border bg-surface p-8"
       >
         <div className="flex items-center gap-3">
-          <Logo variant="mark" size={32} />
+          <Logo variant="mark" size={48} />
           <div>
             <h1 className="text-xl font-semibold">{t("sign-in-title")}</h1>
             <p className="text-fg-muted">{t("sign-in-description")}</p>

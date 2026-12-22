@@ -18,6 +18,7 @@ Decorative gradients. The only gradient is a scrim over game art: cover and hero
 - Inter, self-hosted. 1.2 type scale, body `text-sm` (14 px). Two weights: regular and semibold. `tabular-nums` for sizes, speeds, playtime.
 - Spacing on a 4 px grid: Tailwind steps 1, 2, 3, 4, 6, 8, 12, 16. Radius `sm`, `md`, `lg`; nested elements take the smaller one.
 - Motion 100 to 250 ms (`--duration-*`), `ease-standard` only, `transform` and `opacity` only, reduced motion respected. Motion only where it explains.
+- One exception (owner's choice, 2026-12-22): the logo's intro (`packages/ui/src/brand/logo.css`), about 1.6 s, plays when `<Logo />` appears and on click. Still transform and opacity only, and reduced motion shows the last frame. Renders for every logo type come from `pnpm brand:intro` into `brand/intro/`.
 
 ## Layout
 
