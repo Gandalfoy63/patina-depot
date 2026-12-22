@@ -4946,3 +4946,213 @@ mod storage {
         assert_eq!(report.games.len(), 2);
     }
 }
+
+mod remote_installs {
+    use super::*;
+    use patina_core::remote::{Device, RemoteInstall, RemoteInstallState};
+
+    fn send(method: Method, uri: &str, key: &str, value: Option<&Value>) -> Request<Body> {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(value.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+            .unwrap()
+    }
+
+    /// A second key for Sam, as a phone gets.
+    async fn phone_key(library: &Library) -> String {
+        let users: Vec<DepotUser> = body(
+            library
+                .depot
+                .send(admin_request(
+                    Method::GET,
+                    "/api/v1/admin/users",
+                    &library.session,
+                    None,
+                ))
+                .await,
+        )
+        .await;
+        let sam = users.iter().find(|user| user.username == "sam").unwrap();
+        let response = library
+            .depot
+            .send(admin_request(
+                Method::POST,
+                &format!("/api/v1/admin/users/{}/keys", sam.id),
+                &library.session,
+                Some(&json!({ "label": "Phone" })),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        body::<CreatedKey>(response).await.secret
+    }
+
+    #[tokio::test]
+    async fn a_phone_queues_an_install_on_its_own_pc_only() {
+        let library = library().await;
+        let game_id = library.publish_pc_game().await;
+        let phone = phone_key(&library).await;
+        let pc = &library.key;
+        let stranger = new_key(&library.depot, &library.session, "kim")
+            .await
+            .secret;
+
+        let report = json!({
+            "name": "Living room PC",
+            "platform": "windows",
+            "drives": [{ "id": "d1", "label": "Games (D:)", "free_bytes": 1_000_000 }]
+        });
+        let response = library
+            .depot
+            .send(send(Method::PUT, "/api/v1/devices/me", pc, Some(&report)))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+        let devices: Vec<Device> = body(
+            library
+                .depot
+                .send(client_request("/api/v1/devices", &phone))
+                .await,
+        )
+        .await;
+        assert_eq!(devices.len(), 1);
+        assert!(!devices[0].is_this_device);
+        let strangers: Vec<Device> = body(
+            library
+                .depot
+                .send(client_request("/api/v1/devices", &stranger))
+                .await,
+        )
+        .await;
+        assert!(strangers.is_empty(), "nobody sees another person's PCs");
+
+        let request =
+            json!({ "device_key_id": devices[0].key_id, "game_id": game_id, "drive_id": "d1" });
+        let response = library
+            .depot
+            .send(send(
+                Method::POST,
+                "/api/v1/remote-installs",
+                &stranger,
+                Some(&request),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let response = library
+            .depot
+            .send(send(
+                Method::POST,
+                "/api/v1/remote-installs",
+                &phone,
+                Some(&request),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let install: RemoteInstall = body(response).await;
+        assert_eq!(install.state, RemoteInstallState::Queued);
+        assert_eq!(install.game_title, "Patina Quest");
+        let response = library
+            .depot
+            .send(send(
+                Method::POST,
+                "/api/v1/remote-installs",
+                &phone,
+                Some(&request),
+            ))
+            .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::CONFLICT,
+            "one install per game and PC"
+        );
+
+        let queue: Vec<RemoteInstall> = body(
+            library
+                .depot
+                .send(client_request("/api/v1/remote-installs/queue", pc))
+                .await,
+        )
+        .await;
+        assert_eq!(queue.len(), 1);
+        let uri = format!("/api/v1/remote-installs/{}", install.id);
+        let progress = |state: &str, done: i64| json!({ "state": state, "progress_bytes": done, "total_bytes": install.total_bytes, "error": null });
+        let response = library
+            .depot
+            .send(send(
+                Method::PUT,
+                &uri,
+                &phone,
+                Some(&progress("downloading", 1)),
+            ))
+            .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::FORBIDDEN,
+            "only the PC reports progress"
+        );
+        let response = library
+            .depot
+            .send(send(
+                Method::PUT,
+                &uri,
+                pc,
+                Some(&progress("downloading", 1)),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let response = library
+            .depot
+            .send(send(
+                Method::PUT,
+                &uri,
+                pc,
+                Some(&progress("installed", install.total_bytes)),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let response = library
+            .depot
+            .send(send(
+                Method::PUT,
+                &uri,
+                pc,
+                Some(&progress("downloading", 1)),
+            ))
+            .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::CONFLICT,
+            "an ended install stays ended"
+        );
+
+        let listed: Vec<RemoteInstall> = body(
+            library
+                .depot
+                .send(client_request("/api/v1/remote-installs", &phone))
+                .await,
+        )
+        .await;
+        assert_eq!(listed[0].state, RemoteInstallState::Installed);
+        assert_eq!(listed[0].device_name, "Living room PC");
+        let response = library
+            .depot
+            .send(send(Method::DELETE, &uri, &stranger, None))
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let response = library
+            .depot
+            .send(send(Method::DELETE, &uri, &phone, None))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let queue: Vec<RemoteInstall> = body(
+            library
+                .depot
+                .send(client_request("/api/v1/remote-installs/queue", pc))
+                .await,
+        )
+        .await;
+        assert!(queue.is_empty());
+    }
+}

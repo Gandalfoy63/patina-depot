@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.key_id AS \"key_id!\", d.name, d.platform, d.drives, k.last_seen_at, d.reported_at\n           FROM device_reports d JOIN client_keys k ON k.id = d.key_id\n           WHERE k.user_id = ? AND k.revoked_at IS NULL\n           ORDER BY d.name, d.key_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "key_id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "device_reports",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device_reports",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "platform",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device_reports",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "name": "drives",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device_reports",
+            "name": "drives"
+          }
+        }
+      },
+      {
+        "name": "last_seen_at",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "client_keys",
+            "name": "last_seen_at"
+          }
+        }
+      },
+      {
+        "name": "reported_at",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "device_reports",
+            "name": "reported_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "5b7af65c12ac4d3aef665cc411d10580d71486b8f079c4daa4ef744a2bb38c9a"
+}

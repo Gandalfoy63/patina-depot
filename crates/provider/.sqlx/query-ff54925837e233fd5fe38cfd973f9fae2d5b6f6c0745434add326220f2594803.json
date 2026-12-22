@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT device_key_id, state FROM remote_installs WHERE id = ? AND user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "device_key_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "device_key_id"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "state"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "ff54925837e233fd5fe38cfd973f9fae2d5b6f6c0745434add326220f2594803"
+}

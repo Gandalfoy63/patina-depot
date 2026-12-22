@@ -60,12 +60,12 @@ async fn me(State(state): State<AppState>, client: Client) -> ApiResult<Json<MeR
 pub(crate) struct VisibleBuild {
     pub(crate) id: String,
     pub(crate) family_id: String,
-    title: String,
+    pub(crate) title: String,
     platform: String,
     format: String,
     version: Option<String>,
     has_setup: bool,
-    size_bytes: i64,
+    pub(crate) size_bytes: i64,
     file_count: i64,
     added_at: i64,
     updated_at: i64,
@@ -135,7 +135,7 @@ pub(crate) async fn visible_builds(
 }
 
 /// Builds of one game, newest first.
-fn newest_first(mut builds: Vec<VisibleBuild>) -> Vec<VisibleBuild> {
+pub(crate) fn newest_first(mut builds: Vec<VisibleBuild>) -> Vec<VisibleBuild> {
     builds.sort_by(|left, right| versions::compare_builds(right.order_key(), left.order_key()));
     builds
 }

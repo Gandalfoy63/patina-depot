@@ -1,0 +1,170 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!\", r.device_key_id, d.name AS \"device_name?\", r.game_id, r.game_title,\n                  r.drive_id, r.drive_label, r.state, r.progress_bytes, r.total_bytes, r.error,\n                  r.created_at, r.updated_at\n           FROM remote_installs r LEFT JOIN device_reports d ON d.key_id = r.device_key_id\n           WHERE r.user_id = ?1\n             AND (?2 IS NULL OR (r.device_key_id = ?2 AND r.state IN ('queued', 'downloading')))\n           ORDER BY r.created_at DESC, r.id DESC\n           LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "device_key_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "device_key_id"
+          }
+        }
+      },
+      {
+        "name": "device_name?",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device_reports",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "game_id",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "game_id"
+          }
+        }
+      },
+      {
+        "name": "game_title",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "game_title"
+          }
+        }
+      },
+      {
+        "name": "drive_id",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "drive_id"
+          }
+        }
+      },
+      {
+        "name": "drive_label",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "drive_label"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "progress_bytes",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "progress_bytes"
+          }
+        }
+      },
+      {
+        "name": "total_bytes",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "total_bytes"
+          }
+        }
+      },
+      {
+        "name": "error",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "remote_installs",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "6796fbff77bc1e48352b9e06b97d03d45a5c3a6fdcf0abc218e848c684987a88"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE remote_installs SET state = 'cancelled', updated_at = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "b00c3cb13acae7fd7a96dba0cdc2853214789b783cc76ef61ac5aa6478e684be"
+}

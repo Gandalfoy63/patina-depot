@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE remote_installs SET state = ?, progress_bytes = ?, total_bytes = ?, error = ?, updated_at = ?\n         WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "ee363c8e2d3edaf77b8a75d4b9110ad70f145a7c72f7dabac7d1909084b30642"
+}

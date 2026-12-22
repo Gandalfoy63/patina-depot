@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM remote_installs WHERE device_key_id = ? AND game_id = ?\n                          AND state IN ('queued', 'downloading')) AS \"is_duplicate!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "is_duplicate!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b31353de7f0813214a24e10184130cc165852001413bb8cfbfe67197ae11b43b"
+}

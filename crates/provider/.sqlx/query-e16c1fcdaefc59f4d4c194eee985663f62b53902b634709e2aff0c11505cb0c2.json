@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM remote_installs WHERE user_id = ?1 AND id NOT IN\n             (SELECT id FROM remote_installs WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "e16c1fcdaefc59f4d4c194eee985663f62b53902b634709e2aff0c11505cb0c2"
+}
