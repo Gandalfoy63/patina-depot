@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO modpack_ratings (modpack_id, user_id, is_positive, updated_at) VALUES (?, ?, ?, ?)\n                 ON CONFLICT (modpack_id, user_id) DO UPDATE SET is_positive = excluded.is_positive,\n                     updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "dea9a33ffc0517cf16611a4e26e3e2b8d0a03b4a9c6bada102f1e4f8ee8fda85"
+}

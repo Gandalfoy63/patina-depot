@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE modpacks SET game_key = ?1, game_title = ?2, game_platform = ?3, name = ?4,\n             description = ?5, game_version = ?6, mods = ?7, mod_count = ?8, config_files = ?9,\n             updated_at = ?10\n         WHERE id = ?11 AND user_id = ?12",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 12
+    },
+    "nullable": []
+  },
+  "hash": "aba188a0672834dee2df5db26a09473eb146a5b441ec167684e328e9be4dd547"
+}

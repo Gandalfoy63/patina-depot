@@ -3219,6 +3219,123 @@ mod social {
         }
 
         #[tokio::test]
+        async fn modpacks_are_shared_rated_and_changed_only_by_their_author() {
+            use patina_core::modpacks::{Modpack, ModpackSummary};
+            let Three {
+                depot, sam, alex, ..
+            } = three().await;
+            let modpack = |config_path: &str| {
+                json!({
+                    "game": celeste(),
+                    "name": "Assist",
+                    "description": "Kinder dashes.",
+                    "game_version": "1.4",
+                    "mods": [
+                        { "source": "modio", "source_game": "12", "mod_id": "34", "file_id": "56", "name": "Dash trail", "version": "2", "is_enabled": true },
+                        { "source": "nexus", "source_game": "celeste", "mod_id": "7", "file_id": null, "name": "Skins", "version": null, "is_enabled": false }
+                    ],
+                    "config_files": [{ "path": config_path, "content": "speed=1\n" }]
+                })
+            };
+            let response = depot
+                .send(send_json(
+                    Method::POST,
+                    "/api/v1/modpacks",
+                    &sam.secret,
+                    Some(&modpack("settings.ini")),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let created: ModpackSummary = body(response).await;
+            assert_eq!(created.mod_count, 2);
+            assert_eq!(created.name, "Assist");
+
+            let response = depot
+                .send(send_json(
+                    Method::POST,
+                    "/api/v1/modpacks",
+                    &sam.secret,
+                    Some(&modpack("../../outside.ini")),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+            let list: Vec<ModpackSummary> = body(
+                depot
+                    .send(client_request(
+                        "/api/v1/modpacks?game_key=pc%3Aceleste",
+                        &alex.secret,
+                    ))
+                    .await,
+            )
+            .await;
+            assert_eq!(list.len(), 1);
+            let uri = format!("/api/v1/modpacks/{}", created.id);
+            let read: Modpack = body(depot.send(client_request(&uri, &alex.secret)).await).await;
+            assert!(!read.is_mine);
+            assert_eq!(read.mods[0].name, "Dash trail");
+            assert_eq!(read.config_files[0].path, "settings.ini");
+
+            let response = depot
+                .send(send_json(
+                    Method::PUT,
+                    &uri,
+                    &alex.secret,
+                    Some(&modpack("other.ini")),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+            let response = depot
+                .send(send_json(Method::DELETE, &uri, &alex.secret, None))
+                .await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+            let rated: ModpackSummary = body(
+                depot
+                    .send(send_json(
+                        Method::PUT,
+                        &format!("{uri}/rating"),
+                        &alex.secret,
+                        Some(&json!({ "is_positive": true })),
+                    ))
+                    .await,
+            )
+            .await;
+            assert_eq!(
+                (rated.positive, rated.negative, rated.my_rating),
+                (1, 0, Some(true))
+            );
+
+            let response = depot
+                .send(send_json(
+                    Method::POST,
+                    &format!("{uri}/comments"),
+                    &alex.secret,
+                    Some(&json!({ "body": "Works with 1.4.1 too" })),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let comments: Vec<Comment> = body(
+                depot
+                    .send(client_request(&format!("{uri}/comments"), &sam.secret))
+                    .await,
+            )
+            .await;
+            assert_eq!(comments.len(), 1);
+            assert!(
+                comments[0].can_delete,
+                "the modpack's author may remove comments"
+            );
+
+            let response = depot
+                .send(send_json(Method::DELETE, &uri, &sam.secret, None))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            let response = depot.send(client_request(&uri, &alex.secret)).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        }
+
+        #[tokio::test]
         async fn compatibility_reports_are_one_per_person_and_emulator() {
             use patina_core::compat::{CompatRating, GameCompatibility};
             let Three {

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM modpack_ratings WHERE modpack_id = ? AND user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "d1f7f6c7671353fbdb586e132e5ca3b13ba1d0f8cadeeaac0c2c3029bac71d7d"
+}

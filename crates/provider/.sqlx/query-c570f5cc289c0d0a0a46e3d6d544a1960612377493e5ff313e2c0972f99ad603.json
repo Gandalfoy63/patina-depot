@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO modpack_comments (modpack_id, user_id, body, created_at) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "c570f5cc289c0d0a0a46e3d6d544a1960612377493e5ff313e2c0972f99ad603"
+}

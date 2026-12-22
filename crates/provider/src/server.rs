@@ -40,6 +40,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::lan::router())
         .merge(routes::social::router())
         .merge(routes::feed::router())
+        .merge(routes::modpacks::router())
         .merge(routes::groups::router())
         .merge(routes::group_events::router())
         .merge(routes::progress::router())

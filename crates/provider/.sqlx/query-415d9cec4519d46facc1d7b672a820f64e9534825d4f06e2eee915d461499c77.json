@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.user_id, c.modpack_id, m.user_id AS modpack_author\n         FROM modpack_comments c JOIN modpacks m ON m.id = c.modpack_id WHERE c.id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "modpack_comments",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "modpack_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "modpack_comments",
+            "name": "modpack_id"
+          }
+        }
+      },
+      {
+        "name": "modpack_author",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "modpacks",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "415d9cec4519d46facc1d7b672a820f64e9534825d4f06e2eee915d461499c77"
+}

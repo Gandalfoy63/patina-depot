@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT mods, config_files FROM modpacks WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "mods",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "modpacks",
+            "name": "mods"
+          }
+        }
+      },
+      {
+        "name": "config_files",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "modpacks",
+            "name": "config_files"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "7fa2f579879b7469d5f86e874ad8d1a465b2cd4ac847ad224e2d7865e114876e"
+}
