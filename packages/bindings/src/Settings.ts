@@ -103,6 +103,11 @@ big_picture_motion: boolean,
  */
 big_picture_card_playtime: boolean, big_picture_card_age: boolean, big_picture_card_players: boolean, 
 /**
+ * Games with no cover art wait in a "No artwork" folder instead of
+ * the library grid and list.
+ */
+hide_games_without_art: boolean, 
+/**
  * 0 to 100, 0 for off.
  */
 menu_sound_volume: number, 
