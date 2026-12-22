@@ -1,3 +1,15 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/Gandalfoy63/patina/main/brand/intro/full.gif" alt="Patina Depot" width="360">
+
+### Your game collection, on your own server.
+
+[![Docker pulls](https://img.shields.io/docker/pulls/gandasdevstudio/patina-depot?style=flat-square&labelColor=16202c&color=63bdf5)](https://hub.docker.com/r/gandasdevstudio/patina-depot) [![CI](https://img.shields.io/github/actions/workflow/status/Gandalfoy63/patina-depot/ci.yml?branch=main&label=checks&style=flat-square&labelColor=16202c)](https://github.com/Gandalfoy63/patina-depot/actions) [![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-63bdf5?style=flat-square&labelColor=16202c)](LICENSE)
+
+[Patina home](https://github.com/Gandalfoy63/patina) &nbsp;|&nbsp; [Launcher](https://github.com/Gandalfoy63/patina-launcher) &nbsp;|&nbsp; [Depot](https://github.com/Gandalfoy63/patina-depot) &nbsp;|&nbsp; [Companion](https://github.com/Gandalfoy63/patina-companion)
+
+</div>
+
 # Patina Depot
 
 The self-hosted server of [Patina](https://github.com/Gandalfoy63/patina): it hosts your game collection and its dependencies (firmware, BIOS, runtimes) for the launchers and phones you link to it. The image also serves the admin page and the project website.
