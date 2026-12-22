@@ -14,4 +14,8 @@ header_path: string | null, playtime_minutes: number,
 /**
  * Unix seconds.
  */
-last_played: number | null, added_at: number, size_bytes: number | null, genres: Array<string>, release_year: number | null, };
+last_played: number | null, added_at: number, size_bytes: number | null, genres: Array<string>, release_year: number | null, 
+/**
+ * From the user's own sessions, once there are a few of them.
+ */
+average_session_minutes: number | null, };
