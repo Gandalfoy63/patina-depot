@@ -9,7 +9,7 @@ The look is Steam's client (owner's choice, 2026-12-20): navy surfaces, a sky-bl
 
 ## Banned
 
-Decorative gradients. The only gradient is a scrim over game art: cover and hero scrims, and the ambient backdrop of blurred game art behind the shell. Emojis (use Lucide icons). Bouncing, floating, glowing, hover lift and scale on every card, entrance animations on load. Fake filler content (lorem ipsum, invented stats). All-caps tracked labels over every heading, arrows on every button.
+Decorative gradients. The only gradient is a scrim over game art: cover and hero scrims, and the ambient backdrop of blurred game art behind the shell. Emojis (use Lucide icons). Floating, glowing, hover lift and scale on every card. Fake filler content (lorem ipsum, invented stats). All-caps tracked labels over every heading, arrows on every button.
 
 ## Tokens (`packages/ui/src/tokens.css`)
 
@@ -18,6 +18,7 @@ Decorative gradients. The only gradient is a scrim over game art: cover and hero
 - Inter, self-hosted. 1.2 type scale, body `text-sm` (14 px). Two weights: regular and semibold. `tabular-nums` for sizes, speeds, playtime.
 - Spacing on a 4 px grid: Tailwind steps 1, 2, 3, 4, 6, 8, 12, 16. Radius `sm`, `md`, `lg`; nested elements take the smaller one.
 - Motion 100 to 250 ms (`--duration-*`), `ease-standard` only, `transform` and `opacity` only, reduced motion respected. Motion only where it explains.
+- Everything arrives smoothly (owner's choice, 2026-12-22), through the shared vocabulary in `packages/ui/src/motion.css` (`data-page`, `list-in`, `pop-in`, `sheet-in`, `panel-in`, `fade-in`) and `installImageFade`. Use those before writing keyframes. Entrances may take up to 400 ms because they never block input; answers to a press stay under 250 ms. Never animate the items of a virtualized list on mount.
 - One exception (owner's choice, 2026-12-22): the logo's intro (`packages/ui/src/brand/logo.css`), about 1.6 s, plays when `<Logo />` appears and on click. Still transform and opacity only, and reduced motion shows the last frame. Renders for every logo type come from `pnpm brand:intro` into `brand/intro/`.
 - Second exception (owner's choice, 2026-12-22): the onboarding scenes (`apps/launcher/src/screens/onboarding/`) and the launch scene (app start and entering Big Picture, `apps/launcher/src/launch/`) are choreographed: longer moves, idle drift on the Depot features, cover trails. Transform and opacity only, never blocking input for long, the launch scene skipped by any key, click or button, and all of it off with Settings, Appearance, "Reduce motion" (`data-motion="reduce"` on `<html>`) or the system setting.
 

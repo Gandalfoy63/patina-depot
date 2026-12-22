@@ -90,7 +90,7 @@ export function Shell({ username }: { username: string }) {
             end={to === "/"}
             className={({ isActive }) =>
               cx(
-                "flex h-10 items-center gap-3 rounded-md px-3 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                "flex h-10 items-center gap-3 rounded-md px-3 font-semibold outline-none transition-colors duration-(--duration-fast) ease-standard focus-visible:ring-2 focus-visible:ring-accent",
                 isActive ? "bg-surface-hover text-fg" : "text-fg-muted hover:bg-surface-hover",
               )
             }
@@ -118,7 +118,7 @@ export function Shell({ username }: { username: string }) {
         </div>
       </nav>
       <main className="min-w-0 overflow-y-auto">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
+        <div data-page className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
           <Outlet />
         </div>
       </main>
