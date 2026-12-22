@@ -101,6 +101,11 @@ raw-window-handle = "0.6.2"
 # folders, no sockets). 51.0.2: 52.0.0 was a day old when checked.
 wasmtime = { version = "=51.0.2", default-features = false, features = ["cranelift", "component-model", "runtime", "std"] }
 wasmtime-wasi = { version = "=51.0.2", default-features = false, features = ["p2"] }
+# Speedrun timer and LiveSplit splits. The crates.io release is from 2022, so
+# a pinned commit from 2026-12-12; deny.toml allows this one repository. The
+# `auto-splitting` feature stays off: its runtime opens the whole filesystem
+# to auto-splitters (docs/decisions.md).
+livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", rev = "77f3a1d668c2a96a914a5bf392dd4de60df2853f", default-features = false, features = ["std"] }
 url = "2.5.9"
 patina-plugins = { path = "crates/plugins" }
 patina-mods = { path = "crates/mods" }

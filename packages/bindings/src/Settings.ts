@@ -164,6 +164,10 @@ obs_idle_scene: string,
  */
 now_playing_file: boolean, 
 /**
+ * Starts or splits the speedrun timer; empty is off.
+ */
+split_hotkey: string, 
+/**
  * Record the game's sound with the clip, where the recorder can.
  */
 clip_audio: boolean, 
