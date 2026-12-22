@@ -5851,7 +5851,11 @@ mod scans {
         };
         assert_eq!(title, "Chrono Trigger");
         let kinds: Vec<ScanKind> = media.iter().map(|item| item.kind).collect();
-        assert_eq!(kinds, [ScanKind::BoxFront, ScanKind::BoxBack], "no outside hosts");
+        assert_eq!(
+            kinds,
+            [ScanKind::BoxFront, ScanKind::BoxBack],
+            "no outside hosts"
+        );
         let stored: Vec<String> = sqlx::query_scalar!("SELECT url FROM screenscraper_media")
             .fetch_all(&depot.state.pool)
             .await
@@ -5860,7 +5864,11 @@ mod scans {
 
         let again: ScanLookup = body(depot.send(client_request(LOOKUP, &key)).await).await;
         assert!(matches!(again, ScanLookup::Found { .. }));
-        assert_eq!(lookups.load(Ordering::SeqCst), 1, "kept answers cost nothing");
+        assert_eq!(
+            lookups.load(Ordering::SeqCst),
+            1,
+            "kept answers cost nothing"
+        );
 
         let uri = format!("/api/v1/scans/media/{}/file", media[0].id);
         let file = depot.send(client_request(&uri, &key)).await;
@@ -5877,7 +5885,11 @@ mod scans {
 
         let missing = format!("/api/v1/scans/media/{}/file", media[1].id);
         let response = depot.send(client_request(&missing, &key)).await;
-        assert_eq!(response.status(), StatusCode::NOT_FOUND, "NOMEDIA is not an image");
+        assert_eq!(
+            response.status(),
+            StatusCode::NOT_FOUND,
+            "NOMEDIA is not an image"
+        );
 
         let bad = depot
             .send(client_request(
