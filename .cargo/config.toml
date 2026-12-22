@@ -1,5 +1,5 @@
 [env]
-# ts-rs writes the TypeScript types generated from crates/core here.
+# ts-rs writes the TypeScript types generated from its crates and shared/crates/core here.
 TS_RS_EXPORT_DIR = { value = "packages/bindings/src", relative = true }
 # Queries are checked against the committed .sqlx data; scripts/sqlx-prepare.sh refreshes it.
 SQLX_OFFLINE = "true"

@@ -1,24 +1,15 @@
 {
-  "name": "patina",
+  "name": "patina-depot",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.28.0",
   "scripts": {
-    "launcher": "cd crates/launcher && tauri dev",
-    "launcher:build": "cd crates/launcher && tauri build",
-    "mobile": "cd crates/mobile && tauri dev",
-    "mobile:android": "cd crates/mobile && tauri android dev",
-    "mobile:android:build": "cd crates/mobile && tauri android build --apk",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "lint": "biome check . && pnpm -r typecheck",
-    "format": "biome format --write .",
-    "tauri": "cd crates/launcher && tauri",
-    "brand:icons": "./scripts/brand-icons.sh",
-    "brand:intro": "python3 -I scripts/brand-intro.py"
+    "format": "biome format --write ."
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
-    "@tauri-apps/cli": "^2.13.1"
+    "@biomejs/biome": "2.6.11"
   }
 }

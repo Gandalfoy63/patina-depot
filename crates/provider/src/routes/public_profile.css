@@ -1,5 +1,5 @@
 /* The public profile page. Colours are the raw scales from
-   packages/ui/src/tokens.css, prepended at build time. */
+   shared/packages/ui/src/tokens.css, prepended at build time. */
 body {
   margin: 0;
   background: var(--navy-950);

@@ -32,7 +32,7 @@ const TOKEN_HEX_DIGITS: usize = 64;
 const MINUTES_PER_HOUR: i64 = 60;
 const PAGE_STYLES: &str = include_str!("public_profile.css");
 /// The design tokens, whose raw scales the page uses.
-const TOKENS: &str = include_str!("../../../../packages/ui/src/tokens.css");
+const TOKENS: &str = include_str!("../../../../shared/packages/ui/src/tokens.css");
 
 /// The tokens' first `:root` block (the raw scales), then the page's rules.
 static STYLESHEET: LazyLock<String> = LazyLock::new(|| {

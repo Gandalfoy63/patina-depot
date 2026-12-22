@@ -4,7 +4,7 @@
 **/dist
 release
 screenshots
-.git
+**/.git
 .githooks
 .claude
 .env

@@ -3,7 +3,7 @@
 @import "@patina/ui/tokens.css";
 @import "@patina/ui/motion.css";
 
-@source "../../../packages/ui/src";
+@source "../../../shared/packages/ui/src";
 
 html,
 body,
