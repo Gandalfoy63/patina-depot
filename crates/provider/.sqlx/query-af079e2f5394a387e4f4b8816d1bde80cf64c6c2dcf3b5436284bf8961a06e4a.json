@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.mac_addresses FROM device_reports d JOIN client_keys k ON k.id = d.key_id\n         WHERE d.key_id = ? AND k.user_id = ? AND k.revoked_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "mac_addresses",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device_reports",
+            "name": "mac_addresses"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "af079e2f5394a387e4f4b8816d1bde80cf64c6c2dcf3b5436284bf8961a06e4a"
+}

@@ -9,4 +9,8 @@ export type Device = { key_id: number, name: string, platform: DevicePlatform, d
 /**
  * The device asking.
  */
-is_this_device: boolean, };
+is_this_device: boolean, 
+/**
+ * The Depot sends Wake-on-LAN and knows this PC's adapters.
+ */
+can_wake: boolean, };

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO device_reports (key_id, name, platform, drives, mac_addresses, reported_at)\n         VALUES (?, ?, ?, ?, ?, ?)\n         ON CONFLICT (key_id) DO UPDATE SET name = excluded.name, platform = excluded.platform,\n             drives = excluded.drives, mac_addresses = excluded.mac_addresses,\n             reported_at = excluded.reported_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "76bfdeb60fe91619a263e1553575ef6778aeee5ebb3a730678fa3aee2ac27ef7"
+}

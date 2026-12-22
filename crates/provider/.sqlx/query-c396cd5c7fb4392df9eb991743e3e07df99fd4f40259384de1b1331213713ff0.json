@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.key_id AS \"key_id!\", d.name, d.platform, d.drives, k.last_seen_at, d.reported_at\n           FROM device_reports d JOIN client_keys k ON k.id = d.key_id\n           WHERE k.user_id = ? AND k.revoked_at IS NULL\n           ORDER BY d.name, d.key_id",
+  "query": "SELECT d.key_id AS \"key_id!\", d.name, d.platform, d.drives, d.mac_addresses,\n                  k.last_seen_at, d.reported_at\n           FROM device_reports d JOIN client_keys k ON k.id = d.key_id\n           WHERE k.user_id = ? AND k.revoked_at IS NULL\n           ORDER BY d.name, d.key_id",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,19 @@
         }
       },
       {
-        "name": "last_seen_at",
+        "name": "mac_addresses",
         "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device_reports",
+            "name": "mac_addresses"
+          }
+        }
+      },
+      {
+        "name": "last_seen_at",
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,7 +71,7 @@
       },
       {
         "name": "reported_at",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -78,9 +89,10 @@
       false,
       false,
       false,
+      false,
       true,
       false
     ]
   },
-  "hash": "5b7af65c12ac4d3aef665cc411d10580d71486b8f079c4daa4ef744a2bb38c9a"
+  "hash": "c396cd5c7fb4392df9eb991743e3e07df99fd4f40259384de1b1331213713ff0"
 }

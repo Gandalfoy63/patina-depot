@@ -62,6 +62,7 @@ impl Depot {
             discord_bot_token: None,
             shared_upload_bytes: None,
             screenscraper: None,
+            wake_on_lan: None,
         };
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
@@ -5118,6 +5119,68 @@ mod remote_installs {
             .await;
         assert_eq!(response.status(), StatusCode::CREATED);
         body::<CreatedKey>(response).await.secret
+    }
+
+    #[tokio::test]
+    async fn a_phone_wakes_only_its_own_pc_when_the_depot_allows_it() {
+        let mut library = library().await;
+        let phone = phone_key(&library).await;
+        let pc = library.key.clone();
+        let stranger = new_key(&library.depot, &library.session, "kim")
+            .await
+            .secret;
+        let report = json!({
+            "name": "Living room PC",
+            "platform": "linux",
+            "drives": [],
+            "mac_addresses": ["0a:1b:2c:3d:4e:5f"]
+        });
+        let response = library
+            .depot
+            .send(send(Method::PUT, "/api/v1/devices/me", &pc, Some(&report)))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let devices: Vec<Device> = body(
+            library
+                .depot
+                .send(client_request("/api/v1/devices", &phone))
+                .await,
+        )
+        .await;
+        assert!(!devices[0].can_wake, "off until the owner turns it on");
+        let uri = format!("/api/v1/devices/{}/wake", devices[0].key_id);
+        let off = library
+            .depot
+            .send(send(Method::POST, &uri, &phone, None))
+            .await;
+        assert_eq!(off.status(), StatusCode::CONFLICT);
+
+        let mut config = library.depot.state.config.clone();
+        config.wake_on_lan = Some(std::net::Ipv4Addr::LOCALHOST);
+        library.depot.state = AppState::new(
+            library.depot.state.pool.clone(),
+            config,
+            AccessMode::Lan,
+            Some(FINGERPRINT.to_owned()),
+        );
+        let devices: Vec<Device> = body(
+            library
+                .depot
+                .send(client_request("/api/v1/devices", &phone))
+                .await,
+        )
+        .await;
+        assert!(devices[0].can_wake);
+        let woken = library
+            .depot
+            .send(send(Method::POST, &uri, &phone, None))
+            .await;
+        assert_eq!(woken.status(), StatusCode::ACCEPTED);
+        let refused = library
+            .depot
+            .send(send(Method::POST, &uri, &stranger, None))
+            .await;
+        assert_eq!(refused.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

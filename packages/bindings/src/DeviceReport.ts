@@ -5,4 +5,8 @@ import type { DriveReport } from "./DriveReport";
 /**
  * What a launcher tells the Depot about itself.
  */
-export type DeviceReport = { name: string, platform: DevicePlatform, drives: Array<DriveReport>, };
+export type DeviceReport = { name: string, platform: DevicePlatform, drives: Array<DriveReport>, 
+/**
+ * Wired and wireless adapters, `aa:bb:cc:dd:ee:ff`, for Wake-on-LAN.
+ */
+mac_addresses: Array<string>, };

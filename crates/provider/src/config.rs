@@ -61,6 +61,10 @@ const DISCORD_AUTHORIZE: &str = "https://discord.com/oauth2/authorize";
 /// Discord ids are snowflakes: up to 20 digits.
 const MAX_SNOWFLAKE_DIGITS: usize = 20;
 
+const WAKE_ON_LAN: &str = "PATINA_DEPOT_WAKE_ON_LAN";
+const WAKE_ON_LAN_BROADCAST: &str = "PATINA_DEPOT_WAKE_ON_LAN_BROADCAST";
+const DEFAULT_WAKE_BROADCAST: std::net::Ipv4Addr = std::net::Ipv4Addr::BROADCAST;
+
 const SCREENSCRAPER_DEV_ID: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_ID";
 const SCREENSCRAPER_DEV_PASSWORD: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_PASSWORD";
 const SCREENSCRAPER_DEV_PASSWORD_FILE: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_PASSWORD_FILE";
@@ -107,6 +111,9 @@ pub struct Config {
     /// Box art, scans and manuals from ScreenScraper; off unless all four
     /// values are set.
     pub screenscraper: Option<ScreenScraperConfig>,
+    /// Where Wake-on-LAN packets go; off unless the owner turns it on. The
+    /// Depot must share the PCs' network (host networking in Docker).
+    pub wake_on_lan: Option<std::net::Ipv4Addr>,
 }
 
 /// A developer account (id and password) and the owner's own account.
@@ -537,6 +544,25 @@ fn read_discord<F: Fn(&str) -> Result<String, VarError>>(
     }
 }
 
+/// `true` turns Wake-on-LAN on, sent to the broadcast address.
+fn read_wake_on_lan<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+) -> Option<std::net::Ipv4Addr> {
+    let switch = reader.optional(WAKE_ON_LAN);
+    let is_on = reader
+        .parsed(WAKE_ON_LAN, switch, |value| match value {
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => None,
+        })
+        .unwrap_or(false);
+    let broadcast_value = reader.optional(WAKE_ON_LAN_BROADCAST);
+    let broadcast = reader.parsed(WAKE_ON_LAN_BROADCAST, broadcast_value, |value| {
+        value.parse::<std::net::Ipv4Addr>().ok()
+    });
+    is_on.then(|| broadcast.unwrap_or(DEFAULT_WAKE_BROADCAST))
+}
+
 /// The four ScreenScraper values or none.
 fn read_screenscraper<F: Fn(&str) -> Result<String, VarError>>(
     reader: &mut Reader<F>,
@@ -740,6 +766,7 @@ impl Config {
             .secret(DISCORD_BOT_TOKEN, DISCORD_BOT_TOKEN_FILE)
             .map(Secret::new);
         let screenscraper = read_screenscraper(&mut reader);
+        let wake_on_lan = read_wake_on_lan(&mut reader);
 
         let Reader {
             missing, invalid, ..
@@ -770,6 +797,7 @@ impl Config {
                     discord_bot_token,
                     shared_upload_bytes,
                     screenscraper,
+                    wake_on_lan,
                 })
             }
             _ => Err(ConfigError { missing, invalid }),
@@ -847,6 +875,25 @@ mod tests {
         let token = config.discord_bot_token.unwrap();
         assert_eq!(token.expose(), "fake-bot-token");
         assert!(!format!("{token:?}").contains("fake-bot-token"));
+    }
+
+    #[test]
+    fn wake_on_lan_is_off_unless_turned_on() {
+        let config = Config::from_lookup(lookup_from(&with(&[]))).unwrap();
+        assert_eq!(config.wake_on_lan, None);
+        let config = Config::from_lookup(lookup_from(&with(&[(WAKE_ON_LAN, "true")]))).unwrap();
+        assert_eq!(config.wake_on_lan, Some(std::net::Ipv4Addr::BROADCAST));
+        let config = Config::from_lookup(lookup_from(&with(&[
+            (WAKE_ON_LAN, "true"),
+            (WAKE_ON_LAN_BROADCAST, "192.168.1.255"),
+        ])))
+        .unwrap();
+        assert_eq!(
+            config.wake_on_lan,
+            Some(std::net::Ipv4Addr::new(192, 168, 1, 255))
+        );
+        let error = Config::from_lookup(lookup_from(&with(&[(WAKE_ON_LAN, "yes")]))).unwrap_err();
+        assert_eq!(error.invalid, vec![WAKE_ON_LAN]);
     }
 
     #[test]

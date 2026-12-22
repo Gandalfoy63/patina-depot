@@ -5,12 +5,13 @@
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use patina_core::events::LiveEvent;
 use patina_core::remote::{
     Device, DevicePlatform, DeviceReport, DriveReport, NewRemoteInstall, RemoteInstall,
-    RemoteInstallState, RemoteInstallUpdate, is_valid_device_report, is_valid_update,
+    RemoteInstallState, RemoteInstallUpdate, is_valid_device_report, is_valid_update, magic_packet,
+    parse_mac,
 };
 
 use super::client::{newest_first, visible_builds};
@@ -30,6 +31,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/devices", get(devices))
         .route("/devices/me", put(report_device).delete(forget_device))
+        .route("/devices/{key_id}/wake", post(wake))
         .route("/remote-installs", get(list).post(create))
         .route("/remote-installs/queue", get(queue))
         .route("/remote-installs/{install_id}", put(update).delete(cancel))
@@ -56,17 +58,22 @@ async fn report_device(
         return Err(invalid("The device name or its drives are not valid."));
     }
     let drives = serde_json::to_string(&report.drives).map_err(|error| internal(&error))?;
+    let mac_addresses =
+        serde_json::to_string(&report.mac_addresses).map_err(|error| internal(&error))?;
     let name = report.name.trim();
     let platform = report.platform.as_str();
     let now = now_seconds();
     sqlx::query!(
-        "INSERT INTO device_reports (key_id, name, platform, drives, reported_at) VALUES (?, ?, ?, ?, ?)
+        "INSERT INTO device_reports (key_id, name, platform, drives, mac_addresses, reported_at)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (key_id) DO UPDATE SET name = excluded.name, platform = excluded.platform,
-             drives = excluded.drives, reported_at = excluded.reported_at",
+             drives = excluded.drives, mac_addresses = excluded.mac_addresses,
+             reported_at = excluded.reported_at",
         client.key_id,
         name,
         platform,
         drives,
+        mac_addresses,
         now
     )
     .execute(&state.pool)
@@ -87,15 +94,25 @@ struct DeviceRow {
     name: String,
     platform: String,
     drives: String,
+    mac_addresses: String,
     last_seen_at: Option<i64>,
     reported_at: i64,
+}
+
+fn usable_macs(stored: &str) -> Vec<[u8; 6]> {
+    serde_json::from_str::<Vec<String>>(stored)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|mac| parse_mac(mac))
+        .collect()
 }
 
 /// The person's PCs that reported themselves, with keys still valid.
 async fn own_devices(state: &AppState, client: &Client) -> ApiResult<Vec<Device>> {
     let rows = sqlx::query_as!(
         DeviceRow,
-        r#"SELECT d.key_id AS "key_id!", d.name, d.platform, d.drives, k.last_seen_at, d.reported_at
+        r#"SELECT d.key_id AS "key_id!", d.name, d.platform, d.drives, d.mac_addresses,
+                  k.last_seen_at, d.reported_at
            FROM device_reports d JOIN client_keys k ON k.id = d.key_id
            WHERE k.user_id = ? AND k.revoked_at IS NULL
            ORDER BY d.name, d.key_id"#,
@@ -108,6 +125,8 @@ async fn own_devices(state: &AppState, client: &Client) -> ApiResult<Vec<Device>
             let drives: Vec<DriveReport> =
                 serde_json::from_str(&row.drives).map_err(|error| internal(&error))?;
             Ok(Device {
+                can_wake: state.config.wake_on_lan.is_some()
+                    && !usable_macs(&row.mac_addresses).is_empty(),
                 is_this_device: row.key_id == client.key_id,
                 key_id: row.key_id,
                 name: row.name,
@@ -122,6 +141,62 @@ async fn own_devices(state: &AppState, client: &Client) -> ApiResult<Vec<Device>
 
 async fn devices(State(state): State<AppState>, client: Client) -> ApiResult<Json<Vec<Device>>> {
     Ok(Json(own_devices(&state, &client).await?))
+}
+
+/// Wakes one of the person's own PCs with a magic packet per adapter it
+/// reported. Another person's PC, or a revoked key's, is not found.
+async fn wake(
+    State(state): State<AppState>,
+    client: Client,
+    Path(key_id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    state
+        .downloads
+        .take(client.key_id, std::time::Instant::now())
+        .map_err(ApiError::RateLimited)?;
+    let Some(broadcast) = state.config.wake_on_lan else {
+        return Err(ApiError::Conflict(
+            "Wake-on-LAN is off on this Depot.".to_owned(),
+        ));
+    };
+    let stored = sqlx::query_scalar!(
+        "SELECT d.mac_addresses FROM device_reports d JOIN client_keys k ON k.id = d.key_id
+         WHERE d.key_id = ? AND k.user_id = ? AND k.revoked_at IS NULL",
+        key_id,
+        client.user_id
+    )
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let macs = usable_macs(&stored);
+    if macs.is_empty() {
+        return Err(ApiError::Conflict(
+            "This PC has not told the Depot its network adapters yet.".to_owned(),
+        ));
+    }
+    send_magic_packets(broadcast, &macs)
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "a Wake-on-LAN packet could not be sent");
+            ApiError::Internal
+        })?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+const WAKE_PORT: u16 = 9;
+
+async fn send_magic_packets(
+    broadcast: std::net::Ipv4Addr,
+    macs: &[[u8; 6]],
+) -> std::io::Result<()> {
+    let socket = tokio::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0)).await?;
+    socket.set_broadcast(true)?;
+    for mac in macs {
+        socket
+            .send_to(&magic_packet(*mac), (broadcast, WAKE_PORT))
+            .await?;
+    }
+    Ok(())
 }
 
 struct InstallRow {
