@@ -6,7 +6,6 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use axum::Router;
 use axum::extract::Request;
-use axum::handler::HandlerWithoutStateExt;
 use axum::http::{HeaderValue, header};
 use axum::middleware::{self, Next};
 use axum::response::{Redirect, Response};
@@ -89,17 +88,9 @@ pub fn router(state: AppState) -> Router {
     if let Some(admin_dir) = &state.config.admin_dir {
         let index = admin_dir.join("index.html");
         let pages = ServeDir::new(admin_dir).fallback(ServeFile::new(index));
-        app = app.nest_service("/admin", pages);
-    }
-    if let Some(site_dir) = &state.config.site_dir {
-        // Last in line: the API, the admin UI and profile pages match first.
-        let site = ServeDir::new(site_dir)
-            .call_fallback_on_method_not_allowed(true)
-            .fallback(not_found.into_service());
-        app = app.fallback_service(site);
-    } else if state.config.admin_dir.is_some() {
-        // Temporary: browsers keep a permanent redirect after a website is added.
-        app = app.route("/", get(|| async { Redirect::temporary("/admin/") }));
+        app = app
+            .nest_service("/admin", pages)
+            .route("/", get(|| async { Redirect::temporary("/admin/") }));
     }
 
     app.layer(middleware::from_fn_with_state(

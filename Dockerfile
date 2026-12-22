@@ -1,7 +1,5 @@
-# Patina Depot: the server, its admin UI and the project website in one image.
+# Patina Depot: the server and its admin UI in one image.
 # Build: git submodule update --init && docker build -t patina-depot .
-# Add --build-arg PATINA_REPOSITORY_URL=https://github.com/<owner>/patina
-# for the website's download and source links.
 # Secrets never go in the image: TLS files come from Docker secrets, the owner
 # password is set at run time with `patina-depot owner set`.
 
@@ -11,18 +9,13 @@ WORKDIR /src
 RUN npm install --global pnpm@12.28.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml biome.json ./
 COPY apps/depot-admin/package.json apps/depot-admin/
-COPY shared/apps/website/package.json shared/apps/website/
 COPY shared/packages/ui/package.json shared/packages/ui/
 COPY packages/bindings/package.json packages/bindings/
-RUN pnpm install --frozen-lockfile --filter @patina/depot-admin... --filter @patina/website...
+RUN pnpm install --frozen-lockfile --filter @patina/depot-admin...
 COPY apps/depot-admin apps/depot-admin
 COPY packages packages
-COPY shared/apps/website shared/apps/website
 COPY shared/packages shared/packages
-ARG PATINA_REPOSITORY_URL=""
-ENV ASTRO_TELEMETRY_DISABLED=1
-RUN pnpm --filter @patina/depot-admin build \
-    && PATINA_SITE_DEPOT=true pnpm --filter @patina/website build
+RUN pnpm --filter @patina/depot-admin build
 
 FROM rust:1.100.1-trixie AS server
 WORKDIR /src
@@ -50,11 +43,9 @@ RUN apt-get update \
     && mkdir -p /data /import && chown patina:patina /data /import
 COPY --from=server /usr/local/bin/patina-depot /usr/local/bin/patina-depot
 COPY --from=web /src/apps/depot-admin/dist /app/admin
-COPY --from=web /src/shared/apps/website/dist /app/site
 ENV PATINA_DEPOT_BIND_ADDR=0.0.0.0:8787 \
     PATINA_DEPOT_DATA_DIR=/data \
     PATINA_DEPOT_ADMIN_DIR=/app/admin \
-    PATINA_DEPOT_SITE_DIR=/app/site \
     PATINA_DEPOT_LOG=info
 USER patina
 VOLUME ["/data", "/import"]

@@ -52,8 +52,5 @@ jobs:
         with:
           context: .
           push: true
-          # The website inside the image links to the home repository and the launcher's releases.
-          build-args: |
-            PATINA_REPOSITORY_URL=${{ github.server_url }}/${{ github.repository_owner }}/patina
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

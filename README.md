@@ -12,7 +12,7 @@
 
 # Patina Depot
 
-The self-hosted server of [Patina](https://github.com/Gandalfoy63/patina): it hosts your game collection and its dependencies (firmware, BIOS, runtimes) for the launchers and phones you link to it. The image also serves the admin page and the project website.
+The self-hosted server of [Patina](https://github.com/Gandalfoy63/patina): it hosts your game collection and its dependencies (firmware, BIOS, runtimes) for the launchers and phones you link to it. The image also serves its admin page.
 
 ## Run it with Docker
 
@@ -23,7 +23,7 @@ docker compose up -d                                      # from Docker Hub; add
 docker compose exec depot patina-depot owner set <name>   # type the owner password
 ```
 
-Open `https://<address>:8787/admin/` and sign in; the root address shows the project website. The certificate is self-signed: launchers pin it through the link you send them, and your browser asks you to accept it once. Put games in the platform and format folders the launcher uses (`pc/native/<game>`, `ps2/iso/<game>`), or upload them on the admin page's Imports screen, which unpacks zip and 7z archives into the `depot-import` volume. Then add people and send each of them a key link from the admin page.
+Open `https://<address>:8787/` and sign in. The certificate is self-signed: launchers pin it through the link you send them, and your browser asks you to accept it once. Put games in the platform and format folders the launcher uses (`pc/native/<game>`, `ps2/iso/<game>`), or upload them on the admin page's Imports screen, which unpacks zip and 7z archives into the `depot-import` volume. Then add people and send each of them a key link from the admin page.
 
 The container runs as a non-root user with a read-only root file system; the database and certificate live in the `depot-data` volume. Never put secrets in `compose.yaml`: TLS files for public mode come from Docker secrets (`PATINA_DEPOT_TLS_CERT_FILE`, `PATINA_DEPOT_TLS_KEY_FILE`).
 

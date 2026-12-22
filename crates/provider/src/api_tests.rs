@@ -55,7 +55,6 @@ impl Depot {
             public_url: Some("https://depot.test:8787".to_owned()),
             tls: TlsSource::SelfSigned,
             admin_dir: None,
-            site_dir: None,
             backup: None,
             import: None,
             acquisition: None,
@@ -6184,30 +6183,23 @@ mod prices {
     }
 }
 
-mod website {
+mod root {
     use super::*;
 
     fn get(uri: &str) -> Request<Body> {
         Request::get(uri).body(Body::empty()).unwrap()
     }
 
-    /// A Depot with an admin UI and a website, each a single page.
+    /// A Depot with a one-page admin UI, beside a file it must never serve.
     async fn depot(mode: AccessMode) -> (Depot, tempfile::TempDir) {
         let files = tempfile::tempdir().unwrap();
-        for (folder, page) in [
-            ("admin", "admin page"),
-            ("site", "website"),
-            ("site/fr", "site"),
-        ] {
-            let folder = files.path().join(folder);
-            std::fs::create_dir_all(&folder).unwrap();
-            std::fs::write(folder.join("index.html"), page).unwrap();
-        }
+        let admin = files.path().join("admin");
+        std::fs::create_dir_all(&admin).unwrap();
+        std::fs::write(admin.join("index.html"), "admin page").unwrap();
         std::fs::write(files.path().join("outside.txt"), "outside").unwrap();
         let mut depot = Depot::new(mode).await;
         let mut config = depot.state.config.clone();
-        config.admin_dir = Some(files.path().join("admin"));
-        config.site_dir = Some(files.path().join("site"));
+        config.admin_dir = Some(admin);
         depot.state = AppState::new(
             depot.state.pool.clone(),
             config,
@@ -6218,41 +6210,32 @@ mod website {
     }
 
     #[tokio::test]
-    async fn serves_the_site_beside_the_admin_ui_and_the_api() {
+    async fn goes_to_the_admin_ui() {
         let (depot, _files) = depot(AccessMode::Lan).await;
-        for (uri, expected) in [
-            ("/", "website"),
-            ("/fr/", "site"),
-            ("/admin/", "admin page"),
-        ] {
-            let response = depot.send(get(uri)).await;
-            assert_eq!(response.status(), StatusCode::OK, "{uri}");
-            assert!(
-                response
-                    .headers()
-                    .contains_key(header::CONTENT_SECURITY_POLICY)
-            );
-            let bytes = axum::body::to_bytes(response.into_body(), 1024)
-                .await
-                .unwrap();
-            assert_eq!(bytes, expected.as_bytes(), "{uri}");
-        }
-        // The website never answers for the API.
+        let response = depot.send(get("/")).await;
+        assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(response.headers()[header::LOCATION], "/admin/");
+        assert_eq!(
+            depot.send(get("/fr/")).await.status(),
+            StatusCode::NOT_FOUND
+        );
         let api = depot.send(get("/api/v1/games")).await;
         assert_eq!(api.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
-    async fn never_leaves_the_site_folder() {
+    async fn never_leaves_the_admin_folder() {
         let (depot, _files) = depot(AccessMode::Lan).await;
         for uri in [
-            "/../outside.txt",
-            "/%2e%2e/outside.txt",
-            "/..%2foutside.txt",
-            "/missing",
+            "/admin/../outside.txt",
+            "/admin/%2e%2e/outside.txt",
+            "/admin/..%2foutside.txt",
         ] {
             let response = depot.send(get(uri)).await;
-            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+            let bytes = axum::body::to_bytes(response.into_body(), 1024)
+                .await
+                .unwrap();
+            assert_ne!(bytes, "outside".as_bytes(), "{uri}");
         }
     }
 

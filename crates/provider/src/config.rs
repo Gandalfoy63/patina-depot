@@ -20,7 +20,6 @@ const TLS_CERT_FILE: &str = "PATINA_DEPOT_TLS_CERT_FILE";
 const TLS_KEY_FILE: &str = "PATINA_DEPOT_TLS_KEY_FILE";
 const TRUSTED_PROXY: &str = "PATINA_DEPOT_TRUSTED_PROXY";
 const ADMIN_DIR: &str = "PATINA_DEPOT_ADMIN_DIR";
-const SITE_DIR: &str = "PATINA_DEPOT_SITE_DIR";
 const IMPORT_DIR: &str = "PATINA_DEPOT_IMPORT_DIR";
 const MAX_IMPORT_GB: &str = "PATINA_DEPOT_MAX_IMPORT_GB";
 const DEFAULT_MAX_IMPORT_GB: u64 = 256;
@@ -98,8 +97,6 @@ pub struct Config {
     pub tls: TlsSource,
     /// Built admin UI. The admin UI is not served when unset.
     pub admin_dir: Option<PathBuf>,
-    /// Built project website, served at `/`. When unset, `/` goes to the admin UI.
-    pub site_dir: Option<PathBuf>,
     /// Scheduled backups; off when no folder is set.
     pub backup: Option<BackupConfig>,
     /// Uploads and imports; off when no folder is set. Its `library`
@@ -728,9 +725,6 @@ impl Config {
         let admin_value = reader.optional(ADMIN_DIR);
         let admin_dir = reader.parsed(ADMIN_DIR, admin_value.clone(), absolute_path);
         let is_admin_dir_ok = admin_value.is_none() || admin_dir.is_some();
-        let site_value = reader.optional(SITE_DIR);
-        // A bad value lands in `invalid`, which already refuses to start.
-        let site_dir = reader.parsed(SITE_DIR, site_value, absolute_path);
 
         let import_value = reader.optional(IMPORT_DIR);
         let import_dir = reader.parsed(IMPORT_DIR, import_value.clone(), absolute_path);
@@ -829,7 +823,6 @@ impl Config {
                     public_url,
                     tls,
                     admin_dir,
-                    site_dir,
                     backup,
                     import,
                     acquisition,
@@ -882,7 +875,6 @@ mod tests {
             (STORAGE_PATHS, "/games:/mnt/more"),
             (PUBLIC_URL, "https://depot.example.org/"),
             (ADMIN_DIR, "/app/admin"),
-            (SITE_DIR, "/app/site"),
         ])))
         .expect("configuration is valid");
 
@@ -896,7 +888,6 @@ mod tests {
         assert_eq!(config.launcher_url(), "https://depot.example.org");
         assert_eq!(config.tls, TlsSource::SelfSigned);
         assert_eq!(config.admin_dir, Some(PathBuf::from("/app/admin")));
-        assert_eq!(config.site_dir, Some(PathBuf::from("/app/site")));
     }
 
     #[test]
