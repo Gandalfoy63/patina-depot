@@ -11,7 +11,11 @@ game_key: string, title: string, sort_title: string, platform: Platform, stores:
 /**
  * Wide store capsule, used in search results.
  */
-header_path: string | null, playtime_minutes: number, 
+header_path: string | null, 
+/**
+ * Small square icon for the game list.
+ */
+icon_path: string | null, playtime_minutes: number, 
 /**
  * Unix seconds.
  */
