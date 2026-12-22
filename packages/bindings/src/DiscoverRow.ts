@@ -6,4 +6,8 @@ export type DiscoverRow = { kind: RowKind,
 /**
  * The played game, for "Because you played"; the genre, for "Top in".
  */
-subject: string | null, items: Array<DiscoverItem>, };
+subject: string | null, items: Array<DiscoverItem>, 
+/**
+ * Poorly reviewed games and those with too few points, for "More".
+ */
+more: Array<DiscoverItem>, };

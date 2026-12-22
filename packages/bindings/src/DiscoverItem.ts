@@ -2,7 +2,9 @@
 import type { Feedback } from "./Feedback";
 import type { Match } from "./Match";
 import type { Platform } from "./Platform";
+import type { Points } from "./Points";
 import type { Price } from "./Price";
+import type { Reception } from "./Reception";
 import type { SimilarGame } from "./SimilarGame";
 
 /**
@@ -20,4 +22,8 @@ game_id: string | null, title: string, cover_path: string | null, header_path: s
 /**
  * End of a giveaway, Unix seconds.
  */
-free_until: number | null, store_url: string | null, is_wishlisted: boolean, match: Match | null, similar_to: SimilarGame | null, feedback: Feedback | null, };
+free_until: number | null, store_url: string | null, is_wishlisted: boolean, match: Match | null, similar_to: SimilarGame | null, feedback: Feedback | null, 
+/**
+ * The score out of 100 and its parts, for store games.
+ */
+points: Points | null, reception: Reception | null, percent_positive: number | null, review_count: number | null, has_ai_content: boolean, };
