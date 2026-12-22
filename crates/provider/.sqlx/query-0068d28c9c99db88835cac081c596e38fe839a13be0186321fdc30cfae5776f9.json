@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.user_id, r.device, r.gpu, r.emulator_id, r.settings_preset,\n                  r.average_fps, r.low_fps, r.created_at\n           FROM performance_reports r JOIN users u ON u.id = r.user_id\n           WHERE r.game_key = ? AND u.disabled_at IS NULL\n           ORDER BY r.created_at DESC LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "performance_reports",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "device",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "performance_reports",
+            "name": "device"
+          }
+        }
+      },
+      {
+        "name": "gpu",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "performance_reports",
+            "name": "gpu"
+          }
+        }
+      },
+      {
+        "name": "emulator_id",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "performance_reports",
+            "name": "emulator_id"
+          }
+        }
+      },
+      {
+        "name": "settings_preset",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "performance_reports",
+            "name": "settings_preset"
+          }
+        }
+      },
+      {
+        "name": "average_fps",
+        "ordinal": 5,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "performance_reports",
+            "name": "average_fps"
+          }
+        }
+      },
+      {
+        "name": "low_fps",
+        "ordinal": 6,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "performance_reports",
+            "name": "low_fps"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "performance_reports",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0068d28c9c99db88835cac081c596e38fe839a13be0186321fdc30cfae5776f9"
+}

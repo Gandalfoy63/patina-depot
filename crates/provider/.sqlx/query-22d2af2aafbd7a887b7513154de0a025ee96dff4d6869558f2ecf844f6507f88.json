@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM performance_reports WHERE user_id = ? AND game_key = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "22d2af2aafbd7a887b7513154de0a025ee96dff4d6869558f2ecf844f6507f88"
+}

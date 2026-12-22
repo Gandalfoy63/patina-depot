@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM performance_reports WHERE user_id = ?1 AND game_key = ?2 AND id NOT IN (\n             SELECT id FROM performance_reports WHERE user_id = ?1 AND game_key = ?2\n             ORDER BY created_at DESC, id DESC LIMIT ?3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "c7f3787cf381db4657a3b9ddfd4fb94005fb8558e91c8dbea2c2e1339166b092"
+}

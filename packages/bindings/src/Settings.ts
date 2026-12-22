@@ -130,7 +130,15 @@ clip_audio: boolean,
 /**
  * The in-game overlay opens on its shortcut or the Home button.
  */
-overlay_enabled: boolean, overlay_hotkey: string, notify_friends: boolean, 
+overlay_enabled: boolean, overlay_hotkey: string, 
+/**
+ * Linux: show MangoHud's frame rate overlay in games Patina starts.
+ */
+performance_overlay: boolean, 
+/**
+ * Linux: log each session through MangoHud and keep a report of it.
+ */
+performance_reports: boolean, notify_friends: boolean, 
 /**
  * Desktop notifications for chat messages.
  */

@@ -5411,3 +5411,108 @@ mod emulator_data {
         assert_eq!(removed.status(), StatusCode::NO_CONTENT);
     }
 }
+
+mod performance {
+    use super::*;
+    use patina_core::performance::GamePerformance;
+
+    const URI: &str = "/api/v1/social/performance";
+
+    fn report(average: f32, low: f32) -> Value {
+        json!({
+            "game_key": "switch:celeste",
+            "device": "steam_deck",
+            "cpu": "AMD Custom APU 0405",
+            "gpu": "AMD Custom GPU 0405",
+            "emulator_id": "eden",
+            "settings_preset": "steam_deck",
+            "average_fps": average,
+            "low_fps": low,
+            "stutter_count": 2,
+            "duration_seconds": 1200,
+        })
+    }
+
+    #[tokio::test]
+    async fn reports_are_grouped_by_hardware_and_kept_to_the_latest() {
+        let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+        let session = depot.sign_in().await;
+        let alex = new_key(&depot, &session, "alex").await.secret;
+        let sam = new_key(&depot, &session, "sam").await.secret;
+
+        for (key, average, low) in [(&alex, 40.0, 30.0), (&sam, 44.0, 32.0), (&sam, 50.0, 36.0)] {
+            let response = depot
+                .send(client_json(
+                    Method::POST,
+                    URI,
+                    key,
+                    Some(&report(average, low)),
+                ))
+                .await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        }
+        let mut other = report(90.0, 70.0);
+        other["device"] = json!("high_end");
+        other["gpu"] = json!("Radeon RX 7800 XT");
+        other["settings_preset"] = Value::Null;
+        let response = depot
+            .send(client_json(Method::POST, URI, &alex, Some(&other)))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+        let read = |key: &str| client_request(&format!("{URI}?game_key=switch:celeste"), key);
+        let performance: GamePerformance = body(depot.send(read(&sam)).await).await;
+        assert_eq!(performance.my_report_count, 2);
+        assert_eq!(performance.groups.len(), 2);
+        let deck = &performance.groups[0];
+        assert_eq!(deck.report_count, 3);
+        assert_eq!(deck.average_fps, 44.0, "the median");
+        assert_eq!(deck.low_fps, 32.0);
+        assert_eq!(performance.groups[1].settings_preset, None);
+
+        let mut broken = report(40.0, 50.0);
+        let response = depot
+            .send(client_json(Method::POST, URI, &alex, Some(&broken)))
+            .await;
+        assert_eq!(error_code(response).await, ApiErrorCode::InvalidInput);
+        broken = report(40.0, 30.0);
+        broken["device"] = json!("toaster");
+        let response = depot
+            .send(client_json(Method::POST, URI, &alex, Some(&broken)))
+            .await;
+        assert!(response.status().is_client_error());
+
+        for _ in 0..12 {
+            depot
+                .send(client_json(
+                    Method::POST,
+                    URI,
+                    &sam,
+                    Some(&report(60.0, 45.0)),
+                ))
+                .await;
+        }
+        let performance: GamePerformance = body(depot.send(read(&sam)).await).await;
+        assert_eq!(performance.my_report_count, 10, "the oldest go first");
+
+        let response = depot
+            .send(client_json(
+                Method::DELETE,
+                &format!("{URI}?game_key=switch:celeste"),
+                &sam,
+                None,
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let performance: GamePerformance = body(depot.send(read(&sam)).await).await;
+        assert_eq!(performance.my_report_count, 0);
+        assert_eq!(
+            performance
+                .groups
+                .iter()
+                .map(|group| group.report_count)
+                .sum::<u32>(),
+            2
+        );
+    }
+}

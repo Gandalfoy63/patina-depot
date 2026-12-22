@@ -13,6 +13,7 @@ pub mod invites;
 pub mod lan;
 pub mod library;
 pub mod modpacks;
+pub mod performance;
 pub mod progress;
 pub mod public_profile;
 pub mod recap;
