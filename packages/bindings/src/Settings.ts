@@ -144,6 +144,26 @@ display_filters: Array<PlatformDisplayFilter>,
  */
 native_ports_enabled: boolean, 
 /**
+ * Switch OBS scenes when a game starts and ends.
+ */
+obs_enabled: boolean, 
+/**
+ * OBS WebSocket's address, such as `ws://127.0.0.1:4455`.
+ */
+obs_url: string, 
+/**
+ * The scene while a game runs; empty leaves the scene alone.
+ */
+obs_game_scene: string, 
+/**
+ * The scene after a game ends; empty leaves the scene alone.
+ */
+obs_idle_scene: string, 
+/**
+ * Write the current game's name to `now-playing.txt` for overlays.
+ */
+now_playing_file: boolean, 
+/**
  * Record the game's sound with the clip, where the recorder can.
  */
 clip_audio: boolean, 
