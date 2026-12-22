@@ -5,8 +5,13 @@ import type { GameSummary } from "./GameSummary";
 import type { GameUpdate } from "./GameUpdate";
 import type { LaunchOptions } from "./LaunchOptions";
 import type { PlayStats } from "./PlayStats";
+import type { RelatedEntry } from "./RelatedEntry";
 
-export type GameDetail = { summary: GameSummary, description: string | null, developer: string | null, publisher: string | null, tags: Array<string>, logo_path: string | null, sources: Array<GameSource>, launch_options: LaunchOptions, stats: PlayStats, is_running: boolean, 
+export type GameDetail = { summary: GameSummary, description: string | null, developer: string | null, publisher: string | null, tags: Array<string>, 
+/**
+ * Remakes, remasters and ports, with the library game of that name.
+ */
+related: Array<RelatedEntry>, logo_path: string | null, sources: Array<GameSource>, launch_options: LaunchOptions, stats: PlayStats, is_running: boolean, 
 /**
  * A newer build on the linked Depot, for a game installed from it.
  */
