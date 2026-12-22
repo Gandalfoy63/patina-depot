@@ -399,10 +399,13 @@ pub(crate) async fn stats(pool: &SqlitePool, user_id: i64) -> ApiResult<ProfileS
 async fn build_profile(state: &AppState, viewer: i64, user: UserRow) -> ApiResult<PersonProfile> {
     let directory = Directory::load(&state.pool, viewer).await?;
     let row = directory.profile(user.id);
-    let stats = if directory.allows(user.id, row.privacy.stats) {
-        Some(stats(&state.pool, user.id).await?)
+    let (stats, progression) = if directory.allows(user.id, row.privacy.stats) {
+        (
+            Some(stats(&state.pool, user.id).await?),
+            super::progression::summary_of(&state.pool, user.id).await?,
+        )
     } else {
-        None
+        (None, None)
     };
     let bio = if directory.allows(user.id, row.privacy.profile) {
         row.bio
@@ -414,6 +417,7 @@ async fn build_profile(state: &AppState, viewer: i64, user: UserRow) -> ApiResul
         person: directory.person(user.id, user.username, user.display_name),
         bio,
         stats,
+        progression,
     })
 }
 

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO user_progression (user_id, summary, updated_at) VALUES (?, ?, ?)\n         ON CONFLICT (user_id) DO UPDATE SET summary = excluded.summary, updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "2a04fead40b4ee862426ffefe963f7db651f7c0abf48074df903ed5af6e445fb"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT summary FROM user_progression WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "summary",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user_progression",
+            "name": "summary"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8c34f1ec77734c954fe4f6cba043f9f9323c06c50f110a344f91de9b046a0214"
+}

@@ -2614,6 +2614,48 @@ mod social {
     }
 
     #[tokio::test]
+    async fn progression_shows_with_the_stats() {
+        let Pair { depot, sam, alex } = pair().await;
+        let sam_id = me(&depot, &sam.secret).await.profile.person.id;
+        let summary = json!({
+            "level": 2,
+            "xp": 150,
+            "badges": [{ "badge": "games_beaten", "tier": 1, "earned_at": 10 }],
+            "goals": [{ "kind": "beat_games", "target": 12, "progress": 3, "starts_at": 0, "ends_at": 100 }],
+        });
+        let uri = "/api/v1/social/progression";
+        let response = depot
+            .send(send_json(Method::PUT, uri, &sam.secret, Some(&summary)))
+            .await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let mut inflated = summary.clone();
+        inflated["level"] = json!(90);
+        let response = depot
+            .send(send_json(Method::PUT, uri, &sam.secret, Some(&inflated)))
+            .await;
+        assert_eq!(error_code(response).await, ApiErrorCode::InvalidInput);
+
+        let profile_uri = format!("/api/v1/social/people/{sam_id}");
+        let profile: PersonProfile =
+            body(depot.send(client_request(&profile_uri, &alex.secret)).await).await;
+        assert!(profile.progression.is_none(), "stats are for friends");
+        befriend(&depot, &sam.secret, &alex.secret).await;
+        let profile: PersonProfile =
+            body(depot.send(client_request(&profile_uri, &alex.secret)).await).await;
+        let progression = profile.progression.unwrap();
+        assert_eq!(progression.level, 2);
+        assert_eq!(progression.badges.len(), 1);
+
+        let together: patina_core::progression::TogetherMinutes = body(
+            depot
+                .send(client_request(&format!("{uri}/together"), &sam.secret))
+                .await,
+        )
+        .await;
+        assert_eq!(together.minutes, 0);
+    }
+
+    #[tokio::test]
     async fn presence_and_profiles_follow_privacy() {
         let Pair { depot, sam, alex } = pair().await;
         let sam_id = me(&depot, &sam.secret).await.profile.person.id;

@@ -51,6 +51,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::recap::router())
         .merge(routes::compat::router())
         .merge(routes::performance::router())
+        .merge(routes::progression::router())
         .merge(routes::chat::client_router())
         .merge(routes::invites::router())
         .merge(routes::discord::client_router())

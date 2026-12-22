@@ -15,6 +15,7 @@ pub mod library;
 pub mod modpacks;
 pub mod performance;
 pub mod progress;
+pub mod progression;
 pub mod public_profile;
 pub mod recap;
 pub mod remote;

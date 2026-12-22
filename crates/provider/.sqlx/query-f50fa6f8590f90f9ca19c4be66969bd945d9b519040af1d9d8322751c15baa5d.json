@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COALESCE(SUM(a.minutes), 0) AS \"minutes!: i64\"\n           FROM activity a JOIN activity_people me ON me.activity_id = a.id AND me.user_id = ?\n           WHERE a.kind = 'played_together'",
+  "describe": {
+    "columns": [
+      {
+        "name": "minutes!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f50fa6f8590f90f9ca19c4be66969bd945d9b519040af1d9d8322751c15baa5d"
+}
