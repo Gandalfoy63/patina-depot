@@ -139,6 +139,11 @@ windows_gamepad_driver: GamepadDriver,
  */
 display_filters: Array<PlatformDisplayFilter>, 
 /**
+ * Install native ports from their projects' GitHub releases. Off until
+ * the user turns it on.
+ */
+native_ports_enabled: boolean, 
+/**
  * Record the game's sound with the clip, where the recorder can.
  */
 clip_audio: boolean, 

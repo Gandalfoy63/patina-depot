@@ -236,7 +236,8 @@ pub fn guess(path: &Path, name: &str, is_folder: bool) -> ImportGuess {
                     .is_some_and(|format| Platform::candidates_for_extension(format).len() > 1);
                 (if is_shared_format { None } else { platform }, format)
             }
-            Some(ArchiveKind::SevenZip) => (None, None),
+            // `of` never names tar.gz, which imports do not unpack.
+            Some(ArchiveKind::SevenZip | ArchiveKind::TarGz) => (None, None),
             None => guess_from_files(&[path.to_owned()]),
         }
     };

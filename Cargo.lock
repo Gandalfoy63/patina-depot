@@ -4508,6 +4508,7 @@ version = "0.1.0"
 dependencies = [
  "crc32fast",
  "dirs 7.0.0",
+ "flate2",
  "md-5",
  "patina-core",
  "quick-xml",
@@ -4517,6 +4518,7 @@ dependencies = [
  "sevenz-rust2",
  "sha1 0.11.0",
  "sha2 0.11.3",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
