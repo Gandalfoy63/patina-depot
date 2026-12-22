@@ -6,4 +6,8 @@ export type ModpackSummary = { id: number, game: PresenceGame, name: string, des
 /**
  * The viewer's own rating.
  */
-my_rating: boolean | null, comment_count: number, updated_at: number, };
+my_rating: boolean | null, comment_count: number, updated_at: number, 
+/**
+ * The viewer wrote it.
+ */
+is_mine: boolean, };

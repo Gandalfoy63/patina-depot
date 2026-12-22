@@ -70,8 +70,9 @@ fn count(value: i64) -> u32 {
 }
 
 impl SummaryRow {
-    fn summary(self) -> ModpackSummary {
+    fn summary(self, viewer_id: i64) -> ModpackSummary {
         ModpackSummary {
+            is_mine: self.user_id == viewer_id,
             id: self.id,
             game: PresenceGame {
                 game_key: self.game_key,
@@ -122,7 +123,11 @@ async fn list(
     )
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(rows.into_iter().map(SummaryRow::summary).collect()))
+    Ok(Json(
+        rows.into_iter()
+            .map(|row| row.summary(client.user_id))
+            .collect(),
+    ))
 }
 
 async fn summary(state: &AppState, client: &Client, modpack_id: i64) -> ApiResult<ModpackSummary> {
@@ -141,7 +146,7 @@ async fn summary(state: &AppState, client: &Client, modpack_id: i64) -> ApiResul
     )
     .fetch_optional(&state.pool)
     .await?
-    .map(SummaryRow::summary)
+    .map(|row| row.summary(client.user_id))
     .ok_or(ApiError::NotFound)
 }
 
@@ -225,12 +230,10 @@ async fn read(
         serde_json::from_str(&row.mods).map_err(|error| json_error(&error))?;
     let config_files: Vec<ModpackConfigFile> =
         serde_json::from_str(&row.config_files).map_err(|error| json_error(&error))?;
-    let is_mine = summary.author.id == client.user_id;
     Ok(Json(Modpack {
         summary,
         mods,
         config_files,
-        is_mine,
     }))
 }
 

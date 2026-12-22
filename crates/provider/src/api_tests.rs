@@ -3272,7 +3272,8 @@ mod social {
             assert_eq!(list.len(), 1);
             let uri = format!("/api/v1/modpacks/{}", created.id);
             let read: Modpack = body(depot.send(client_request(&uri, &alex.secret)).await).await;
-            assert!(!read.is_mine);
+            assert!(!read.summary.is_mine);
+            assert!(created.is_mine);
             assert_eq!(read.mods[0].name, "Dash trail");
             assert_eq!(read.config_files[0].path, "settings.ini");
 

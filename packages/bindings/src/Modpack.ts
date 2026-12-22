@@ -3,8 +3,4 @@ import type { ModpackConfigFile } from "./ModpackConfigFile";
 import type { ModpackMod } from "./ModpackMod";
 import type { ModpackSummary } from "./ModpackSummary";
 
-export type Modpack = { summary: ModpackSummary, mods: Array<ModpackMod>, config_files: Array<ModpackConfigFile>, 
-/**
- * The viewer wrote it.
- */
-is_mine: boolean, };
+export type Modpack = { summary: ModpackSummary, mods: Array<ModpackMod>, config_files: Array<ModpackConfigFile>, };
