@@ -4498,6 +4498,7 @@ dependencies = [
  "tracing-subscriber",
  "ts-rs",
  "unic-langid",
+ "url",
  "uuid 1.29.3",
  "walkdir 3.1.1",
  "x11rb",
