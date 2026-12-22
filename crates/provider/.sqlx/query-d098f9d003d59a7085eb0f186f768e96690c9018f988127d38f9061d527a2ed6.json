@@ -1,0 +1,182 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT s.id AS \"id!\", s.sender_id, sender.display_name AS sender_name,\n                  s.recipient_id, recipient.display_name AS recipient_name, s.game_key, s.title,\n                  s.rom_crc32, s.emulator_id, s.emulator_version, s.note, s.size_bytes, s.blake3,\n                  s.created_at\n           FROM shared_save_states s\n           JOIN users sender ON sender.id = s.sender_id\n           JOIN users recipient ON recipient.id = s.recipient_id\n           WHERE s.id = ?1 AND (s.sender_id = ?2 OR s.recipient_id = ?2)\n             AND sender.disabled_at IS NULL AND recipient.disabled_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "sender_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "sender_id"
+          }
+        }
+      },
+      {
+        "name": "sender_name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "recipient_id",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "recipient_id"
+          }
+        }
+      },
+      {
+        "name": "recipient_name",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "rom_crc32",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "rom_crc32"
+          }
+        }
+      },
+      {
+        "name": "emulator_id",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "emulator_id"
+          }
+        }
+      },
+      {
+        "name": "emulator_version",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "emulator_version"
+          }
+        }
+      },
+      {
+        "name": "note",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "name": "size_bytes",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "size_bytes"
+          }
+        }
+      },
+      {
+        "name": "blake3",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "blake3"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d098f9d003d59a7085eb0f186f768e96690c9018f988127d38f9061d527a2ed6"
+}

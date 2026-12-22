@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO shared_save_states (sender_id, recipient_id, game_key, title, rom_crc32,\n               emulator_id, emulator_version, note, size_bytes, blake3, created_at)\n           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shared_save_states",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c48eb550debec68f7e11734abb8ac31dcc676bcf4741ca65b7f64d1d66e51c2f"
+}

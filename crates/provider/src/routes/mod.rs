@@ -21,6 +21,7 @@ pub mod public_profile;
 pub mod recap;
 pub mod remote;
 pub mod requests;
+pub mod save_states;
 pub mod saves;
 pub mod screenshots;
 pub mod social;

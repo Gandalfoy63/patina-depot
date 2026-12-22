@@ -42,6 +42,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::feed::router())
         .merge(routes::modpacks::router())
         .merge(routes::emulator_data::router())
+        .merge(routes::save_states::router())
         .merge(routes::remote::router())
         .merge(routes::groups::router())
         .merge(routes::group_events::router())
@@ -67,10 +68,13 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::storage::router()),
         )
         .layer(RequestBodyLimitLayer::new(MAX_JSON_BODY_BYTES));
-    // Save and screenshot uploads stream to disk under their own caps.
+    // Save, screenshot, shader cache and save state uploads stream to disk
+    // under their own caps.
     let api = limited
         .merge(routes::saves::router())
         .merge(routes::screenshots::router())
+        .merge(routes::emulator_data::upload_router())
+        .merge(routes::save_states::upload_router())
         .nest("/admin", routes::imports::router(MAX_JSON_BODY_BYTES))
         .fallback(not_found);
 

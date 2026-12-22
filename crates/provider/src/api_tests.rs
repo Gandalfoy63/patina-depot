@@ -2613,6 +2613,93 @@ mod social {
             .await;
     }
 
+    mod save_states {
+        use super::*;
+        use patina_core::emulator_data::SHADER_CACHE_CHECKSUM_HEADER;
+        use patina_core::save_states::SharedSaveState;
+
+        fn upload(key: &str, recipient_id: i64, bytes: &[u8]) -> Request<Body> {
+            let uri = format!(
+                "/api/v1/save-states?recipient_id={recipient_id}&game_key=snes%3Achrono%20trigger\
+                 &title=Chrono%20Trigger&rom_crc32=2d206bf7&emulator_id=retroarch\
+                 &emulator_version=1.22.2&note=Before%20the%20boss"
+            );
+            Request::post(uri)
+                .header(header::AUTHORIZATION, format!("Bearer {key}"))
+                .header(
+                    SHADER_CACHE_CHECKSUM_HEADER,
+                    blake3::hash(bytes).to_hex().to_string(),
+                )
+                .header(header::CONTENT_LENGTH, bytes.len())
+                .body(Body::from(bytes.to_vec()))
+                .unwrap()
+        }
+
+        async fn listed(depot: &Depot, key: &str) -> Vec<SharedSaveState> {
+            body(depot.send(client_request("/api/v1/save-states", key)).await).await
+        }
+
+        #[tokio::test]
+        async fn friends_send_states_only_to_each_other() {
+            let Pair { depot, sam, alex } = pair().await;
+            let alex_id = me(&depot, &alex.secret).await.profile.person.id;
+            let state = vec![3_u8; 300 * 1024];
+
+            let refused = depot.send(upload(&sam.secret, alex_id, &state)).await;
+            assert_eq!(refused.status(), StatusCode::NOT_FOUND, "not friends yet");
+
+            befriend(&depot, &sam.secret, &alex.secret).await;
+            let response = depot.send(upload(&sam.secret, alex_id, &state)).await;
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let sent: SharedSaveState = body(response).await;
+            assert!(sent.is_sent_by_me);
+            assert_eq!(sent.note, "Before the boss");
+            assert_eq!(sent.size_bytes, 300 * 1024);
+
+            let incoming = listed(&depot, &alex.secret).await;
+            assert_eq!(incoming.len(), 1);
+            assert!(!incoming[0].is_sent_by_me);
+            assert_eq!(incoming[0].rom_crc32, "2d206bf7");
+
+            let file = depot
+                .send(client_request(
+                    &format!("/api/v1/save-states/{}/file", sent.id),
+                    &alex.secret,
+                ))
+                .await;
+            assert_eq!(file.status(), StatusCode::OK);
+            assert_eq!(
+                file.headers().get(SHADER_CACHE_CHECKSUM_HEADER).unwrap(),
+                sent.blake3.as_str()
+            );
+            let bytes = to_bytes(file.into_body(), MAX_TEST_BODY_BYTES)
+                .await
+                .unwrap();
+            assert_eq!(bytes.len(), state.len());
+
+            let damaged = {
+                let mut request = upload(&sam.secret, alex_id, &state);
+                *request.body_mut() = Body::from(vec![4_u8; 10]);
+                request
+                    .headers_mut()
+                    .insert(header::CONTENT_LENGTH, 10.into());
+                depot.send(request).await
+            };
+            assert_eq!(damaged.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+            let uri = format!("/api/v1/save-states/{}", sent.id);
+            let removed = depot
+                .send(send_json(Method::DELETE, &uri, &alex.secret, None))
+                .await;
+            assert_eq!(removed.status(), StatusCode::NO_CONTENT);
+            assert!(listed(&depot, &sam.secret).await.is_empty());
+            let gone = depot
+                .send(client_request(&format!("{uri}/file"), &sam.secret))
+                .await;
+            assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+        }
+    }
+
     #[tokio::test]
     async fn progression_shows_with_the_stats() {
         let Pair { depot, sam, alex } = pair().await;
@@ -5247,6 +5334,16 @@ mod emulator_data {
         let alex = new_key(&depot, &session, "alex").await.secret;
         let sam = new_key(&depot, &session, "sam").await.secret;
         (depot, alex, sam)
+    }
+
+    #[tokio::test]
+    async fn caches_larger_than_a_json_body_are_accepted() {
+        let (depot, alex, _) = depot_with_limit(None).await;
+        let cache = vec![7_u8; 200 * 1024];
+        let response = depot.send(upload(&alex, &cache, "0.0.4", None)).await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let shared: ShaderCache = body(response).await;
+        assert_eq!(shared.size_bytes, 200 * 1024);
     }
 
     #[tokio::test]

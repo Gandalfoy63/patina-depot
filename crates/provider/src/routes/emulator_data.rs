@@ -44,9 +44,10 @@ const MAX_CONFIGS_LISTED: i64 = 100;
 /// Settings one person may keep on the Depot.
 const MAX_CONFIGS_PER_PERSON: i64 = 200;
 
+/// Small requests, under the JSON body limit.
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/shader-caches", get(list_caches).post(upload_cache))
+        .route("/shader-caches", get(list_caches))
         .route(
             "/shader-caches/{cache_id}",
             axum::routing::delete(remove_cache),
@@ -58,6 +59,11 @@ pub fn router() -> Router<AppState> {
             put(update_config).delete(remove_config),
         )
         .route("/emulator-configs/{config_id}/rating", put(rate_config))
+}
+
+/// Cache uploads: the body streams to disk, outside the JSON body limit.
+pub fn upload_router() -> Router<AppState> {
+    Router::new().route("/shader-caches", axum::routing::post(upload_cache))
 }
 
 fn internal(error: std::io::Error) -> ApiError {
@@ -179,7 +185,7 @@ fn is_valid_upload(upload: &ShaderCacheUpload) -> bool {
 }
 
 /// Whether `extra` more bytes leave the data disk above the low mark.
-async fn has_room(state: &AppState, extra: u64) -> ApiResult<bool> {
+pub(crate) async fn has_room(state: &AppState, extra: u64) -> ApiResult<bool> {
     let data_dir = state.config.data_dir.clone();
     let health = tokio::task::spawn_blocking(move || {
         crate::health::disk_health(std::slice::from_ref(&data_dir))
@@ -194,9 +200,12 @@ async fn has_room(state: &AppState, extra: u64) -> ApiResult<bool> {
     Ok(!crate::health::is_disk_low(&disk))
 }
 
+/// Shader caches and save states this person keeps on the Depot.
 async fn used_bytes(state: &AppState, user_id: i64) -> ApiResult<i64> {
     Ok(sqlx::query_scalar!(
-        r#"SELECT coalesce(sum(size_bytes), 0) AS "used!: i64" FROM shader_caches WHERE user_id = ?"#,
+        r#"SELECT (SELECT coalesce(sum(size_bytes), 0) FROM shader_caches WHERE user_id = ?1)
+                + (SELECT coalesce(sum(size_bytes), 0) FROM shared_save_states WHERE sender_id = ?1)
+           AS "used!: i64""#,
         user_id
     )
     .fetch_one(&state.pool)
@@ -204,7 +213,7 @@ async fn used_bytes(state: &AppState, user_id: i64) -> ApiResult<i64> {
 }
 
 /// What this person may still upload, or `None` without an allowance.
-async fn allowance_left(state: &AppState, user_id: i64) -> ApiResult<Option<u64>> {
+pub(crate) async fn allowance_left(state: &AppState, user_id: i64) -> ApiResult<Option<u64>> {
     let Some(allowance) = state.config.shared_upload_bytes else {
         return Ok(None);
     };
@@ -310,7 +319,7 @@ async fn upload_cache(
 
 /// Streams the body to `path`, stops past the allowance, and checks it
 /// matches its BLAKE3 sum.
-async fn receive(
+pub(crate) async fn receive(
     body: Body,
     path: &std::path::Path,
     checksum: &str,
@@ -330,11 +339,11 @@ async fn receive(
         file.write_all(&chunk).await.map_err(internal)?;
     }
     if written == 0 {
-        return Err(invalid("The cache is empty."));
+        return Err(invalid("The file is empty."));
     }
     file.sync_all().await.map_err(internal)?;
     if hasher.finalize().to_hex().as_str() != checksum {
-        return Err(invalid("The cache does not match its checksum. Try again."));
+        return Err(invalid("The file does not match its checksum. Try again."));
     }
     Ok(written)
 }
