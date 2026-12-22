@@ -5,7 +5,7 @@ members = ["crates/*"]
 exclude = ["shared"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.100.1"
 license = "GPL-3.0-only"
@@ -19,6 +19,8 @@ patina-importers = { path = "shared/crates/importers" }
 patina-saves = { path = "shared/crates/saves" }
 anyhow = "1.0.105"
 argon2 = "0.6.0"
+# The provider rustls already uses; `aws-lc-sys` is its non-FIPS library.
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["alloc", "aws-lc-sys"] }
 axum = { version = "0.8.9", features = ["ws"] }
 axum-extra = { version = "0.12.6", default-features = false, features = ["cookie"] }
 axum-server = { version = "0.9.2", features = ["tls-rustls"] }
@@ -48,6 +50,7 @@ thiserror = "2.0.21"
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["fs", "trace", "limit"] }
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 

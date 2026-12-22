@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO setting_values (stage, name, plain_value, nonce, sealed_value, updated_at)\n         SELECT 'saved', name, plain_value, nonce, sealed_value, updated_at\n         FROM setting_values WHERE stage = 'working' AND name = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "9b0674461c638881577eb7d79879f1a3cdfafaff87ded2b46f4fd8379b7081c5"
+}

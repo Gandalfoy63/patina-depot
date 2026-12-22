@@ -6,15 +6,16 @@ import { keys } from "./lib/queries";
 import { Challenges } from "./screens/Challenges";
 import { ChatReports } from "./screens/ChatReports";
 import { Dashboard } from "./screens/Dashboard";
+import { Diagnostics } from "./screens/Diagnostics";
 import { DiscordAccess } from "./screens/DiscordAccess";
 import { Games } from "./screens/Games";
 import { Imports } from "./screens/Imports";
 import { Requests } from "./screens/Requests";
-import { Settings } from "./screens/Settings";
 import { SetupReports } from "./screens/SetupReports";
 import { Shell } from "./screens/Shell";
 import { SignIn } from "./screens/SignIn";
 import { Storage } from "./screens/Storage";
+import { Settings } from "./screens/settings/Settings";
 import { Users } from "./screens/Users";
 
 const queryClient = new QueryClient({
@@ -62,7 +63,8 @@ function Gate() {
         <Route path="challenges" element={<Challenges />} />
         <Route path="discord" element={<DiscordAccess />} />
         <Route path="storage" element={<Storage />} />
-        <Route path="settings" element={<Settings />} />
+        <Route path="diagnostics" element={<Diagnostics />} />
+        <Route path="settings/:section?" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

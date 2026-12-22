@@ -40,7 +40,7 @@ error-invalid_input = Vérifiez les valeurs, puis réessayez.
 error-conflict = Ce nom est déjà utilisé.
 error-rate_limited = Trop de tentatives. Patientez un moment, puis réessayez.
 error-rate_limited-wait = Trop de tentatives. Réessayez dans { $seconds } secondes.
-error-internal = Le Depot n'a pas pu terminer. Consultez son journal, puis réessayez.
+error-internal = Le Depot n'a pas pu terminer. Ouvrez Diagnostic pour voir son journal, puis réessayez.
 error-network = Le Depot ne répond pas. Vérifiez qu'il est lancé, puis réessayez.
 
 ## Sign in
@@ -168,10 +168,8 @@ setup-report-accept-help = Vérifiez chaque programme avant d'accepter : les jou
 
 ## Settings
 settings-error = Impossible de charger les paramètres
-settings-general = Général
 field-depot-name = Nom du Depot
 field-depot-name-help = Affiché dans les launchers reliés à ce Depot.
-settings-access = Accès
 field-access-mode = Qui peut joindre le Depot
 access-mode-lan = Réseau domestique
 access-mode-tailscale = Tailscale
@@ -179,8 +177,7 @@ access-mode-public = Internet
 access-mode-lan-help = Seulement les appareils de votre réseau. Les launchers trouvent le Depot tout seuls.
 access-mode-tailscale-help = Les appareils de votre tailnet, où qu'ils soient.
 access-mode-public-help = Toute personne qui a une clé, de partout. Placez le Depot derrière un domaine avec un certificat reconnu.
-access-mode-restart = Redémarrez le Depot pour l'appliquer. Il tourne toujours en mode : { $mode }.
-settings-saved = Enregistré
+settings-saved = Enregistré.
 
 ## Alerts and backups
 app-title = Patina Depot
@@ -189,15 +186,15 @@ action-notify = Me prévenir sur cet ordinateur
 alert-disk_low = Le disque de { $subject } est presque plein.
 alert-storage_unavailable = { $subject } est illisible. Vérifiez que le disque est branché et monté.
 alert-scan_failed = La dernière analyse n'a pas pu lire certains fichiers. Le panneau Stockage les liste.
-alert-backup_failed = La dernière sauvegarde a échoué. Le journal du Depot indique pourquoi.
+alert-backup_failed = La dernière sauvegarde a échoué. Le journal dans Diagnostic dit pourquoi.
 alert-import_failed = { $subject } n'a pas pu être importé. La page Imports indique pourquoi.
 alert-search_unavailable = La source de recherche { $subject } ne répond pas. Vérifiez qu'elle tourne et que sa clé est correcte.
-alert-downloader_unavailable = qBittorrent ne répond pas ou a refusé la connexion. Vérifiez qu'il tourne et les réglages qBittorrent du Depot.
+alert-downloader_unavailable = qBittorrent ne répond pas ou a refusé la connexion. Vérifiez qu'il tourne, puis testez-le dans Paramètres.
 panel-backups = Sauvegardes
 backups-schedule = Toutes les { $hours } heures, en gardant les { $keep } dernières.
 backups-last = Dernière sauvegarde : { $date }.
 backups-none-yet = Aucune sauvegarde pour l'instant.
-backups-off = Désactivées. Indiquez un dossier dans PATINA_DEPOT_BACKUP_DIR, par exemple un partage NAS, pour sauvegarder la base et le certificat.
+backups-off = Désactivées. Un disque en panne ferait perdre les personnes, les clés et l'historique.
 
 ## Platforms
 platform-pc = PC
@@ -259,7 +256,7 @@ system-kind-ps2_bios = BIOS PlayStation 2
 imports-description = Ajoutez des jeux en les envoyant ou en les plaçant dans le dossier d'arrivée. Le Depot décompresse les archives en sécurité et range chaque jeu dans sa propre bibliothèque.
 imports-error = Impossible de charger le dossier d'arrivée.
 imports-off-title = Les imports sont désactivés
-imports-off-body = Indiquez dans PATINA_DEPOT_IMPORT_DIR un dossier où le Depot peut écrire, puis redémarrez le Depot.
+imports-off-body = Choisissez un dossier où le Depot peut écrire, puis redémarrez le Depot.
 imports-upload = Envoi
 imports-upload-help = Fichiers jusqu'à { $size }. Les archives zip et 7z sont décompressées à l'import.
 imports-uploading = Envoi de { $name }
@@ -273,7 +270,7 @@ imports-importing = Décompression et rangement dans la bibliothèque
 imports-importing-badge = Import en cours
 imports-failed-badge = Échec
 imports-verified-badge = Reconnu par empreinte
-imports-failed = L'import a échoué. Le journal du Depot indique pourquoi.
+imports-failed = L'import a échoué. Le journal dans Diagnostic dit pourquoi.
 imports-dialog-title = Importer un jeu
 imports-dialog-help = Vérifiez ce qu'est { $name }. Le jeu attend ensuite dans Jeux que vous le rendiez disponible.
 imports-choose-platform = Choisir une plateforme
@@ -332,7 +329,7 @@ releases-title = Versions pour { $title }
 releases-description = Ce que la dernière recherche a trouvé, la meilleure d'abord. Les versions refusées disent pourquoi ; vous pouvez quand même en télécharger une.
 releases-error = Les versions n'ont pas pu être chargées
 releases-empty = Rien trouvé pour l'instant
-releases-empty-help = Lancez une recherche, ou vérifiez dans Réglages que les sources de recherche répondent.
+releases-empty-help = Lancez une recherche, ou vérifiez dans Paramètres que les sources de recherche répondent.
 release-seeders = { $count } sources
 release-score = Score { $score }
 release-grabbed = En téléchargement
@@ -352,9 +349,9 @@ rejection-too_small = Trop petit
 rejection-too_large = Trop gros
 rejection-no_seeders = Aucune source
 rejection-blocked = Déjà en échec
-acquisition-title = Recherche et téléchargement
-acquisition-description = Les demandes de jeux acceptées sont cherchées sur ces sources et téléchargées avec qBittorrent. Réglez-les dans l'environnement du Depot ; voir .env.example.
-acquisition-off = Non configuré. Ajoutez Prowlarr ou des flux Torznab, qBittorrent et un dossier d'import à l'environnement du Depot pour chercher et télécharger les demandes acceptées.
+acquisition-title = Recherche et téléchargement, en ce moment
+acquisition-description = Les demandes de jeux acceptées sont cherchées sur ces sources et téléchargées avec qBittorrent.
+acquisition-off = Désactivé. Démarre quand un dossier d'import, qBittorrent, et Prowlarr ou un flux Torznab sont réglés et que le Depot a redémarré.
 acquisition-source = { $kind } sur { $name }
 acquisition-source-flaresolverr = { $kind } sur { $name }, via FlareSolverr
 acquisition-kind-prowlarr = Prowlarr
@@ -395,7 +392,7 @@ discord-description = Les gens peuvent lier un launcher en se connectant avec Di
 discord-error = Impossible de charger la connexion Discord.
 discord-setup = Configuration
 discord-configured = La connexion Discord est active. Dans le portail des développeurs Discord, ceci doit être la redirection OAuth2 de l'application :
-discord-not-configured = La connexion Discord est désactivée. Définissez PATINA_DEPOT_DISCORD_CLIENT_ID, PATINA_DEPOT_DISCORD_CLIENT_SECRET et PATINA_DEPOT_PUBLIC_URL, puis redémarrez le Depot.
+discord-not-configured = La connexion avec Discord est désactivée. Il lui faut un identifiant d'application, un secret client et l'adresse publique.
 discord-requests-empty = Aucun compte Discord n'attend.
 discord-request-date = Connexion le { $date }
 discord-link-to = Personne
@@ -462,7 +459,7 @@ action-start-challenge = Lancer le défi
 discord-bot = Bot Discord
 discord-bot-description = Le bot répond aux commandes (request, status, recap, whoplays, profile) des personnes dont vous avez lié le compte Discord, et publie dans les salons que vous choisissez.
 discord-bot-error = Impossible de charger le bot Discord.
-discord-bot-not-configured = Le bot est arrêté. Définissez PATINA_DEPOT_DISCORD_BOT_TOKEN, ou PATINA_DEPOT_DISCORD_BOT_TOKEN_FILE pour un secret Docker, puis redémarrez le Depot.
+discord-bot-not-configured = Le bot est arrêté. Il lui faut un jeton de bot.
 discord-bot-connected = Connecté à Discord.
 discord-bot-disconnected = Pas connecté à Discord. Vérifiez le jeton ; le Depot réessaie de lui-même.
 discord-bot-language = Langue des publications
@@ -476,3 +473,217 @@ discord-bot-recaps_channel = Bilan de l'année
 discord-bot-channel-hint = L'identifiant d'un salon (dans Discord, activez le mode développeur, puis clic droit sur le salon pour copier son identifiant). Vide, rien n'est publié.
 discord-bot-privacy = Les publications ne montrent que ce que tout le Depot peut voir : l'activité ouverte à la communauté, et les jeux que chaque compte peut télécharger.
 discord-bot-saved = Enregistré. Le bot l'applique dès sa prochaine publication.
+
+# Page des réglages
+settings-sections = Sections des réglages
+settings-section-general = Général
+settings-section-general-help = Le nom de ce Depot et l'endroit où les launchers le trouvent.
+settings-section-access = Accès
+settings-section-access-help = Qui peut se connecter, et par où.
+settings-section-library = Bibliothèque et stockage
+settings-section-library-help = Où sont vos jeux, et ce que chacun peut ajouter.
+settings-section-imports = Imports et téléchargements
+settings-section-imports-help = Où arrivent les nouveaux jeux, et ce qui cherche et télécharge ceux qu'on demande.
+settings-section-metadata = Métadonnées et boutiques
+settings-section-metadata-help = Tout est facultatif. Une clé réglée ici sert à tous les launchers liés, qui ne la voient jamais.
+settings-section-discord = Discord
+settings-section-discord-help = La connexion avec Discord, et un bot pour votre serveur. Les deux sont facultatifs.
+settings-section-backups = Sauvegardes
+settings-section-backups-help = Des copies de la base et du certificat. Les secrets enregistrés demandent aussi la clé des réglages, qui n'est jamais dans les sauvegardes.
+settings-section-advanced = Avancé
+settings-section-advanced-help = Rarement utile.
+settings-search-and-download = Recherche et téléchargement
+settings-search-help = Facultatif. Cherche les demandes acceptées sur vos propres indexeurs et les télécharge avec qBittorrent. Une source de recherche (Prowlarr ou Torznab), qBittorrent et le dossier d'import ne marchent qu'ensemble : remplissez-les, puis enregistrez une seule fois.
+settings-layout = Réglé au démarrage du Depot
+settings-layout-help = Le conteneur ou la commande de démarrage en décide. Affiché ici, sans pouvoir être changé.
+settings-changed = { $count ->
+    [one] 1 changement non enregistré
+   *[other] { $count } changements non enregistrés
+}
+settings-unchanged = Rien à enregistrer.
+settings-saved-restart = Enregistré. Redémarrez le Depot pour l'appliquer.
+settings-refused = Non enregistré. Corrigez les champs signalés, puis enregistrez de nouveau.
+field-depot-name-needed = Écrivez un nom.
+setting-not-set = Non réglé
+setting-not-saved = Non enregistré
+setting-from-environment = Vient de l'environnement du serveur
+setting-waits = Attend un redémarrage
+setting-unreadable = Le Depot ne peut plus ouvrir ce secret enregistré. Saisissez-le de nouveau, ou retirez-le.
+setting-clears = L'enregistrement videra ce réglage.
+setting-clears-to-default = L'enregistrement reviendra à la valeur par défaut : { $value }.
+setting-clears-to-environment = L'enregistrement reviendra à { $variable }, dans l'environnement du serveur.
+setting-environment-stays = { $variable } règle ceci dans l'environnement du serveur. Retirez-la là-bas pour laisser ce réglage vide.
+secret-set = Réglé et masqué
+log-level-error = Erreurs seulement
+log-level-warn = Avertissements et erreurs
+log-level-info = Normal
+log-level-debug = Détaillé
+log-level-trace = Tout
+action-replace = Remplacer
+action-replace-named = Remplacer : { $name }
+action-remove = Retirer
+action-remove-named = Retirer : { $name }
+action-keep-secret = Garder l'actuel
+action-show-secret = Afficher la saisie
+action-hide-secret = Masquer la saisie
+action-clear-setting = Effacer
+action-use-environment = Reprendre la valeur de l'environnement
+action-use-address = Utiliser { $address }
+action-discard = Annuler les changements
+action-copy-address = Copier
+
+# Services
+service-set-up = Configuré
+service-incomplete = Incomplet
+service-not-set-up = Non configuré
+service-how-to-key = Comment obtenir cette clé
+service-how-to-set-up = Comment le configurer
+service-open-page = Ouvrir { $host }
+service-testing = Le Depot interroge le service.
+service-test-typed = Teste votre saisie, avec les valeurs enregistrées pour le reste. Rien n'est enregistré.
+service-test-fields = Corrigez d'abord les champs signalés.
+service-version = Version { $version }.
+action-test = Tester { $service }
+discord-sign-in = Connexion avec Discord
+discord-sign-in-help = Chacun peut lier un launcher avec son compte Discord une fois que vous l'avez accepté.
+discord-sign-in-step-1 = Dans le portail développeur de Discord, ouvrez votre application, ou créez-en une. Le bot peut utiliser la même.
+discord-sign-in-step-2 = Ouvrez OAuth2 et ajoutez cette adresse comme redirection :
+discord-sign-in-step-2-no-address = Ouvrez OAuth2 et ajoutez l'adresse de redirection du Depot, qui demande l'adresse publique.
+discord-sign-in-step-3 = Copiez l'identifiant client et le secret client de la même page.
+discord-set-address = Régler l'adresse publique
+discord-open-portal = Ouvrir le portail développeur de Discord
+discord-open-page = Accepter des personnes et choisir les salons du bot
+discord-open-settings = Ouvrir ses réglages
+storage-choose-folder = Choisir un dossier
+backups-choose-folder = Choisir un dossier
+imports-choose-folder = Choisir le dossier d'import
+
+# Redémarrage
+restart-title = Redémarrer le Depot
+restart-needed = Des changements attendent un redémarrage
+restart-under-way = Le Depot redémarre
+restart-description = Le Depot ferme ses connexions, puis redémarre avec les réglages enregistrés. Cela prend quelques secondes, et les launchers se reconnectent seuls.
+restart-unsaved = Ce que vous avez saisi sans l'enregistrer ne fait pas partie de ce redémarrage. Enregistrez-le d'abord dans :
+restart-anytime-help = Utile aussi après une réparation sur le serveur, comme un dossier qui n'était pas monté.
+restart-ended-badly = Le redémarrage ne s'est pas passé comme prévu.
+restart-stops-downloads = { $count ->
+    [one] 1 fichier est en cours de téléchargement. Il s'arrête, et le launcher reprend ensuite.
+   *[other] { $count } fichiers sont en cours de téléchargement. Ils s'arrêtent, et les launchers reprennent ensuite.
+}
+restart-stops-uploads = { $count ->
+    [one] 1 envoi est en cours. Il s'arrête et devra être refait.
+   *[other] { $count } envois sont en cours. Ils s'arrêtent et devront être refaits.
+}
+restart-stops-imports = { $count ->
+    [one] 1 import est en cours. Le redémarrage attend qu'il soit terminé.
+   *[other] { $count } imports sont en cours. Le redémarrage attend qu'ils soient terminés.
+}
+restart-became-busy = Un téléchargement, un envoi ou un import vient de commencer. Attendez-le, ou redémarrez quand même.
+restart-confirm-after = Vous avez changé qui peut joindre le Depot. Après le redémarrage, ouvrez cette page dans les { $minutes } minutes, à l'adresse que vous utiliserez désormais. Sinon, le Depot revient à ce qui marchait avant.
+restart-waiting = En attente du retour du Depot.
+restart-waits-imports = { $count ->
+    [one] En attente de la fin de 1 import. Le Depot redémarre juste après.
+   *[other] En attente de la fin de { $count } imports. Le Depot redémarre juste après.
+}
+restart-waiting-help = Cette page continue seule. Vous pouvez fermer cette fenêtre en attendant.
+restart-done = Le Depot est de retour.
+restart-all-well = Toutes les vérifications ont réussi.
+restart-look = Diagnostic a trouvé un point à regarder
+restart-checking = Vérification que tout va bien.
+restart-late = Le Depot ne répond plus à cette page depuis un moment.
+restart-shut-out = Le Depot est de retour, mais il n'accepte plus les connexions d'ici.
+restart-advice-other-address = Vous avez changé qui peut joindre le Depot : ouvrez cette page à la nouvelle adresse.
+restart-advice-undone = Si personne ne l'ouvre dans les { $minutes } minutes, le Depot revient à ce qui marchait avant.
+restart-advice-reload = Rechargez cette page. Le navigateur peut vous redemander d'accepter le certificat.
+restart-advice-running = Sur le serveur, vérifiez que le Depot tourne et lisez son journal.
+restart-advice-reset = Si un réglage est en cause, oubliez sa valeur enregistrée sur le serveur, puis redémarrez le Depot.
+restart-advice-reset-names = Ce redémarrage devait appliquer : { $names }. Mettez celui qui est en cause dans la commande.
+restart-advice-reset-all = Sans nom à la fin, la commande oublie tous les réglages enregistrés.
+restart-advice-reset-native = Lancez-la avec le même PATINA_DEPOT_DATA_DIR que le Depot, puis relancez le Depot.
+restart-advice-log = Lire le journal, avec Docker
+action-restart = Redémarrer le Depot
+action-restart-anyway = Redémarrer quand même
+action-keep-waiting = Continuer d'attendre
+action-show = Afficher
+
+# Diagnostic
+nav-diagnostics = Diagnostic
+diagnostics-description = Vérifie les dossiers, les disques, les sauvegardes, l'adresse publique et chaque service, et dit comment corriger ce qui ne va pas.
+diagnostics-error = Les vérifications n'ont pas pu se faire
+diagnostics-first-run = Vérification en cours. Interroger chaque service peut prendre un moment.
+diagnostics-running = Vérification
+diagnostics-checked = Vérifié le { $date }
+diagnostics-state-ok = Tout fonctionne
+diagnostics-state-warning = Tout fonctionne, avec un point à regarder
+diagnostics-state-problem = Il y a quelque chose à corriger
+diagnostics-problems = { $count ->
+    [one] 1 problème
+   *[other] { $count } problèmes
+}
+diagnostics-warnings = { $count ->
+    [one] 1 avertissement
+   *[other] { $count } avertissements
+}
+diagnostics-passed = { $count ->
+    [one] 1 vérification réussie
+   *[other] { $count } vérifications réussies
+}
+diagnostics-open-settings = Ouvrir les réglages
+diagnostics-open-named = Ouvrir où corriger : { $name }
+diagnostics-details-named = Détails : { $name }
+diagnostics-report-copied = Rapport copié
+diagnostics-copy-by-hand = Le navigateur n'a pas permis la copie. Sélectionnez le texte et copiez-le. Il ne contient ni secret, ni nom, ni adresse.
+check-state-ok = Fonctionne
+check-state-warning = Avertissement
+check-state-problem = Problème
+action-run-again = Relancer
+action-copy-report = Copier le rapport
+action-details = Détails
+log-title = Avertissements et erreurs récents
+log-description = Les 200 derniers depuis le démarrage du Depot, écrits en anglais. Les secrets en sont retirés.
+log-search = Chercher dans le journal
+log-level = Niveau
+log-show-all = Avertissements et erreurs
+log-show-warning = Avertissements
+log-show-error = Erreurs
+log-level-name-warning = Attention
+log-level-name-error = Erreur
+log-error = Le journal n'a pas pu être chargé
+log-empty = Aucun avertissement ni erreur
+log-no-match = Aucune ligne ne correspond
+log-show-more = Afficher { $count } de plus
+
+# Liste de mise en route
+setup-title = Mettez votre Depot en route
+setup-progress = { $done } sur { $total } terminées
+setup-error = La liste de mise en route n'a pas pu être chargée.
+setup-optional = Facultatif
+setup-step-done = Terminé
+setup-step-open = À faire
+setup-step-public_address = Régler l'adresse publique
+setup-step-public_address-help = L'adresse que les autres appareils utilisent. Elle est dans chaque lien que vous envoyez.
+setup-step-games = Ajouter vos jeux
+setup-step-games-help = Choisissez le dossier qui les contient. Avec Docker, montez-le dans compose.yaml et utilisez le chemin à l'intérieur du conteneur.
+setup-step-games-layout = Votre dossier est choisi. Sur le serveur, rangez-y les jeux par plateforme et format, comme pc/native/Mon jeu ou ps2/iso/Mon jeu, puis appuyez sur Analyser la bibliothèque en haut de cette page.
+setup-step-backups = Activer les sauvegardes
+setup-step-backups-help = Choisissez un dossier sur un autre disque pour les copies de la base.
+setup-step-people = Inviter quelqu'un
+setup-step-people-help = Ajoutez une personne, créez une clé et envoyez-lui son lien. Commencez par vous.
+setup-step-services = Connecter des services
+setup-step-services-help = Images, succès, mods et prix pour tous les launchers liés.
+setup-show = Afficher la liste de mise en route sur le tableau de bord
+setup-show-help = Elle disparaît seule une fois tout terminé.
+action-hide = Masquer
+
+# Pas encore de compte propriétaire
+owner-title = Créez le compte propriétaire
+owner-description = Ce Depot n'a pas encore de propriétaire. Seule une personne qui a accès au serveur peut créer le compte : lancez-y l'une de ces commandes.
+owner-username-rule = Utilisez de 2 à 32 lettres, chiffres, points, tirets ou tirets bas.
+owner-with-docker = Avec Docker, dans le dossier de compose.yaml
+owner-without-docker = Sans Docker
+owner-without-docker-help = Lancez-la avec le même PATINA_DEPOT_DATA_DIR que le Depot.
+owner-password-help = La commande demande le mot de passe. Saisissez-le, puis appuyez sur Entrée.
+owner-waiting = En attente du compte. Le formulaire de connexion apparaîtra ensuite ici.
+action-copy-command = Copier
+action-copy-command-named = Copier la commande : { $name }
+copy-by-hand = Le navigateur n'a pas permis la copie. Sélectionnez la commande et copiez-la.

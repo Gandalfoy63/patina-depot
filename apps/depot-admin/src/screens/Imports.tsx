@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { useRef, useState } from "react";
+import { Link } from "react-router";
 import { useI18n } from "../i18n/I18n";
 import { ApiError, api, type Upload, uploadFile } from "../lib/api";
 import { formatBytes } from "../lib/format";
@@ -89,6 +90,11 @@ export function Imports() {
           icon={FolderInput}
           title={t("imports-off-title")}
           description={t("imports-off-body")}
+          action={
+            <Link to="/settings/imports" className="rounded-sm text-accent hover:underline">
+              {t("imports-choose-folder")}
+            </Link>
+          }
         />
       )}
       {inbox.isSuccess && inbox.data.is_enabled && (

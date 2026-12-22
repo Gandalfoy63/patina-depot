@@ -20,19 +20,19 @@ use crate::server::router;
 use crate::state::AppState;
 
 const MAX_TEST_BODY_BYTES: usize = 1024 * 1024;
-const OWNER_PASSWORD: &str = "a long test password";
+pub(crate) const OWNER_PASSWORD: &str = "a long test password";
 const FINGERPRINT: &str = "ab12";
 const LAN_PEER: &str = "192.168.1.20:50000";
 
-struct Depot {
-    state: AppState,
+pub(crate) struct Depot {
+    pub state: AppState,
     peer: SocketAddr,
     /// The Depot's data folder, removed with the test.
     _data: tempfile::TempDir,
 }
 
 impl Depot {
-    async fn new(mode: AccessMode) -> Self {
+    pub async fn new(mode: AccessMode) -> Self {
         Self::with_storage(mode, Vec::new()).await
     }
 
@@ -82,11 +82,11 @@ impl Depot {
         router(self.state.clone()).layer(MockConnectInfo(self.peer))
     }
 
-    async fn send(&self, request: Request<Body>) -> Response<Body> {
+    pub async fn send(&self, request: Request<Body>) -> Response<Body> {
         self.app().oneshot(request).await.expect("router responds")
     }
 
-    async fn with_owner(self) -> Self {
+    pub async fn with_owner(self) -> Self {
         let hash = password::hash_password(OWNER_PASSWORD).unwrap();
         auth::set_owner(&self.state.pool, "owner", &hash)
             .await
@@ -95,7 +95,7 @@ impl Depot {
     }
 
     /// Signs in and returns the cookie header value and the CSRF token.
-    async fn sign_in(&self) -> (String, String) {
+    pub async fn sign_in(&self) -> (String, String) {
         let response = self
             .send(json_request(
                 Method::POST,
@@ -117,7 +117,7 @@ impl Depot {
     }
 }
 
-fn json_request(method: Method, uri: &str, value: &Value) -> Request<Body> {
+pub(crate) fn json_request(method: Method, uri: &str, value: &Value) -> Request<Body> {
     Request::builder()
         .method(method)
         .uri(uri)
@@ -126,7 +126,7 @@ fn json_request(method: Method, uri: &str, value: &Value) -> Request<Body> {
         .unwrap()
 }
 
-fn admin_request(
+pub(crate) fn admin_request(
     method: Method,
     uri: &str,
     session: &(String, String),
@@ -150,19 +150,23 @@ fn client_request(uri: &str, key: &str) -> Request<Body> {
         .unwrap()
 }
 
-async fn body<T: DeserializeOwned>(response: Response<Body>) -> T {
+pub(crate) async fn body<T: DeserializeOwned>(response: Response<Body>) -> T {
     let bytes = to_bytes(response.into_body(), MAX_TEST_BODY_BYTES)
         .await
         .expect("body reads");
     serde_json::from_slice(&bytes).expect("body is the expected JSON")
 }
 
-async fn error_code(response: Response<Body>) -> ApiErrorCode {
+pub(crate) async fn error_code(response: Response<Body>) -> ApiErrorCode {
     body::<ApiErrorBody>(response).await.code
 }
 
 /// Creates a user and a key for them; returns the key's secret.
-async fn new_key(depot: &Depot, session: &(String, String), username: &str) -> CreatedKey {
+pub(crate) async fn new_key(
+    depot: &Depot,
+    session: &(String, String),
+    username: &str,
+) -> CreatedKey {
     let response = depot
         .send(admin_request(
             Method::POST,
@@ -2003,6 +2007,23 @@ mod live_events {
                 return serde_json::from_str(&text).unwrap();
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_restart_closes_live_connections() {
+        let library = library().await;
+        let address = serve(&library.depot).await;
+        let mut socket = connect(address, Some(&library.key)).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert_eq!(library.depot.state.live.connection_count(), 1);
+        library.depot.state.run.end();
+        let closed = tokio::time::timeout(WAIT, socket.next()).await.unwrap();
+        assert!(matches!(
+            closed,
+            Some(Ok(tungstenite::Message::Close(_))) | None
+        ));
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert_eq!(library.depot.state.live.connection_count(), 0);
     }
 
     #[tokio::test]

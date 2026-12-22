@@ -9,6 +9,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use futures_util::StreamExt;
 use patina_core::api::{
     DepotBuild, DepotGame, DepotGameDetail, DepotGameFile, DepotSystemFile, DepotSystemFileDetail,
     MeResponse, SetupReportRequest,
@@ -424,7 +425,14 @@ async fn serve_recorded_file(
     )
     .execute(&state.pool)
     .await?;
-    Ok(response)
+    // Counted until the file is sent or given up, to warn before a restart.
+    // The length stays known: it is in the headers.
+    let downloading = state.run.begin_download();
+    Ok(response.map(|body| {
+        axum::body::Body::from_stream(body.into_data_stream().inspect(move |_| {
+            let _ = &downloading;
+        }))
+    }))
 }
 
 /// System files the user may download: present, fully hashed, and for a

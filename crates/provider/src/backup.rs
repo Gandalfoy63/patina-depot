@@ -24,8 +24,15 @@ const LOCK_FILE: &str = "depot.lock";
 const BEFORE_RESTORE_PREFIX: &str = "before-restore-";
 const MANIFEST_VERSION: u32 = 1;
 const READ_BUFFER_BYTES: usize = 64 * 1024;
+/// An unfinished backup younger than this may still be under way, in another
+/// process such as `patina-depot backup now`.
+const UNFINISHED_SECONDS: i64 = 24 * 60 * 60;
 /// SQLite files next to the database while it is open in WAL mode.
 const DATABASE_SIDE_FILES: [&str; 2] = ["-wal", "-shm"];
+
+/// Held while the Depot makes a backup and deletes old ones. For the whole
+/// process: a slow one can outlast the run that started it.
+pub static IN_PROGRESS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Debug, thiserror::Error)]
 pub enum BackupError {
@@ -203,15 +210,24 @@ fn list(backup_dir: &Path) -> Result<Vec<(i64, PathBuf)>, BackupError> {
     Ok(backups)
 }
 
-/// Deletes all but the newest `keep` backups, and backups that never finished.
-/// Blocking.
+/// Whether an unfinished backup may still be written.
+fn is_recent_partial(name: &str) -> bool {
+    name.strip_prefix(BACKUP_PREFIX)
+        .and_then(|rest| rest.strip_suffix(PARTIAL_SUFFIX))
+        .and_then(|seconds| seconds.parse::<i64>().ok())
+        .is_some_and(|started| (0..UNFINISHED_SECONDS).contains(&(db::now_seconds() - started)))
+}
+
+/// Deletes all but the newest `keep` backups, and older ones that never
+/// finished. Blocking.
 pub fn prune(backup_dir: &Path, keep: usize) -> Result<usize, BackupError> {
     let mut removed = 0;
     if let Ok(entries) = std::fs::read_dir(backup_dir) {
         for entry in entries.filter_map(Result::ok) {
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
-            if name.starts_with(BACKUP_PREFIX) && name.ends_with(PARTIAL_SUFFIX) {
+            let is_partial = name.starts_with(BACKUP_PREFIX) && name.ends_with(PARTIAL_SUFFIX);
+            if is_partial && !is_recent_partial(name) {
                 let path = entry.path();
                 std::fs::remove_dir_all(&path).map_err(io("could not delete", &path))?;
                 removed += 1;
@@ -447,6 +463,12 @@ mod tests {
         )
         .unwrap();
         std::fs::create_dir(folder.path().join("not-a-backup")).unwrap();
+        // Another process may be writing this one.
+        let under_way = folder.path().join(format!(
+            "{BACKUP_PREFIX}{}{PARTIAL_SUFFIX}",
+            db::now_seconds()
+        ));
+        std::fs::create_dir(&under_way).unwrap();
 
         assert_eq!(prune(folder.path(), 2).unwrap(), 3);
         let left: Vec<i64> = list(folder.path())
@@ -456,6 +478,7 @@ mod tests {
             .collect();
         assert_eq!(left, vec![300, 400]);
         assert!(folder.path().join("not-a-backup").is_dir());
+        assert!(under_way.is_dir());
         assert_eq!(latest(folder.path()).unwrap(), Some(400));
     }
 }

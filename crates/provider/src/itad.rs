@@ -218,6 +218,21 @@ fn days_ago(now: i64, days: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T00:00:00Z")
 }
 
+/// Looks a well-known game up, to test the key.
+pub async fn check(config: &ItadConfig) -> Result<(), ItadError> {
+    /// Portal.
+    const APP_ID: &str = "400";
+    let mut lookup = endpoint(config, "/games/lookup/v1")?;
+    lookup.query_pairs_mut().append_pair("appid", APP_ID);
+    let response = http()
+        .get(lookup)
+        .header(KEY_HEADER, config.api_key.expose())
+        .send()
+        .await?;
+    parse_lookup(&read_capped(response).await?)?;
+    Ok(())
+}
+
 /// The game's prices: a lookup, its history and its lowest price.
 pub async fn price_history(
     config: &ItadConfig,

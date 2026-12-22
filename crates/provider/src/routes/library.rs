@@ -77,7 +77,9 @@ async fn library_status(
 
 async fn start_scan(State(state): State<AppState>, _owner: Owner) -> StatusCode {
     let scanning = state.clone();
-    tokio::spawn(async move { library::scan(&scanning).await });
+    state.run.spawn(async move {
+        library::scan(&scanning).await;
+    });
     StatusCode::ACCEPTED
 }
 

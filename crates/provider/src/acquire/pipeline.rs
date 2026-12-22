@@ -60,7 +60,7 @@ struct Reachability {
 impl Acquisition {
     pub fn new(config: AcquisitionConfig, import: ImportConfig) -> Self {
         Self {
-            searcher: Searcher::new(config.clone()),
+            searcher: Searcher::new(config.search()),
             qbittorrent: Qbittorrent::new(config.qbittorrent.clone()),
             config,
             import,
@@ -315,6 +315,11 @@ async fn search_and_grab(
             links.insert(*release_id, found[*item].download.clone());
         }
     }
+    // From here to the end of the grab, a restart waits. Refused only while
+    // one waits already: the next run searches again.
+    let Ok(_grabbing) = state.run.begin_grab() else {
+        return Ok(());
+    };
     let now = now_seconds();
     sqlx::query!(
         "UPDATE requests SET searched_at = ? WHERE id = ?",
@@ -484,7 +489,8 @@ async fn save_candidates(
     Ok(ids)
 }
 
-/// Sends a release to qBittorrent: the best one, or the owner's pick.
+/// Sends a release to qBittorrent: the best one, or the owner's pick. The
+/// caller holds `Run::begin_grab`.
 pub async fn grab(
     state: &AppState,
     acquisition: &Acquisition,
@@ -841,6 +847,10 @@ async fn import_download(
     acquisition: &Acquisition,
     request: &Pending,
 ) -> ApiResult<()> {
+    // Refused only while a restart waits: the next run imports it.
+    let Ok(_importing) = state.run.begin_import() else {
+        return Ok(());
+    };
     let torrents = match acquisition.qbittorrent.for_request(request.id).await {
         Ok(torrents) => torrents,
         Err(error) => {

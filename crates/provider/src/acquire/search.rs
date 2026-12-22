@@ -9,9 +9,11 @@ use std::time::{Duration, Instant};
 use patina_core::platform::Platform;
 use quick_xml::events::{BytesStart, Event};
 use reqwest::StatusCode;
+use reqwest::redirect::Policy;
 use serde::Deserialize;
 
-use crate::config::{AcquisitionConfig, Secret};
+use crate::config::{SearchConfig, Secret};
+use crate::redirects;
 
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -166,11 +168,13 @@ pub enum Torrent {
 }
 
 pub struct Searcher {
+    /// Follows no redirect: its key is in a header.
+    prowlarr_http: reqwest::Client,
     http: reqwest::Client,
     /// Stops at a redirect to a magnet link instead of failing on it.
     torrent_http: reqwest::Client,
     flaresolverr: reqwest::Client,
-    config: AcquisitionConfig,
+    config: SearchConfig,
     /// By host.
     solved: Mutex<HashMap<String, SolvedCookies>>,
 }
@@ -184,7 +188,7 @@ fn to_u32(value: Option<i64>) -> Option<u32> {
 }
 
 /// RFC 3339 (Prowlarr) or RFC 2822 (RSS) to Unix seconds, when readable.
-fn parse_date(text: &str) -> Option<i64> {
+pub(crate) fn parse_date(text: &str) -> Option<i64> {
     let text = text.trim();
     let digits: Vec<i64> = text
         .split(|character: char| !character.is_ascii_digit())
@@ -424,23 +428,46 @@ fn encode(value: &str) -> String {
     encoded
 }
 
+/// The body of a test's answer. Unlike a search, a test tells a service
+/// that is down from an address where something else answers.
+async fn read_checked(response: reqwest::Response) -> Result<Vec<u8>, SearchError> {
+    let status = response.status();
+    if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+        Err(SearchError::Refused)
+    } else if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
+        Err(SearchError::Unreachable(format!("status {status}")))
+    } else if status.is_success() {
+        read_limited(response).await
+    } else {
+        Err(SearchError::Unreadable(format!("status {status}")))
+    }
+}
+
 impl Searcher {
-    pub fn new(config: AcquisitionConfig) -> Self {
-        let build = |timeout| {
+    pub fn new(config: SearchConfig) -> Self {
+        let build = |timeout, redirects| {
             reqwest::Client::builder()
                 .user_agent(concat!("Patina-Depot/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(CONNECT_TIMEOUT)
                 .timeout(timeout)
+                .redirect(redirects)
+                .referer(false)
                 .build()
                 .expect("a client with static settings builds")
         };
         Self {
-            http: build(SEARCH_TIMEOUT),
+            // A key in a header or in the address must not follow a redirect
+            // to another server.
+            prowlarr_http: build(SEARCH_TIMEOUT, Policy::none()),
+            http: build(SEARCH_TIMEOUT, redirects::only(redirects::stays_there)),
             torrent_http: reqwest::Client::builder()
                 .user_agent(concat!("Patina-Depot/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(CONNECT_TIMEOUT)
                 .timeout(SEARCH_TIMEOUT)
-                .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                // Indexers do send downloads elsewhere; the address that led
+                // there can hold a key.
+                .referer(false)
+                .redirect(Policy::custom(|attempt| {
                     if attempt.url().scheme() == "magnet" {
                         attempt.stop()
                     } else if attempt.previous().len() >= MAX_REDIRECTS {
@@ -451,7 +478,7 @@ impl Searcher {
                 }))
                 .build()
                 .expect("a client with static settings builds"),
-            flaresolverr: build(FLARESOLVERR_HTTP_TIMEOUT),
+            flaresolverr: build(FLARESOLVERR_HTTP_TIMEOUT, Policy::none()),
             config,
             solved: Mutex::new(HashMap::new()),
         }
@@ -522,7 +549,7 @@ impl Searcher {
             encode(query)
         );
         let response = self
-            .http
+            .prowlarr_http
             .get(url)
             .header("X-Api-Key", key.expose())
             .send()
@@ -542,6 +569,76 @@ impl Searcher {
         }
         let body = read_limited(response).await?;
         parse_prowlarr(&body)
+    }
+
+    /// Asks Prowlarr who it is, with the key. Returns its version.
+    pub async fn check_prowlarr(&self) -> Result<Option<String>, SearchError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Status {
+            app_name: String,
+            version: Option<String>,
+        }
+        let Some(prowlarr) = &self.config.prowlarr else {
+            return Ok(None);
+        };
+        let response = self
+            .prowlarr_http
+            .get(format!("{}/api/v1/system/status", prowlarr.url))
+            .header("X-Api-Key", prowlarr.api_key.expose())
+            .send()
+            .await
+            .map_err(|error| SearchError::Unreachable(without_url(&error)))?;
+        let body = read_checked(response).await?;
+        let status: Status = serde_json::from_slice(&body)
+            .map_err(|error| SearchError::Unreadable(error.to_string()))?;
+        if status.app_name != "Prowlarr" {
+            return Err(SearchError::Unreadable("another application".to_owned()));
+        }
+        Ok(status.version)
+    }
+
+    /// An empty search on every Torznab feed, which each checks its key for.
+    pub async fn check_feeds(&self) -> Result<(), SearchError> {
+        for feed in &self.config.torznab_feeds {
+            let url = with_parameter(feed.expose(), "t", "search");
+            let url = with_parameter(&url, "limit", "1");
+            let response = self.get_past_challenge(&self.http, &url).await?;
+            let body = read_checked(response).await?;
+            let text = String::from_utf8_lossy(&body);
+            parse_torznab(&text, "")?;
+            if !text.contains("<rss") {
+                return Err(SearchError::Unreadable("not a feed".to_owned()));
+            }
+        }
+        Ok(())
+    }
+
+    /// Asks FlareSolverr for its sessions: the cheapest command it has.
+    pub async fn check_flaresolverr(&self) -> Result<Option<String>, SearchError> {
+        #[derive(Deserialize)]
+        struct Answer {
+            status: String,
+            version: Option<String>,
+        }
+        let Some(url) = &self.config.flaresolverr_url else {
+            return Ok(None);
+        };
+        let response = self
+            .flaresolverr
+            .post(format!("{url}/v1"))
+            .json(&serde_json::json!({ "cmd": "sessions.list" }))
+            .send()
+            .await
+            .map_err(|error| SearchError::Unreachable(without_url(&error)))?;
+        let body = read_checked(response).await?;
+        let answer: Answer = serde_json::from_slice(&body)
+            .map_err(|error| SearchError::Unreadable(error.to_string()))?;
+        if answer.status == "ok" {
+            Ok(answer.version)
+        } else {
+            Err(SearchError::Unreadable("an error".to_owned()))
+        }
     }
 
     async fn torznab(

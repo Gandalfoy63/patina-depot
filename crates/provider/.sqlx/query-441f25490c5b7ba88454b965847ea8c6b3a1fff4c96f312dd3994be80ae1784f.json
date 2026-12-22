@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE games SET is_missing = 1, updated_at = ?\n         WHERE is_missing = 0 AND storage_path NOT IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "441f25490c5b7ba88454b965847ea8c6b3a1fff4c96f312dd3994be80ae1784f"
+}

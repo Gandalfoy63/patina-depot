@@ -177,6 +177,20 @@ pub async fn check_after_scan(state: &AppState, has_failures: bool) -> Result<()
         )
         .await?;
     }
+    // Folders the owner took out of the settings.
+    for alert in open_alerts(&state.pool).await? {
+        let is_folder = matches!(
+            alert.kind,
+            AlertKind::StorageUnavailable | AlertKind::DiskLow
+        );
+        let is_used = storage
+            .iter()
+            .chain(&data)
+            .any(|health| health.path == alert.subject);
+        if is_folder && !is_used {
+            resolve(&state.pool, alert.kind, &alert.subject).await?;
+        }
+    }
     set(&state.pool, AlertKind::ScanFailed, "", has_failures).await
 }
 
@@ -223,7 +237,17 @@ pub async fn run_backup_schedule(state: AppState) {
     let interval_seconds = i64::from(config.interval_hours) * SECONDS_PER_HOUR;
     let mut ticker = tokio::time::interval(BACKUP_CHECK_INTERVAL);
     loop {
-        ticker.tick().await;
+        // Only between backups, so one is never cut short.
+        tokio::select! {
+            _ = ticker.tick() => {}
+            () = state.run.stopped() => return,
+        }
+        // The run before this one may still be making a backup, which then is
+        // the newest.
+        let _backing_up = tokio::select! {
+            guard = backup::IN_PROGRESS.lock() => guard,
+            () = state.run.stopped() => return,
+        };
         let latest = last_backup_at(&config.dir).await;
         if latest.is_some_and(|latest| now_seconds() - latest < interval_seconds) {
             continue;

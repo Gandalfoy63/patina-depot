@@ -10,8 +10,11 @@ import type { ChatReport } from "@patina/bindings/ChatReport";
 import type { CreatedKey } from "@patina/bindings/CreatedKey";
 import type { Dashboard } from "@patina/bindings/Dashboard";
 import type { DepotChallenge } from "@patina/bindings/DepotChallenge";
+import type { DepotRun } from "@patina/bindings/DepotRun";
 import type { DepotSettings } from "@patina/bindings/DepotSettings";
 import type { DepotUser } from "@patina/bindings/DepotUser";
+import type { DiagnosticsReport } from "@patina/bindings/DiagnosticsReport";
+import type { DiagnosticsText } from "@patina/bindings/DiagnosticsText";
 import type { DiscordAdmin } from "@patina/bindings/DiscordAdmin";
 import type { DiscordBotSettings } from "@patina/bindings/DiscordBotSettings";
 import type { DiscordBotStatus } from "@patina/bindings/DiscordBotStatus";
@@ -20,18 +23,37 @@ import type { ImportInbox } from "@patina/bindings/ImportInbox";
 import type { ImportRequest } from "@patina/bindings/ImportRequest";
 import type { KeyQuota } from "@patina/bindings/KeyQuota";
 import type { LibraryStatus } from "@patina/bindings/LibraryStatus";
+import type { LogLevel } from "@patina/bindings/LogLevel";
+import type { LogLine } from "@patina/bindings/LogLine";
 import type { NewChallenge } from "@patina/bindings/NewChallenge";
+import type { OwnerStatus } from "@patina/bindings/OwnerStatus";
 import type { PresenceGame } from "@patina/bindings/PresenceGame";
 import type { ReleaseCandidate } from "@patina/bindings/ReleaseCandidate";
+import type { RestartRequest } from "@patina/bindings/RestartRequest";
+import type { ServiceTestResult } from "@patina/bindings/ServiceTestResult";
+import type { SettingChange } from "@patina/bindings/SettingChange";
+import type { SettingProblem } from "@patina/bindings/SettingProblem";
+import type { SettingService } from "@patina/bindings/SettingService";
+import type { SettingsErrorBody } from "@patina/bindings/SettingsErrorBody";
+import type { SettingsView } from "@patina/bindings/SettingsView";
+import type { SetupChecklist } from "@patina/bindings/SetupChecklist";
 import type { SetupReport } from "@patina/bindings/SetupReport";
 import type { StorageReport } from "@patina/bindings/StorageReport";
+import type { TestServiceRequest } from "@patina/bindings/TestServiceRequest";
 import type { UpdateGameRequest } from "@patina/bindings/UpdateGameRequest";
 import type { UpdateKeyRequest } from "@patina/bindings/UpdateKeyRequest";
 import type { UpdateSettingsRequest } from "@patina/bindings/UpdateSettingsRequest";
+import type { UpdateSettingValues } from "@patina/bindings/UpdateSettingValues";
+import type { UpdateSetup } from "@patina/bindings/UpdateSetup";
 import type { UpdateUserRequest } from "@patina/bindings/UpdateUserRequest";
+import { resolveLocale } from "@patina/ui";
 
 const BASE = "/api/v1/admin";
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Service tests and diagnostics ask outside services, which have their own shorter limits. */
+const CHECK_TIMEOUT_MS = 60_000;
+/** While the Depot restarts, a question it cannot answer must end soon. */
+const POLL_TIMEOUT_MS = 3_000;
 const CSRF_HEADER = "X-CSRF-Token";
 /** An upload that sends nothing for this long has stalled. */
 const UPLOAD_STALL_MS = 60_000;
@@ -40,16 +62,46 @@ const UPLOAD_STALL_MS = 60_000;
 export class ApiError extends Error {
   readonly code: ApiErrorCode | "network";
   readonly retryAfterSeconds: number | null;
+  /** What is wrong with each setting of a refused change. */
+  readonly problems: SettingProblem[];
+  /** The message is in the page's language. Others are in English. */
+  readonly isWorded: boolean;
 
-  constructor(code: ApiErrorCode | "network", message: string, retryAfterSeconds: number | null) {
+  constructor(
+    code: ApiErrorCode | "network",
+    message: string,
+    retryAfterSeconds: number | null,
+    problems: SettingProblem[] = [],
+    isWorded = false,
+  ) {
     super(message);
     this.code = code;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.problems = problems;
+    this.isWorded = isWorded;
   }
 }
 
-function isErrorBody(value: unknown): value is ApiErrorBody {
+function isErrorBody(value: unknown): value is ApiErrorBody | SettingsErrorBody {
   return typeof value === "object" && value !== null && "code" in value && "message" in value;
+}
+
+function toError(
+  status: number,
+  payload: unknown,
+  retryAfterHeader: string | null,
+  isWorded = false,
+): ApiError {
+  const retryAfter = Number(retryAfterHeader);
+  return isErrorBody(payload)
+    ? new ApiError(
+        payload.code,
+        payload.message,
+        Number.isFinite(retryAfter) ? retryAfter : null,
+        "problems" in payload ? payload.problems : [],
+        isWorded,
+      )
+    : new ApiError("internal", `The Depot answered ${status}.`, null);
 }
 
 function parseError(status: number, text: string, retryAfterHeader: string | null): ApiError {
@@ -59,10 +111,7 @@ function parseError(status: number, text: string, retryAfterHeader: string | nul
   } catch {
     payload = null;
   }
-  const retryAfter = Number(retryAfterHeader);
-  return isErrorBody(payload)
-    ? new ApiError(payload.code, payload.message, Number.isFinite(retryAfter) ? retryAfter : null)
-    : new ApiError("internal", `The Depot answered ${status}.`, null);
+  return toError(status, payload, retryAfterHeader);
 }
 
 export type Upload = { done: Promise<void>; cancel: () => void };
@@ -112,8 +161,14 @@ export function setCsrfToken(token: string | null) {
   csrfToken = token;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {};
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
+  // Settings, checks and test results come worded in the page's language.
+  const headers: Record<string, string> = { "Accept-Language": resolveLocale("system") };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrfToken) headers[CSRF_HEADER] = csrfToken;
   let response: Response;
@@ -123,7 +178,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new ApiError("network", "The Depot did not answer.", null);
@@ -131,10 +186,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (response.status === 204 || response.status === 202) return undefined as T;
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const retryAfter = Number(response.headers.get("Retry-After"));
-    throw isErrorBody(payload)
-      ? new ApiError(payload.code, payload.message, Number.isFinite(retryAfter) ? retryAfter : null)
-      : new ApiError("internal", `The Depot answered ${response.status}.`, null);
+    const { headers } = response;
+    // The Depot names the language of the messages it words for the page.
+    throw toError(
+      response.status,
+      payload,
+      headers.get("Retry-After"),
+      headers.has("Content-Language"),
+    );
   }
   return payload as T;
 }
@@ -205,6 +264,35 @@ export const api = {
   settings: () => request<DepotSettings>("GET", "/settings"),
   updateSettings: (settings: UpdateSettingsRequest) =>
     request<DepotSettings>("PUT", "/settings", settings),
+  owner: () => request<OwnerStatus>("GET", "/owner"),
+  settingValues: () => request<SettingsView>("GET", "/settings/values"),
+  updateSettingValues: (changes: SettingChange[]) =>
+    request<SettingsView>("PUT", "/settings/values", { changes } satisfies UpdateSettingValues),
+  testService: (service: SettingService, values: SettingChange[]) =>
+    request<ServiceTestResult>(
+      "POST",
+      `/settings/services/${service}/test`,
+      { values } satisfies TestServiceRequest,
+      CHECK_TIMEOUT_MS,
+    ),
+  run: () => request<DepotRun>("GET", "/run"),
+  pollRun: () => request<DepotRun>("GET", "/run", undefined, POLL_TIMEOUT_MS),
+  restart: (evenIfBusy: boolean) =>
+    request<void>("POST", "/restart", { even_if_busy: evenIfBusy } satisfies RestartRequest),
+  diagnostics: () => request<DiagnosticsReport>("GET", "/diagnostics", undefined, CHECK_TIMEOUT_MS),
+  runDiagnostics: () =>
+    request<DiagnosticsReport>("POST", "/diagnostics", undefined, CHECK_TIMEOUT_MS),
+  diagnosticsText: () =>
+    request<DiagnosticsText>("GET", "/diagnostics/report", undefined, CHECK_TIMEOUT_MS),
+  recentLog: (level: LogLevel | null, search: string) => {
+    const query = new URLSearchParams();
+    if (level) query.set("level", level);
+    if (search) query.set("search", search);
+    return request<LogLine[]>("GET", `/diagnostics/log?${query}`);
+  },
+  setup: () => request<SetupChecklist>("GET", "/setup"),
+  hideSetup: (isHidden: boolean) =>
+    request<SetupChecklist>("PUT", "/setup", { is_hidden: isHidden } satisfies UpdateSetup),
   setupReports: () => request<SetupReport[]>("GET", "/setup-reports"),
   requests: () => request<AdminRequest[]>("GET", "/requests"),
   approveRequest: (requestId: number) => request<void>("POST", `/requests/${requestId}/approve`),

@@ -3,23 +3,26 @@
 use std::collections::BTreeMap;
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Extension, Json, Router};
 use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use patina_core::api::{
-    AdminSession, ClientKeySummary, CreateKeyRequest, CreateUserRequest, CreatedKey, DepotSettings,
-    DepotUser, KeyQuotaUpdate, LoginRequest, QuotaPeriod, UpdateSettingsRequest, UpdateUserRequest,
-    UserAccessRequest,
+    AccessMode, AdminSession, ClientKeySummary, CreateKeyRequest, CreateUserRequest, CreatedKey,
+    DepotSettings, DepotUser, KeyQuotaUpdate, LoginRequest, QuotaPeriod, UpdateSettingsRequest,
+    UpdateUserRequest, UserAccessRequest,
 };
 
 use patina_core::chat::{MAX_MUTE_HOURS, UpdateKeyRequest};
 
 use crate::access::ClientIp;
 use crate::auth::{self, Owner, SESSION_COOKIE, secrets};
+use crate::config::TlsSource;
 use crate::db::{self, now_seconds};
 use crate::error::{ApiError, ApiResult};
+use crate::i18n::translate;
+use crate::settings::{self, store};
 use crate::state::AppState;
 use crate::validate;
 
@@ -467,11 +470,28 @@ async fn read_settings(
     }))
 }
 
+/// Whether the Depot will have a certificate or a proxy once it restarts.
+/// Without one, public mode would send keys to anyone's lookalike.
+async fn can_be_public(state: &AppState) -> ApiResult<bool> {
+    let saved = store::load(&state.pool, &state.run.vault, store::Stage::Saved).await?;
+    let environment = state.run.environment.clone();
+    let resolved =
+        tokio::task::spawn_blocking(move || settings::resolve(&saved.values, &environment)).await?;
+    Ok(resolved.is_ok_and(|resolved| resolved.config.tls != TlsSource::SelfSigned))
+}
+
 async fn update_settings(
     State(state): State<AppState>,
     _owner: Owner,
+    headers: HeaderMap,
     Json(request): Json<UpdateSettingsRequest>,
 ) -> ApiResult<Json<DepotSettings>> {
+    let _saving = state.run.saving.lock().await;
+    if request.access_mode == AccessMode::Public && !can_be_public(&state).await? {
+        let locale = super::settings::locale(&headers);
+        let message = translate(locale, "setting-error-public", &[]);
+        return Err(ApiError::Conflict(message).worded_in(locale));
+    }
     let mut settings = db::load_settings(&state.pool).await?;
     settings.name = validate::name(&request.name, "Depot name")?;
     settings.access_mode = request.access_mode;

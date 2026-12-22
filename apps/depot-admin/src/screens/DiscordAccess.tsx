@@ -21,6 +21,7 @@ import {
 } from "@tanstack/react-query";
 import { Check, CircleCheck, LogIn, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import { useI18n } from "../i18n/I18n";
 import { api } from "../lib/api";
 import { formatDate } from "../lib/format";
@@ -70,7 +71,9 @@ export function DiscordAccess() {
                 </code>
               </>
             ) : (
-              <p className="text-fg-muted">{t("discord-not-configured")}</p>
+              <p className="text-fg-muted">
+                {t("discord-not-configured")} <OpenSettings />
+              </p>
             )}
           </section>
           <MotionList
@@ -86,6 +89,15 @@ export function DiscordAccess() {
       )}
       <BotSection />
     </>
+  );
+}
+
+function OpenSettings() {
+  const { t } = useI18n();
+  return (
+    <Link to="/settings/discord" className="rounded-sm text-accent hover:underline">
+      {t("discord-open-settings")}
+    </Link>
   );
 }
 
@@ -129,7 +141,9 @@ function BotSection() {
         />
       )}
       {bot.isSuccess && !bot.data.is_configured && (
-        <p className="fade-in text-fg-muted">{t("discord-bot-not-configured")}</p>
+        <p className="fade-in text-fg-muted">
+          {t("discord-bot-not-configured")} <OpenSettings />
+        </p>
       )}
       {bot.isSuccess && bot.data.is_configured && (
         <BotForm key={JSON.stringify(bot.data.settings)} status={bot.data} save={save} />

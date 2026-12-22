@@ -17,27 +17,46 @@ The self-hosted server of [Patina](https://github.com/Gandalfoy63/patina): it ho
 ## Run it with Docker
 
 ```sh
-export PATINA_DEPOT_PUBLIC_URL=https://192.168.1.20:8787   # the address launchers use
 export PATINA_DEPOT_GAMES=/srv/games                      # your games, mounted read-only
 docker compose up -d                                      # from Docker Hub; add --build to build this checkout
 docker compose exec depot patina-depot owner set <name>   # type the owner password
 ```
 
-Open `https://<address>:8787/` and sign in. The certificate is self-signed: launchers pin it through the link you send them, and your browser asks you to accept it once. Put games in the platform and format folders the launcher uses (`pc/native/<game>`, `ps2/iso/<game>`), or upload them on the admin page's Imports screen, which unpacks zip and 7z archives into the `depot-import` volume. Then add people and send each of them a key link from the admin page.
+Open `https://<address>:8787/` and sign in. The certificate is self-signed: launchers pin it through the link you send them, and your browser asks you to accept it once.
 
-### Keys for metadata, achievements and mods
+The dashboard then lists what is left to do:
 
-Set these once on the server, and the launchers you link need no keys of their own. Each is optional. The Depot makes the requests; launchers never see a key.
+1. **Public address**: in Settings, type the address other devices use, such as `https://192.168.1.20:8787`. It goes into every invite link.
+2. **Games**: put them in the platform and format folders the launcher uses (`pc/native/<game>`, `ps2/iso/<game>`), or upload them on the Imports screen, which unpacks zip and 7z archives into the `depot-import` volume.
+3. **Backups**: mount another disk in `compose.yaml`, then choose the folder in Settings.
+4. **People**: add each person and send them their key link.
+5. **Services**, all optional: metadata, artwork, achievements, mods, prices, downloads and Discord.
 
-| Service | Variables | Get it from |
-| --- | --- | --- |
-| IGDB | `PATINA_DEPOT_IGDB_CLIENT_ID`, `PATINA_DEPOT_IGDB_CLIENT_SECRET` | dev.twitch.tv/console/apps |
-| SteamGridDB | `PATINA_DEPOT_STEAMGRIDDB_API_KEY` | steamgriddb.com/profile/preferences/api |
-| Steam | `PATINA_DEPOT_STEAM_API_KEY` | steamcommunity.com/dev/apikey |
-| RetroAchievements | `PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY` | retroachievements.org/settings |
-| mod.io | `PATINA_DEPOT_MODIO_API_KEY` | mod.io/me/access |
+### Settings
 
-`compose.yaml` passes them from the host environment. Steam shows the owner of a key their own private game details, so people you link could look those up.
+Everything is in the admin page under Settings: addresses, folders, backups, and the keys of outside services, with steps to get each key and a button to test it. The launchers you link need no keys of their own. The Depot makes the requests; launchers never see a key. Changes apply when you press **Restart the Depot**, which works with and without Docker.
+
+Secrets are encrypted in the database and never shown again. The key that opens them is `settings.key` in the data folder. It is not in backups: keep a copy somewhere safe, or type the secrets again after restoring on another machine. [The decision record](https://github.com/Gandalfoy63/patina/blob/main/docs/decisions.md) says what this protects against.
+
+Steam shows the owner of a key their own private game details, so people you link could look those up.
+
+### Something does not work
+
+Open Diagnostics in the admin page. It checks folders, disks, backups, the public address, the clock and every service, and says how to fix what it finds. **Copy report** gives a text without secrets or names, to paste when you ask for help.
+
+If a setting keeps you out of the page, forget it from the server, then restart:
+
+```sh
+docker compose exec depot patina-depot settings reset trusted_proxy   # one setting, or access_mode
+docker compose exec depot patina-depot settings reset                 # every saved setting
+docker compose restart depot
+```
+
+A changed access mode or trusted proxy also goes back by itself when you do not open the admin page within 10 minutes of the restart.
+
+### Environment variables
+
+For servers managed by scripts, every setting can come from the environment or, for secrets, from a Docker secret file. `.env.example` lists the variables, and `compose.yaml` passes the common ones. A value saved in the page wins over its variable; removing it in the page goes back to the variable. The listening address, data folder, TLS files and settings key file are set this way only.
 
 The container runs as a non-root user with a read-only root file system; the database and certificate live in the `depot-data` volume. Never put secrets in `compose.yaml`: TLS files for public mode come from Docker secrets (`PATINA_DEPOT_TLS_CERT_FILE`, `PATINA_DEPOT_TLS_KEY_FILE`).
 
@@ -58,7 +77,7 @@ PATINA_DEPOT_BIND_ADDR=127.0.0.1:8787 PATINA_DEPOT_DATA_DIR=$PWD/target/depot-da
   PATINA_DEPOT_ADMIN_DIR=$PWD/apps/depot-admin/dist cargo run -p patina-provider
 ```
 
-The Depot reads its configuration from the environment. `.env.example` lists every variable.
+Set the owner password with `cargo run -p patina-provider -- owner set <name>` and the same `PATINA_DEPOT_DATA_DIR`. Everything else is in the admin page.
 
 ## Releases
 

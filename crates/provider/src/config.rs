@@ -1,7 +1,9 @@
-//! Depot configuration, read from the environment once at startup.
+//! Depot configuration, read once at each start through a lookup: what the
+//! owner saved in the admin page first, then the environment (`settings`).
+//! Both obey the rules here.
 //!
 //! Every variable is listed in `.env.example`. Errors name the variables that
-//! are missing or invalid, never their values, because some of them will be
+//! are missing or invalid, never their values, because some of them are
 //! secrets.
 
 use std::env::VarError;
@@ -9,93 +11,98 @@ use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 
+use patina_core::depot_settings::SettingService;
 use tracing_subscriber::EnvFilter;
 
-const BIND_ADDR: &str = "PATINA_DEPOT_BIND_ADDR";
-const LOG_FILTER: &str = "PATINA_DEPOT_LOG";
-const DATA_DIR: &str = "PATINA_DEPOT_DATA_DIR";
-const STORAGE_PATHS: &str = "PATINA_DEPOT_STORAGE_PATHS";
-const PUBLIC_URL: &str = "PATINA_DEPOT_PUBLIC_URL";
-const TLS_CERT_FILE: &str = "PATINA_DEPOT_TLS_CERT_FILE";
-const TLS_KEY_FILE: &str = "PATINA_DEPOT_TLS_KEY_FILE";
-const TRUSTED_PROXY: &str = "PATINA_DEPOT_TRUSTED_PROXY";
-const ADMIN_DIR: &str = "PATINA_DEPOT_ADMIN_DIR";
-const IMPORT_DIR: &str = "PATINA_DEPOT_IMPORT_DIR";
-const MAX_IMPORT_GB: &str = "PATINA_DEPOT_MAX_IMPORT_GB";
-const DEFAULT_MAX_IMPORT_GB: u64 = 256;
-const MAX_MAX_IMPORT_GB: u64 = 16 * 1024;
+pub(crate) const BIND_ADDR: &str = "PATINA_DEPOT_BIND_ADDR";
+/// Holds the key that encrypts saved secrets, instead of the data folder.
+pub(crate) const SETTINGS_KEY_FILE: &str = "PATINA_DEPOT_SETTINGS_KEY_FILE";
+pub(crate) const LOG_FILTER: &str = "PATINA_DEPOT_LOG";
+pub(crate) const DATA_DIR: &str = "PATINA_DEPOT_DATA_DIR";
+pub(crate) const STORAGE_PATHS: &str = "PATINA_DEPOT_STORAGE_PATHS";
+pub(crate) const PUBLIC_URL: &str = "PATINA_DEPOT_PUBLIC_URL";
+pub(crate) const TLS_CERT_FILE: &str = "PATINA_DEPOT_TLS_CERT_FILE";
+pub(crate) const TLS_KEY_FILE: &str = "PATINA_DEPOT_TLS_KEY_FILE";
+pub(crate) const TRUSTED_PROXY: &str = "PATINA_DEPOT_TRUSTED_PROXY";
+pub(crate) const ADMIN_DIR: &str = "PATINA_DEPOT_ADMIN_DIR";
+pub(crate) const IMPORT_DIR: &str = "PATINA_DEPOT_IMPORT_DIR";
+pub(crate) const MAX_IMPORT_GB: &str = "PATINA_DEPOT_MAX_IMPORT_GB";
+pub(crate) const DEFAULT_MAX_IMPORT_GB: u64 = 256;
+pub(crate) const MAX_MAX_IMPORT_GB: u64 = 16 * 1024;
 const BYTES_PER_GB: u64 = 1_000_000_000;
-const SHARED_UPLOAD_GB: &str = "PATINA_DEPOT_SHARED_UPLOAD_GB";
-const MAX_SHARED_UPLOAD_GB: u64 = 16 * 1024;
-const BACKUP_DIR: &str = "PATINA_DEPOT_BACKUP_DIR";
-const BACKUP_INTERVAL_HOURS: &str = "PATINA_DEPOT_BACKUP_INTERVAL_HOURS";
-const BACKUP_KEEP: &str = "PATINA_DEPOT_BACKUP_KEEP";
+pub(crate) const SHARED_UPLOAD_GB: &str = "PATINA_DEPOT_SHARED_UPLOAD_GB";
+pub(crate) const MAX_SHARED_UPLOAD_GB: u64 = 16 * 1024;
+pub(crate) const BACKUP_DIR: &str = "PATINA_DEPOT_BACKUP_DIR";
+pub(crate) const BACKUP_INTERVAL_HOURS: &str = "PATINA_DEPOT_BACKUP_INTERVAL_HOURS";
+pub(crate) const BACKUP_KEEP: &str = "PATINA_DEPOT_BACKUP_KEEP";
 
-const DEFAULT_BACKUP_INTERVAL_HOURS: u32 = 24;
-const MAX_BACKUP_INTERVAL_HOURS: u32 = 24 * 30;
-const DEFAULT_BACKUP_KEEP: u32 = 7;
-const MAX_BACKUP_KEEP: u32 = 365;
+pub(crate) const DEFAULT_BACKUP_INTERVAL_HOURS: u32 = 24;
+pub(crate) const MAX_BACKUP_INTERVAL_HOURS: u32 = 24 * 30;
+pub(crate) const DEFAULT_BACKUP_KEEP: u32 = 7;
+pub(crate) const MAX_BACKUP_KEEP: u32 = 365;
 
-const PROWLARR_URL: &str = "PATINA_DEPOT_PROWLARR_URL";
-const PROWLARR_API_KEY: &str = "PATINA_DEPOT_PROWLARR_API_KEY";
-const PROWLARR_API_KEY_FILE: &str = "PATINA_DEPOT_PROWLARR_API_KEY_FILE";
-const TORZNAB_URLS: &str = "PATINA_DEPOT_TORZNAB_URLS";
-const TORZNAB_URLS_FILE: &str = "PATINA_DEPOT_TORZNAB_URLS_FILE";
-const FLARESOLVERR_URL: &str = "PATINA_DEPOT_FLARESOLVERR_URL";
-const QBITTORRENT_URL: &str = "PATINA_DEPOT_QBITTORRENT_URL";
-const QBITTORRENT_API_KEY: &str = "PATINA_DEPOT_QBITTORRENT_API_KEY";
-const QBITTORRENT_API_KEY_FILE: &str = "PATINA_DEPOT_QBITTORRENT_API_KEY_FILE";
-const QBITTORRENT_USERNAME: &str = "PATINA_DEPOT_QBITTORRENT_USERNAME";
-const QBITTORRENT_PASSWORD: &str = "PATINA_DEPOT_QBITTORRENT_PASSWORD";
-const QBITTORRENT_PASSWORD_FILE: &str = "PATINA_DEPOT_QBITTORRENT_PASSWORD_FILE";
-const QBITTORRENT_CATEGORY: &str = "PATINA_DEPOT_QBITTORRENT_CATEGORY";
-const DOWNLOADS_PATH_MAP: &str = "PATINA_DEPOT_DOWNLOADS_PATH_MAP";
+pub(crate) const PROWLARR_URL: &str = "PATINA_DEPOT_PROWLARR_URL";
+pub(crate) const PROWLARR_API_KEY: &str = "PATINA_DEPOT_PROWLARR_API_KEY";
+pub(crate) const PROWLARR_API_KEY_FILE: &str = "PATINA_DEPOT_PROWLARR_API_KEY_FILE";
+pub(crate) const TORZNAB_URLS: &str = "PATINA_DEPOT_TORZNAB_URLS";
+pub(crate) const TORZNAB_URLS_FILE: &str = "PATINA_DEPOT_TORZNAB_URLS_FILE";
+pub(crate) const FLARESOLVERR_URL: &str = "PATINA_DEPOT_FLARESOLVERR_URL";
+pub(crate) const QBITTORRENT_URL: &str = "PATINA_DEPOT_QBITTORRENT_URL";
+pub(crate) const QBITTORRENT_API_KEY: &str = "PATINA_DEPOT_QBITTORRENT_API_KEY";
+pub(crate) const QBITTORRENT_API_KEY_FILE: &str = "PATINA_DEPOT_QBITTORRENT_API_KEY_FILE";
+pub(crate) const QBITTORRENT_USERNAME: &str = "PATINA_DEPOT_QBITTORRENT_USERNAME";
+pub(crate) const QBITTORRENT_PASSWORD: &str = "PATINA_DEPOT_QBITTORRENT_PASSWORD";
+pub(crate) const QBITTORRENT_PASSWORD_FILE: &str = "PATINA_DEPOT_QBITTORRENT_PASSWORD_FILE";
+pub(crate) const QBITTORRENT_CATEGORY: &str = "PATINA_DEPOT_QBITTORRENT_CATEGORY";
+pub(crate) const DOWNLOADS_PATH_MAP: &str = "PATINA_DEPOT_DOWNLOADS_PATH_MAP";
 
-const DISCORD_CLIENT_ID: &str = "PATINA_DEPOT_DISCORD_CLIENT_ID";
-const DISCORD_CLIENT_SECRET: &str = "PATINA_DEPOT_DISCORD_CLIENT_SECRET";
-const DISCORD_CLIENT_SECRET_FILE: &str = "PATINA_DEPOT_DISCORD_CLIENT_SECRET_FILE";
-const DISCORD_BOT_TOKEN: &str = "PATINA_DEPOT_DISCORD_BOT_TOKEN";
-const DISCORD_BOT_TOKEN_FILE: &str = "PATINA_DEPOT_DISCORD_BOT_TOKEN_FILE";
-const DISCORD_API: &str = "https://discord.com/api/v10";
+pub(crate) const DISCORD_CLIENT_ID: &str = "PATINA_DEPOT_DISCORD_CLIENT_ID";
+pub(crate) const DISCORD_CLIENT_SECRET: &str = "PATINA_DEPOT_DISCORD_CLIENT_SECRET";
+pub(crate) const DISCORD_CLIENT_SECRET_FILE: &str = "PATINA_DEPOT_DISCORD_CLIENT_SECRET_FILE";
+pub(crate) const DISCORD_BOT_TOKEN: &str = "PATINA_DEPOT_DISCORD_BOT_TOKEN";
+pub(crate) const DISCORD_BOT_TOKEN_FILE: &str = "PATINA_DEPOT_DISCORD_BOT_TOKEN_FILE";
+pub(crate) const DISCORD_API: &str = "https://discord.com/api/v10";
 const DISCORD_AUTHORIZE: &str = "https://discord.com/oauth2/authorize";
 /// Discord ids are snowflakes: up to 20 digits.
 const MAX_SNOWFLAKE_DIGITS: usize = 20;
 
-const WAKE_ON_LAN: &str = "PATINA_DEPOT_WAKE_ON_LAN";
-const WAKE_ON_LAN_BROADCAST: &str = "PATINA_DEPOT_WAKE_ON_LAN_BROADCAST";
+pub(crate) const WAKE_ON_LAN: &str = "PATINA_DEPOT_WAKE_ON_LAN";
+pub(crate) const WAKE_ON_LAN_BROADCAST: &str = "PATINA_DEPOT_WAKE_ON_LAN_BROADCAST";
 const DEFAULT_WAKE_BROADCAST: std::net::Ipv4Addr = std::net::Ipv4Addr::BROADCAST;
 
-const SCREENSCRAPER_DEV_ID: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_ID";
-const SCREENSCRAPER_DEV_PASSWORD: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_PASSWORD";
-const SCREENSCRAPER_DEV_PASSWORD_FILE: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_PASSWORD_FILE";
-const SCREENSCRAPER_USER: &str = "PATINA_DEPOT_SCREENSCRAPER_USER";
-const SCREENSCRAPER_PASSWORD: &str = "PATINA_DEPOT_SCREENSCRAPER_PASSWORD";
-const SCREENSCRAPER_PASSWORD_FILE: &str = "PATINA_DEPOT_SCREENSCRAPER_PASSWORD_FILE";
+pub(crate) const SCREENSCRAPER_DEV_ID: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_ID";
+pub(crate) const SCREENSCRAPER_DEV_PASSWORD: &str = "PATINA_DEPOT_SCREENSCRAPER_DEV_PASSWORD";
+pub(crate) const SCREENSCRAPER_DEV_PASSWORD_FILE: &str =
+    "PATINA_DEPOT_SCREENSCRAPER_DEV_PASSWORD_FILE";
+pub(crate) const SCREENSCRAPER_USER: &str = "PATINA_DEPOT_SCREENSCRAPER_USER";
+pub(crate) const SCREENSCRAPER_PASSWORD: &str = "PATINA_DEPOT_SCREENSCRAPER_PASSWORD";
+pub(crate) const SCREENSCRAPER_PASSWORD_FILE: &str = "PATINA_DEPOT_SCREENSCRAPER_PASSWORD_FILE";
 const SCREENSCRAPER_API: &str = "https://api.screenscraper.fr/api2";
 const MAX_SCREENSCRAPER_NAME_CHARACTERS: usize = 64;
-const ITAD_API_KEY: &str = "PATINA_DEPOT_ITAD_API_KEY";
-const ITAD_API_KEY_FILE: &str = "PATINA_DEPOT_ITAD_API_KEY_FILE";
+pub(crate) const ITAD_API_KEY: &str = "PATINA_DEPOT_ITAD_API_KEY";
+pub(crate) const ITAD_API_KEY_FILE: &str = "PATINA_DEPOT_ITAD_API_KEY_FILE";
 const ITAD_API: &str = "https://api.isthereanydeal.com";
 const MAX_ITAD_KEY_CHARACTERS: usize = 128;
 
-const IGDB_CLIENT_ID: &str = "PATINA_DEPOT_IGDB_CLIENT_ID";
-const IGDB_CLIENT_SECRET: &str = "PATINA_DEPOT_IGDB_CLIENT_SECRET";
-const IGDB_CLIENT_SECRET_FILE: &str = "PATINA_DEPOT_IGDB_CLIENT_SECRET_FILE";
-const STEAMGRIDDB_API_KEY: &str = "PATINA_DEPOT_STEAMGRIDDB_API_KEY";
-const STEAMGRIDDB_API_KEY_FILE: &str = "PATINA_DEPOT_STEAMGRIDDB_API_KEY_FILE";
-const STEAM_API_KEY: &str = "PATINA_DEPOT_STEAM_API_KEY";
-const STEAM_API_KEY_FILE: &str = "PATINA_DEPOT_STEAM_API_KEY_FILE";
-const RETROACHIEVEMENTS_API_KEY: &str = "PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY";
-const RETROACHIEVEMENTS_API_KEY_FILE: &str = "PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY_FILE";
-const MODIO_API_KEY: &str = "PATINA_DEPOT_MODIO_API_KEY";
-const MODIO_API_KEY_FILE: &str = "PATINA_DEPOT_MODIO_API_KEY_FILE";
+pub(crate) const IGDB_CLIENT_ID: &str = "PATINA_DEPOT_IGDB_CLIENT_ID";
+pub(crate) const IGDB_CLIENT_SECRET: &str = "PATINA_DEPOT_IGDB_CLIENT_SECRET";
+pub(crate) const IGDB_CLIENT_SECRET_FILE: &str = "PATINA_DEPOT_IGDB_CLIENT_SECRET_FILE";
+pub(crate) const STEAMGRIDDB_API_KEY: &str = "PATINA_DEPOT_STEAMGRIDDB_API_KEY";
+pub(crate) const STEAMGRIDDB_API_KEY_FILE: &str = "PATINA_DEPOT_STEAMGRIDDB_API_KEY_FILE";
+pub(crate) const STEAM_API_KEY: &str = "PATINA_DEPOT_STEAM_API_KEY";
+pub(crate) const STEAM_API_KEY_FILE: &str = "PATINA_DEPOT_STEAM_API_KEY_FILE";
+pub(crate) const RETROACHIEVEMENTS_API_KEY: &str = "PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY";
+pub(crate) const RETROACHIEVEMENTS_API_KEY_FILE: &str =
+    "PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY_FILE";
+pub(crate) const MODIO_API_KEY: &str = "PATINA_DEPOT_MODIO_API_KEY";
+pub(crate) const MODIO_API_KEY_FILE: &str = "PATINA_DEPOT_MODIO_API_KEY_FILE";
 /// mod.io's keys and tokens are the longest; no service uses more.
 const MAX_SOURCE_KEY_CHARACTERS: usize = 512;
 
-const DEFAULT_QBITTORRENT_CATEGORY: &str = "patina";
+pub(crate) const DEFAULT_QBITTORRENT_CATEGORY: &str = "patina";
 const MAX_CATEGORY_CHARACTERS: usize = 64;
 
-const DEFAULT_LOG_FILTER: &str = "info";
+pub(crate) const DEFAULT_LOG_FILTER: &str = "info";
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -230,6 +237,38 @@ pub struct AcquisitionConfig {
     /// Where qBittorrent's download folder is on the Depot's machine, when
     /// the two see it under different paths (containers).
     pub path_map: Option<PathMap>,
+}
+
+/// The search half of [`AcquisitionConfig`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SearchConfig {
+    pub prowlarr: Option<ProwlarrConfig>,
+    pub torznab_feeds: Vec<Secret>,
+    pub flaresolverr_url: Option<String>,
+}
+
+impl AcquisitionConfig {
+    pub fn search(&self) -> SearchConfig {
+        SearchConfig {
+            prowlarr: self.prowlarr.clone(),
+            torznab_feeds: self.torznab_feeds.clone(),
+            flaresolverr_url: self.flaresolverr_url.clone(),
+        }
+    }
+}
+
+/// One outside service with everything it needs, to test it on its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ServiceConfig {
+    /// IGDB, SteamGridDB, Steam, RetroAchievements or mod.io.
+    Lookup(SourcesConfig),
+    Itad(ItadConfig),
+    ScreenScraper(ScreenScraperConfig),
+    /// Prowlarr, or Torznab feeds with FlareSolverr when it is set.
+    Search(SearchConfig),
+    FlareSolverr(String),
+    Qbittorrent(QbittorrentConfig),
+    DiscordBot(Secret),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -382,6 +421,21 @@ fn absolute_path(value: &str) -> Option<PathBuf> {
     path.is_absolute().then_some(path)
 }
 
+/// Folders one per line, as the admin page sends them, or separated like
+/// `PATH`, as the environment gives them.
+pub(crate) fn split_folders(value: &str) -> Vec<PathBuf> {
+    if value.trim().contains('\n') {
+        value
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(PathBuf::from)
+            .collect()
+    } else {
+        std::env::split_paths(value.trim()).collect()
+    }
+}
+
 fn https_url(value: &str) -> Option<String> {
     let rest = value.strip_prefix("https://")?;
     let is_plain_host = !rest.is_empty()
@@ -435,20 +489,15 @@ fn category(value: &str) -> Option<String> {
     is_valid.then(|| value.to_owned())
 }
 
-/// Searching and downloading: every part or none. Returns the settings and
-/// whether what was given is valid.
-fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
+/// Prowlarr's address and key, and whether an address was given.
+fn read_prowlarr<F: Fn(&str) -> Result<String, VarError>>(
     reader: &mut Reader<F>,
-    has_import: bool,
-    is_import_given: bool,
-) -> (Option<AcquisitionConfig>, bool) {
-    let invalid_before = reader.invalid.len();
-    let missing_before = reader.missing.len();
-
-    let prowlarr_value = reader.optional(PROWLARR_URL);
-    let prowlarr_url = reader.parsed(PROWLARR_URL, prowlarr_value.clone(), service_url);
-    let prowlarr_key = reader.secret(PROWLARR_API_KEY, PROWLARR_API_KEY_FILE);
-    let prowlarr = match (prowlarr_url, prowlarr_key) {
+) -> (Option<ProwlarrConfig>, bool) {
+    let value = reader.optional(PROWLARR_URL);
+    let is_given = value.is_some();
+    let url = reader.parsed(PROWLARR_URL, value, service_url);
+    let key = reader.secret(PROWLARR_API_KEY, PROWLARR_API_KEY_FILE);
+    let prowlarr = match (url, key) {
         (Some(url), Some(key)) => Some(ProwlarrConfig {
             url,
             api_key: Secret::new(key),
@@ -457,35 +506,48 @@ fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
             reader.missing.push(PROWLARR_API_KEY);
             None
         }
-        (None, Some(_)) if prowlarr_value.is_none() => {
+        (None, Some(_)) if !is_given => {
             reader.missing.push(PROWLARR_URL);
             None
         }
         _ => None,
     };
+    (prowlarr, is_given)
+}
 
-    let feeds_value = reader.secret(TORZNAB_URLS, TORZNAB_URLS_FILE);
-    let torznab_feeds = match feeds_value {
-        None => Vec::new(),
-        Some(value) => {
-            let feeds: Option<Vec<Secret>> = value
-                .split([',', '\n'])
-                .map(str::trim)
-                .filter(|feed| !feed.is_empty())
-                .map(|feed| feed_url(feed).map(Secret::new))
-                .collect();
-            feeds.unwrap_or_else(|| {
-                reader.invalid.push(TORZNAB_URLS);
-                Vec::new()
-            })
-        }
+fn read_torznab_feeds<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+) -> Vec<Secret> {
+    let Some(value) = reader.secret(TORZNAB_URLS, TORZNAB_URLS_FILE) else {
+        return Vec::new();
     };
+    let feeds: Option<Vec<Secret>> = value
+        .split([',', '\n'])
+        .map(str::trim)
+        .filter(|feed| !feed.is_empty())
+        .map(|feed| feed_url(feed).map(Secret::new))
+        .collect();
+    feeds.unwrap_or_else(|| {
+        reader.invalid.push(TORZNAB_URLS);
+        Vec::new()
+    })
+}
 
-    let flaresolverr_value = reader.optional(FLARESOLVERR_URL);
-    let flaresolverr_url = reader.parsed(FLARESOLVERR_URL, flaresolverr_value, service_url);
+fn read_flaresolverr<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+) -> Option<String> {
+    let value = reader.optional(FLARESOLVERR_URL);
+    reader.parsed(FLARESOLVERR_URL, value, service_url)
+}
 
-    let qbittorrent_value = reader.optional(QBITTORRENT_URL);
-    let qbittorrent_url = reader.parsed(QBITTORRENT_URL, qbittorrent_value.clone(), service_url);
+/// qBittorrent's address, sign-in and category, and whether an address was
+/// given.
+fn read_qbittorrent<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+) -> (Option<QbittorrentConfig>, bool) {
+    let value = reader.optional(QBITTORRENT_URL);
+    let is_given = value.is_some();
+    let url = reader.parsed(QBITTORRENT_URL, value, service_url);
     let api_key = reader.secret(QBITTORRENT_API_KEY, QBITTORRENT_API_KEY_FILE);
     let username = reader.optional(QBITTORRENT_USERNAME);
     let password = reader.secret(QBITTORRENT_PASSWORD, QBITTORRENT_PASSWORD_FILE);
@@ -510,17 +572,11 @@ fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
             None
         }
     };
-    let category_value = reader.optional(QBITTORRENT_CATEGORY);
-    let category = match category_value {
+    let category = match reader.optional(QBITTORRENT_CATEGORY) {
         None => Some(DEFAULT_QBITTORRENT_CATEGORY.to_owned()),
         value => reader.parsed(QBITTORRENT_CATEGORY, value, category),
     };
-    let map_value = reader.optional(DOWNLOADS_PATH_MAP);
-    let path_map = reader.parsed(DOWNLOADS_PATH_MAP, map_value, path_map);
-
-    let has_search = prowlarr.is_some() || !torznab_feeds.is_empty();
-    let is_any_given = has_search || qbittorrent_value.is_some();
-    let qbittorrent = match (qbittorrent_url, auth, category) {
+    let qbittorrent = match (url, auth, category) {
         (Some(url), Some(auth), Some(category)) => Some(QbittorrentConfig {
             url,
             auth,
@@ -536,11 +592,32 @@ fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
         }
         _ => None,
     };
-    if is_any_given {
-        if !has_search && reader.invalid.len() == invalid_before && prowlarr_value.is_none() {
+    (qbittorrent, is_given)
+}
+
+/// Searching and downloading: every part or none. Returns the settings and
+/// whether what was given is valid.
+fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+    has_import: bool,
+    is_import_given: bool,
+) -> (Option<AcquisitionConfig>, bool) {
+    let invalid_before = reader.invalid.len();
+    let missing_before = reader.missing.len();
+
+    let (prowlarr, is_prowlarr_given) = read_prowlarr(reader);
+    let torznab_feeds = read_torznab_feeds(reader);
+    let flaresolverr_url = read_flaresolverr(reader);
+    let (qbittorrent, is_qbittorrent_given) = read_qbittorrent(reader);
+    let map_value = reader.optional(DOWNLOADS_PATH_MAP);
+    let path_map = reader.parsed(DOWNLOADS_PATH_MAP, map_value, path_map);
+
+    let has_search = prowlarr.is_some() || !torznab_feeds.is_empty();
+    if has_search || is_qbittorrent_given {
+        if !has_search && reader.invalid.len() == invalid_before && !is_prowlarr_given {
             reader.missing.push(PROWLARR_URL);
         }
-        if qbittorrent_value.is_none() {
+        if !is_qbittorrent_given {
             reader.missing.push(QBITTORRENT_URL);
         }
         if !has_import && !is_import_given {
@@ -559,6 +636,87 @@ fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
         _ => None,
     };
     (acquisition, is_ok)
+}
+
+/// One service on its own, whatever the rest of the configuration says.
+/// `None` when nothing is set for it.
+pub fn read_service(
+    service: SettingService,
+    lookup: impl Fn(&str) -> Result<String, VarError>,
+) -> Result<Option<ServiceConfig>, ConfigError> {
+    let mut reader = Reader {
+        lookup,
+        missing: Vec::new(),
+        invalid: Vec::new(),
+    };
+    let reader = &mut reader;
+    let only = |sources: SourcesConfig| {
+        (sources != SourcesConfig::default()).then_some(ServiceConfig::Lookup(sources))
+    };
+    let config = match service {
+        SettingService::Igdb => only(SourcesConfig {
+            igdb: read_igdb(reader),
+            ..SourcesConfig::default()
+        }),
+        SettingService::SteamGridDb => only(SourcesConfig {
+            steamgriddb: read_source_key(reader, STEAMGRIDDB_API_KEY, STEAMGRIDDB_API_KEY_FILE),
+            ..SourcesConfig::default()
+        }),
+        SettingService::Steam => only(SourcesConfig {
+            steam: read_source_key(reader, STEAM_API_KEY, STEAM_API_KEY_FILE),
+            ..SourcesConfig::default()
+        }),
+        SettingService::RetroAchievements => only(SourcesConfig {
+            retroachievements: read_source_key(
+                reader,
+                RETROACHIEVEMENTS_API_KEY,
+                RETROACHIEVEMENTS_API_KEY_FILE,
+            ),
+            ..SourcesConfig::default()
+        }),
+        SettingService::Modio => only(SourcesConfig {
+            modio: read_source_key(reader, MODIO_API_KEY, MODIO_API_KEY_FILE),
+            ..SourcesConfig::default()
+        }),
+        SettingService::Itad => read_itad(reader).map(ServiceConfig::Itad),
+        SettingService::ScreenScraper => {
+            read_screenscraper(reader).map(ServiceConfig::ScreenScraper)
+        }
+        SettingService::Prowlarr => read_prowlarr(reader).0.map(|prowlarr| {
+            ServiceConfig::Search(SearchConfig {
+                prowlarr: Some(prowlarr),
+                ..SearchConfig::default()
+            })
+        }),
+        SettingService::Torznab => {
+            let torznab_feeds = read_torznab_feeds(reader);
+            let flaresolverr_url = read_flaresolverr(reader);
+            (!torznab_feeds.is_empty()).then_some(ServiceConfig::Search(SearchConfig {
+                prowlarr: None,
+                torznab_feeds,
+                flaresolverr_url,
+            }))
+        }
+        SettingService::FlareSolverr => read_flaresolverr(reader).map(ServiceConfig::FlareSolverr),
+        SettingService::Qbittorrent => read_qbittorrent(reader).0.map(ServiceConfig::Qbittorrent),
+        SettingService::Discord => read_discord_bot_token(reader).map(ServiceConfig::DiscordBot),
+    };
+    if reader.missing.is_empty() && reader.invalid.is_empty() {
+        Ok(config)
+    } else {
+        Err(ConfigError {
+            missing: std::mem::take(&mut reader.missing),
+            invalid: std::mem::take(&mut reader.invalid),
+        })
+    }
+}
+
+fn read_discord_bot_token<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+) -> Option<Secret> {
+    reader
+        .secret(DISCORD_BOT_TOKEN, DISCORD_BOT_TOKEN_FILE)
+        .map(Secret::new)
 }
 
 /// Both Discord values or neither. Discord sends people back to a fixed
@@ -696,7 +854,8 @@ fn is_source_key(value: &str) -> bool {
         && value.chars().all(|character| character.is_ascii_graphic())
 }
 
-fn read_sources<F: Fn(&str) -> Result<String, VarError>>(reader: &mut Reader<F>) -> SourcesConfig {
+/// Both IGDB values or neither.
+fn read_igdb<F: Fn(&str) -> Result<String, VarError>>(reader: &mut Reader<F>) -> Option<IgdbKeys> {
     let client_id = reader
         .optional(IGDB_CLIENT_ID)
         .map(|value| value.trim().to_owned());
@@ -704,7 +863,7 @@ fn read_sources<F: Fn(&str) -> Result<String, VarError>>(reader: &mut Reader<F>)
         reader.invalid.push(IGDB_CLIENT_ID);
     }
     let client_secret = read_source_key(reader, IGDB_CLIENT_SECRET, IGDB_CLIENT_SECRET_FILE);
-    let igdb = match (client_id, client_secret) {
+    match (client_id, client_secret) {
         (Some(client_id), Some(client_secret)) => Some(IgdbKeys {
             client_id,
             client_secret,
@@ -724,9 +883,12 @@ fn read_sources<F: Fn(&str) -> Result<String, VarError>>(reader: &mut Reader<F>)
             }
             None
         }
-    };
+    }
+}
+
+fn read_sources<F: Fn(&str) -> Result<String, VarError>>(reader: &mut Reader<F>) -> SourcesConfig {
     SourcesConfig {
-        igdb,
+        igdb: read_igdb(reader),
         steamgriddb: read_source_key(reader, STEAMGRIDDB_API_KEY, STEAMGRIDDB_API_KEY_FILE),
         steam: read_source_key(reader, STEAM_API_KEY, STEAM_API_KEY_FILE),
         retroachievements: read_source_key(
@@ -739,14 +901,30 @@ fn read_sources<F: Fn(&str) -> Result<String, VarError>>(reader: &mut Reader<F>)
     }
 }
 
-impl Config {
-    pub fn from_env() -> Result<Self, ConfigError> {
-        Self::from_lookup(|name| std::env::var(name))
-    }
+/// The data folder alone: what the rescue commands need, whatever else is
+/// wrong.
+pub fn read_data_dir(
+    lookup: impl Fn(&str) -> Result<String, VarError>,
+) -> Result<PathBuf, ConfigError> {
+    let mut reader = Reader {
+        lookup,
+        missing: Vec::new(),
+        invalid: Vec::new(),
+    };
+    let value = reader.required(DATA_DIR);
+    let data_dir = reader.parsed(DATA_DIR, value, absolute_path);
+    data_dir.ok_or(ConfigError {
+        missing: reader.missing,
+        invalid: reader.invalid,
+    })
+}
 
+impl Config {
     /// Reads the configuration through `lookup`, so tests never touch the
     /// process environment.
-    fn from_lookup(lookup: impl Fn(&str) -> Result<String, VarError>) -> Result<Self, ConfigError> {
+    pub(crate) fn from_lookup(
+        lookup: impl Fn(&str) -> Result<String, VarError>,
+    ) -> Result<Self, ConfigError> {
         let mut reader = Reader {
             lookup,
             missing: Vec::new(),
@@ -774,7 +952,7 @@ impl Config {
         let storage_paths = match reader.optional(STORAGE_PATHS) {
             None => Some(Vec::new()),
             Some(value) => {
-                let paths: Vec<PathBuf> = std::env::split_paths(&value).collect();
+                let paths = split_folders(&value);
                 if paths.iter().all(|path| path.is_absolute()) {
                     Some(paths)
                 } else {
@@ -893,9 +1071,7 @@ impl Config {
             read_acquisition(&mut reader, import.is_some(), import_value.is_some());
 
         let discord = read_discord(&mut reader, public_url.is_some());
-        let discord_bot_token = reader
-            .secret(DISCORD_BOT_TOKEN, DISCORD_BOT_TOKEN_FILE)
-            .map(Secret::new);
+        let discord_bot_token = read_discord_bot_token(&mut reader);
         let screenscraper = read_screenscraper(&mut reader);
         let wake_on_lan = read_wake_on_lan(&mut reader);
         let itad = read_itad(&mut reader);
@@ -1195,6 +1371,39 @@ mod tests {
         let error = Config::from_lookup(lookup_from(&with(&[(STORAGE_PATHS, "/games:games")])))
             .unwrap_err();
         assert_eq!(error.invalid, vec![STORAGE_PATHS]);
+    }
+
+    #[test]
+    fn storage_paths_can_be_one_per_line() {
+        let config = Config::from_lookup(lookup_from(&with(&[(
+            STORAGE_PATHS,
+            "/games\n /mnt/more \n",
+        )])))
+        .unwrap();
+        assert_eq!(
+            config.storage_paths,
+            vec![PathBuf::from("/games"), PathBuf::from("/mnt/more")]
+        );
+    }
+
+    #[test]
+    fn a_service_reads_on_its_own() {
+        // Prowlarr alone is not enough to search and download, but it is
+        // enough to test Prowlarr.
+        let prowlarr = [
+            (PROWLARR_URL, "http://prowlarr:9696"),
+            (PROWLARR_API_KEY, "fake-prowlarr-key"),
+        ];
+        assert!(Config::from_lookup(lookup_from(&with(&prowlarr))).is_err());
+        let read = read_service(SettingService::Prowlarr, lookup_from(&prowlarr)).unwrap();
+        assert!(matches!(read, Some(ServiceConfig::Search(_))));
+        assert!(!format!("{read:?}").contains("fake-prowlarr-key"));
+        assert_eq!(
+            read_service(SettingService::Steam, lookup_from(&prowlarr)).unwrap(),
+            None
+        );
+        let error = read_service(SettingService::Prowlarr, lookup_from(&prowlarr[..1]));
+        assert_eq!(error.unwrap_err().missing, vec![PROWLARR_API_KEY]);
     }
 
     #[test]

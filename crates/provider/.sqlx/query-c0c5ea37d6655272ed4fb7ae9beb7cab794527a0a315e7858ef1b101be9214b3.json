@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT username AS \"name!: String\" FROM owner\n           UNION SELECT username FROM users\n           UNION SELECT display_name FROM users\n           UNION SELECT discord_name FROM users WHERE discord_name IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "name!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "owner",
+            "name": "username"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "c0c5ea37d6655272ed4fb7ae9beb7cab794527a0a315e7858ef1b101be9214b3"
+}

@@ -14,6 +14,7 @@ use serde::Deserialize;
 use tokio::sync::Mutex;
 
 use crate::config::ScreenScraperConfig;
+use crate::redirects;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(60);
@@ -107,7 +108,11 @@ fn http(timeout: Duration) -> reqwest::Client {
         .user_agent(SOFTNAME)
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(timeout)
-        .redirect(reqwest::redirect::Policy::limited(3))
+        // Every address holds the account's passwords.
+        .referer(false)
+        .redirect(redirects::only(|from, to| {
+            from.origin() == to.origin() || is_screenscraper(to)
+        }))
         .build()
         .expect("a client with static settings builds")
 }
@@ -128,14 +133,16 @@ pub fn is_allowed_media_url(url: &Url, config: &ScreenScraperConfig) -> bool {
     if !url.username().is_empty() || url.password().is_some() {
         return false;
     }
-    let Some(host) = url.host_str() else {
-        return false;
-    };
-    let is_screenscraper = url.scheme() == "https"
-        && url.port().is_none()
-        && (host == "screenscraper.fr" || host.ends_with(".screenscraper.fr"));
     let is_api_origin = Url::parse(&config.api_url).is_ok_and(|api| api.origin() == url.origin());
-    is_screenscraper || is_api_origin
+    is_screenscraper(url) || is_api_origin
+}
+
+fn is_screenscraper(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.port().is_none()
+        && url
+            .host_str()
+            .is_some_and(|host| host == "screenscraper.fr" || host.ends_with(".screenscraper.fr"))
 }
 
 /// The media URL without account values, or `None` when it is not one the
@@ -306,6 +313,36 @@ async fn read_capped(
         body.extend_from_slice(&chunk);
     }
     Ok(body)
+}
+
+/// Asks for the user's own account, to test all four values.
+pub async fn check(config: &ScreenScraperConfig) -> Result<(), ScreenScraperError> {
+    let mut url = Url::parse(&format!("{}/ssuserInfos.php", config.api_url))
+        .map_err(|_| ScreenScraperError::Unexpected)?;
+    with_accounts(&mut url, config);
+    url.query_pairs_mut().append_pair("output", "json");
+    let response = http(LOOKUP_TIMEOUT).get(url).send().await?;
+    let status = response.status();
+    let body = read_capped(response, MAX_LOOKUP_BYTES).await?;
+    match refusal(status, &body) {
+        Some(Lookup::Unavailable(reason)) => return Err(ScreenScraperError::Unavailable(reason)),
+        Some(_) => return Err(ScreenScraperError::Unexpected),
+        None => {}
+    }
+    if status.is_server_error() {
+        return Err(ScreenScraperError::Unavailable(ScanUnavailable::Closed));
+    }
+    let answer: serde_json::Value =
+        serde_json::from_slice(&body).map_err(|_| ScreenScraperError::Unexpected)?;
+    let has_user = answer
+        .pointer("/response/ssuser/id")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|id| !id.is_empty());
+    if has_user {
+        Ok(())
+    } else {
+        Err(ScreenScraperError::Unexpected)
+    }
 }
 
 pub async fn look_up(

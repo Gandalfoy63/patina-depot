@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT name, plain_value, nonce, sealed_value FROM setting_values WHERE stage = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "name",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "setting_values",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "plain_value",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "setting_values",
+            "name": "plain_value"
+          }
+        }
+      },
+      {
+        "name": "nonce",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "setting_values",
+            "name": "nonce"
+          }
+        }
+      },
+      {
+        "name": "sealed_value",
+        "ordinal": 3,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "setting_values",
+            "name": "sealed_value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "bd8a4f7778af863c5d5ddc6dd6e05adef5b945848fdf9fa87e22d2c94f57bf15"
+}

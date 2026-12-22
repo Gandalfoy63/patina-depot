@@ -49,7 +49,7 @@ impl Default for Sources {
 }
 
 #[derive(Debug, thiserror::Error)]
-enum SourceError {
+pub enum SourceError {
     #[error("no answer: {0}")]
     Network(reqwest::Error),
     #[error("the service answered {0}")]
@@ -210,6 +210,15 @@ impl Sources {
         }
         let body = read_capped(response).await?;
         Ok(SourceAnswer::Found { body })
+    }
+
+    /// The service's answer with its failure kept apart, to test a key.
+    pub async fn check(
+        &self,
+        config: &SourcesConfig,
+        request: &SourceRequest,
+    ) -> Result<SourceAnswer, SourceError> {
+        self.ask(config, request).await
     }
 
     /// The service's answer. Failures are logged here, without keys, account

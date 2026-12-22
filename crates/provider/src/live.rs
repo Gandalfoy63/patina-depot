@@ -169,6 +169,11 @@ async fn serve(state: &AppState, client: &Client, mut socket: WebSocket) {
                     break;
                 }
             }
+            // The launcher connects again once the Depot is back.
+            () = state.run.stopped() => {
+                let _ = tokio::time::timeout(SEND_TIMEOUT, socket.send(Message::Close(None))).await;
+                break;
+            }
             incoming = socket.recv() => match incoming {
                 None | Some(Err(_) | Ok(Message::Close(_))) => break,
                 Some(Ok(_)) => {}

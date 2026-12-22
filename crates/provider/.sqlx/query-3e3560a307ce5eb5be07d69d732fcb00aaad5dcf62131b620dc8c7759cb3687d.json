@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO setting_values (stage, name, plain_value, nonce, sealed_value, updated_at)\n         VALUES (?, ?, ?, ?, ?, ?)\n         ON CONFLICT (stage, name) DO UPDATE SET plain_value = excluded.plain_value,\n             nonce = excluded.nonce, sealed_value = excluded.sealed_value,\n             updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "3e3560a307ce5eb5be07d69d732fcb00aaad5dcf62131b620dc8c7759cb3687d"
+}

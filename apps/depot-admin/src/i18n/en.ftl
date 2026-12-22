@@ -40,7 +40,7 @@ error-invalid_input = Check the values and try again.
 error-conflict = That name is already used.
 error-rate_limited = Too many attempts. Wait a moment, then try again.
 error-rate_limited-wait = Too many attempts. Try again in { $seconds } seconds.
-error-internal = The Depot could not finish this. Check its log, then try again.
+error-internal = The Depot could not finish this. Open Diagnostics to see its log, then try again.
 error-network = The Depot did not answer. Check that it is running, then try again.
 
 ## Sign in
@@ -168,10 +168,8 @@ setup-report-accept-help = Check each program before you accept: players run the
 
 ## Settings
 settings-error = Cannot load the settings
-settings-general = General
 field-depot-name = Depot name
 field-depot-name-help = Shown in launchers linked to this Depot.
-settings-access = Access
 field-access-mode = Who can reach the Depot
 access-mode-lan = Home network
 access-mode-tailscale = Tailscale
@@ -179,8 +177,7 @@ access-mode-public = Internet
 access-mode-lan-help = Only devices on your network. Launchers find the Depot by themselves.
 access-mode-tailscale-help = Devices on your tailnet, wherever they are.
 access-mode-public-help = Anyone who has a key, from anywhere. Put the Depot behind a domain with a trusted certificate.
-access-mode-restart = Restart the Depot to apply this. It still runs as: { $mode }.
-settings-saved = Saved
+settings-saved = Saved.
 
 ## Alerts and backups
 app-title = Patina Depot
@@ -189,15 +186,15 @@ action-notify = Notify me on this computer
 alert-disk_low = The disk holding { $subject } is almost full.
 alert-storage_unavailable = { $subject } cannot be read. Check that the disk is connected and mounted.
 alert-scan_failed = The last library scan could not read some files. The storage panel lists them.
-alert-backup_failed = The last backup failed. The Depot log says why.
+alert-backup_failed = The last backup failed. The log in Diagnostics says why.
 alert-import_failed = { $subject } could not be imported. The imports page says why.
 alert-search_unavailable = The search source { $subject } is not answering. Check that it runs and that its key is right.
-alert-downloader_unavailable = qBittorrent is not answering or refused the login. Check that it runs and the Depot's qBittorrent settings.
+alert-downloader_unavailable = qBittorrent is not answering or refused the login. Check that it runs, then test it in Settings.
 panel-backups = Backups
 backups-schedule = Every { $hours } hours, keeping the last { $keep }.
 backups-last = Last backup: { $date }.
 backups-none-yet = No backup yet.
-backups-off = Off. Set PATINA_DEPOT_BACKUP_DIR to a folder, such as a NAS share, to back up the database and certificate.
+backups-off = Off. A broken disk would lose people, keys and history.
 
 ## Platforms
 platform-pc = PC
@@ -259,7 +256,7 @@ system-kind-ps2_bios = PlayStation 2 BIOS
 imports-description = Add games by uploading them or by putting them in the inbox folder. The Depot unpacks archives safely and files each game in its own library.
 imports-error = Could not load the import inbox.
 imports-off-title = Imports are off
-imports-off-body = Set PATINA_DEPOT_IMPORT_DIR to a folder the Depot can write to, then restart the Depot.
+imports-off-body = Choose a folder the Depot can write to, then restart the Depot.
 imports-upload = Upload
 imports-upload-help = Files up to { $size }. Zip and 7z archives are unpacked when you import them.
 imports-uploading = Uploading { $name }
@@ -273,7 +270,7 @@ imports-importing = Unpacking and filing into the library
 imports-importing-badge = Importing
 imports-failed-badge = Failed
 imports-verified-badge = Matched by hash
-imports-failed = The import failed. The Depot log says why.
+imports-failed = The import failed. The log in Diagnostics says why.
 imports-dialog-title = Import a game
 imports-dialog-help = Check what { $name } is. The game then waits in Games for you to make it available.
 imports-choose-platform = Choose a platform
@@ -352,9 +349,9 @@ rejection-too_small = Too small
 rejection-too_large = Too large
 rejection-no_seeders = No seeders
 rejection-blocked = Failed before
-acquisition-title = Search and download
-acquisition-description = Approved game requests are searched on these sources and downloaded with qBittorrent. Set them in the Depot's environment; see .env.example.
-acquisition-off = Not set up. Add Prowlarr or Torznab feeds, qBittorrent and an import folder to the Depot's environment to search and download approved requests.
+acquisition-title = Search and download, right now
+acquisition-description = Approved game requests are searched on these sources and downloaded with qBittorrent.
+acquisition-off = Off. It starts once an import folder, qBittorrent, and Prowlarr or a Torznab feed are set and the Depot has restarted.
 acquisition-source = { $kind } at { $name }
 acquisition-source-flaresolverr = { $kind } at { $name }, through FlareSolverr
 acquisition-kind-prowlarr = Prowlarr
@@ -395,7 +392,7 @@ discord-description = People can link a launcher by signing in with Discord. A D
 discord-error = Could not load Discord sign-in.
 discord-setup = Setup
 discord-configured = Discord sign-in is on. In the Discord developer portal, this must be the application's OAuth2 redirect:
-discord-not-configured = Discord sign-in is off. Set PATINA_DEPOT_DISCORD_CLIENT_ID, PATINA_DEPOT_DISCORD_CLIENT_SECRET and PATINA_DEPOT_PUBLIC_URL, then restart the Depot.
+discord-not-configured = Discord sign-in is off. It needs an application ID, a client secret and the public address.
 discord-requests-empty = No Discord account is waiting.
 discord-request-date = Signed in { $date }
 discord-link-to = Person
@@ -462,7 +459,7 @@ action-start-challenge = Start challenge
 discord-bot = Discord bot
 discord-bot-description = The bot answers slash commands (request, status, recap, whoplays, profile) for people whose Discord account you linked, and posts to the channels you choose.
 discord-bot-error = Could not load the Discord bot.
-discord-bot-not-configured = The bot is off. Set PATINA_DEPOT_DISCORD_BOT_TOKEN, or PATINA_DEPOT_DISCORD_BOT_TOKEN_FILE for a Docker secret, then restart the Depot.
+discord-bot-not-configured = The bot is off. It needs a bot token.
 discord-bot-connected = Signed in to Discord.
 discord-bot-disconnected = Not signed in to Discord. Check the token; the Depot tries again on its own.
 discord-bot-language = Language of posts
@@ -476,3 +473,217 @@ discord-bot-recaps_channel = Yearly recap
 discord-bot-channel-hint = A channel id (in Discord, turn on developer mode, then right-click the channel and copy its id). Empty posts nothing.
 discord-bot-privacy = Posts show only what everyone on the Depot may see: activity people opened to the community, and games every account may download.
 discord-bot-saved = Saved. The bot uses it from its next post.
+
+# Settings page
+settings-sections = Settings sections
+settings-section-general = General
+settings-section-general-help = What this Depot is called and where launchers find it.
+settings-section-access = Access
+settings-section-access-help = Who may connect, and through what.
+settings-section-library = Library and storage
+settings-section-library-help = Where your games are, and what people may add.
+settings-section-imports = Imports and downloads
+settings-section-imports-help = Where new games land, and what finds and downloads the ones people ask for.
+settings-section-metadata = Metadata and stores
+settings-section-metadata-help = All optional. A key set here serves every linked launcher, and launchers never see it.
+settings-section-discord = Discord
+settings-section-discord-help = Signing in with Discord, and a bot for your server. Both are optional.
+settings-section-backups = Backups
+settings-section-backups-help = Copies of the database and certificate. Saved secrets need the settings key too, which stays out of backups.
+settings-section-advanced = Advanced
+settings-section-advanced-help = Rarely needed.
+settings-search-and-download = Search and download
+settings-search-help = Optional. Finds approved requests on your own indexers and downloads them with qBittorrent. A search source (Prowlarr or Torznab), qBittorrent and the import folder work only together: fill them in, then save once.
+settings-layout = Set where the Depot starts
+settings-layout-help = The container or the start command decides these. They are shown here, not changed.
+settings-changed = { $count ->
+    [one] 1 change not saved
+   *[other] { $count } changes not saved
+}
+settings-unchanged = Nothing to save.
+settings-saved-restart = Saved. Restart the Depot to apply it.
+settings-refused = Not saved. Correct the marked fields, then save again.
+field-depot-name-needed = Type a name.
+setting-not-set = Not set
+setting-not-saved = Not saved
+setting-from-environment = From the server's environment
+setting-waits = Waits for a restart
+setting-unreadable = The Depot can no longer open this saved secret. Type it again, or remove it.
+setting-clears = Saving leaves this empty.
+setting-clears-to-default = Saving goes back to the default: { $value }.
+setting-clears-to-environment = Saving goes back to { $variable } from the server's environment.
+setting-environment-stays = { $variable } sets this in the server's environment. Remove it there to leave this empty.
+secret-set = Set and hidden
+log-level-error = Errors only
+log-level-warn = Warnings and errors
+log-level-info = Normal
+log-level-debug = Detailed
+log-level-trace = Everything
+action-replace = Replace
+action-replace-named = Replace { $name }
+action-remove = Remove
+action-remove-named = Remove { $name }
+action-keep-secret = Keep the current one
+action-show-secret = Show what you type
+action-hide-secret = Hide what you type
+action-clear-setting = Clear
+action-use-environment = Use the environment's value
+action-use-address = Use { $address }
+action-discard = Discard
+action-copy-address = Copy
+
+# Services
+service-set-up = Set up
+service-incomplete = Incomplete
+service-not-set-up = Not set up
+service-how-to-key = How to get this key
+service-how-to-set-up = How to set this up
+service-open-page = Open { $host }
+service-testing = Asking the service.
+service-test-typed = Tests what you typed, with the saved values for the rest. Nothing is saved.
+service-test-fields = Correct the marked fields first.
+service-version = Version { $version }.
+action-test = Test { $service }
+discord-sign-in = Sign in with Discord
+discord-sign-in-help = People can link a launcher with their Discord account once you let them in.
+discord-sign-in-step-1 = In the Discord developer portal, open your application, or create one. The bot can use the same one.
+discord-sign-in-step-2 = Open OAuth2 and add this address as a redirect:
+discord-sign-in-step-2-no-address = Open OAuth2 and add the Depot's redirect address, which needs the public address.
+discord-sign-in-step-3 = Copy the client ID and the client secret from the same page.
+discord-set-address = Set the public address
+discord-open-portal = Open the Discord developer portal
+discord-open-page = Let people in and choose the bot's channels
+discord-open-settings = Open its settings
+storage-choose-folder = Choose a folder
+backups-choose-folder = Choose a folder
+imports-choose-folder = Choose the import folder
+
+# Restart
+restart-title = Restart the Depot
+restart-needed = Some changes wait for a restart
+restart-under-way = The Depot is restarting
+restart-description = The Depot closes its connections, then starts again with the saved settings. This takes a few seconds, and launchers reconnect by themselves.
+restart-unsaved = Changes you typed and did not save are not part of this restart. Save them first in:
+restart-anytime-help = Also useful after mending something on the server, such as a folder that was not mounted.
+restart-ended-badly = The restart did not go as planned.
+restart-stops-downloads = { $count ->
+    [one] 1 file is being downloaded. It stops, and the launcher goes on afterwards.
+   *[other] { $count } files are being downloaded. They stop, and launchers go on afterwards.
+}
+restart-stops-uploads = { $count ->
+    [one] 1 upload is running. It stops and has to be sent again.
+   *[other] { $count } uploads are running. They stop and have to be sent again.
+}
+restart-stops-imports = { $count ->
+    [one] 1 import is running. The restart waits until it is done.
+   *[other] { $count } imports are running. The restart waits until they are done.
+}
+restart-became-busy = A download, an upload or an import has just started. Wait for it, or restart anyway.
+restart-confirm-after = You changed who can reach the Depot. After the restart, open this page within { $minutes } minutes, at the address you will use from now on. Otherwise the Depot goes back to what worked before.
+restart-waiting = Waiting for the Depot to come back.
+restart-waits-imports = { $count ->
+    [one] Waiting for 1 import to finish. The Depot restarts right after.
+   *[other] Waiting for { $count } imports to finish. The Depot restarts right after.
+}
+restart-waiting-help = This page goes on by itself. You can close this window meanwhile.
+restart-done = The Depot is back.
+restart-all-well = All checks passed.
+restart-look = Diagnostics found something to look at
+restart-checking = Checking that all is well.
+restart-late = The Depot has not answered this page for a while.
+restart-shut-out = The Depot is back, but it no longer accepts connections from here.
+restart-advice-other-address = You changed who can reach the Depot: open this page at the new address.
+restart-advice-undone = If nobody opens it within { $minutes } minutes, the Depot goes back to what worked before.
+restart-advice-reload = Reload this page. Your browser may ask you to accept the certificate again.
+restart-advice-running = On the server, check that the Depot runs, and read its log.
+restart-advice-reset = If a setting is at fault, forget its saved value on the server, then restart the Depot.
+restart-advice-reset-names = This restart was to apply: { $names }. Put the one at fault in the command.
+restart-advice-reset-all = Without a name at its end, the command forgets every saved setting.
+restart-advice-reset-native = Run it with the same PATINA_DEPOT_DATA_DIR as the Depot, then start the Depot again.
+restart-advice-log = Read the log, with Docker
+action-restart = Restart the Depot
+action-restart-anyway = Restart anyway
+action-keep-waiting = Keep waiting
+action-show = Show
+
+# Diagnostics
+nav-diagnostics = Diagnostics
+diagnostics-description = Checks folders, disks, backups, the public address and every service, and says how to fix what it finds.
+diagnostics-error = The checks could not run
+diagnostics-first-run = Running the checks. Asking every service can take a moment.
+diagnostics-running = Checking
+diagnostics-checked = Checked { $date }
+diagnostics-state-ok = Everything works
+diagnostics-state-warning = It works, with something to look at
+diagnostics-state-problem = Something needs fixing
+diagnostics-problems = { $count ->
+    [one] 1 problem
+   *[other] { $count } problems
+}
+diagnostics-warnings = { $count ->
+    [one] 1 warning
+   *[other] { $count } warnings
+}
+diagnostics-passed = { $count ->
+    [one] 1 check passed
+   *[other] { $count } checks passed
+}
+diagnostics-open-settings = Open settings
+diagnostics-open-named = Open where to fix: { $name }
+diagnostics-details-named = Details of { $name }
+diagnostics-report-copied = Report copied
+diagnostics-copy-by-hand = The browser did not allow copying. Select the text and copy it. It holds no secrets, names or addresses.
+check-state-ok = Works
+check-state-warning = Warning
+check-state-problem = Problem
+action-run-again = Run again
+action-copy-report = Copy report
+action-details = Details
+log-title = Recent warnings and errors
+log-description = The last 200, since the Depot started. Secrets are left out.
+log-search = Search the log
+log-level = Level
+log-show-all = Warnings and errors
+log-show-warning = Warnings
+log-show-error = Errors
+log-level-name-warning = Warning
+log-level-name-error = Error
+log-error = The log could not be loaded
+log-empty = No warnings or errors
+log-no-match = No line matches
+log-show-more = Show { $count } more
+
+# Setup checklist
+setup-title = Set up your Depot
+setup-progress = { $done } of { $total } done
+setup-error = The setup list could not be loaded.
+setup-optional = Optional
+setup-step-done = Done
+setup-step-open = To do
+setup-step-public_address = Set the public address
+setup-step-public_address-help = The address other devices use. It goes into every link you send.
+setup-step-games = Add your games
+setup-step-games-help = Choose the folder that holds them. In Docker, mount it in compose.yaml and use the path inside the container.
+setup-step-games-layout = Your folder is set. On the server, put games in it by platform and format, such as pc/native/My game or ps2/iso/My game, then press Scan library at the top of this page.
+setup-step-backups = Turn on backups
+setup-step-backups-help = Choose a folder on another disk for copies of the database.
+setup-step-people = Invite someone
+setup-step-people-help = Add a person, create a key and send them its link. Start with yourself.
+setup-step-services = Connect services
+setup-step-services-help = Artwork, achievements, mods and prices for every linked launcher.
+setup-show = Show the setup list on the dashboard
+setup-show-help = It goes away by itself once everything is done.
+action-hide = Hide
+
+# No owner account yet
+owner-title = Create the owner account
+owner-description = This Depot has no owner yet. Only someone with access to the server can create the account, so run one of these commands there.
+owner-username-rule = Use 2 to 32 letters, digits, dots, dashes or underscores.
+owner-with-docker = With Docker, in the folder of compose.yaml
+owner-without-docker = Without Docker
+owner-without-docker-help = Run it with the same PATINA_DEPOT_DATA_DIR as the Depot.
+owner-password-help = The command asks for the password. Type it, then press Enter.
+owner-waiting = Waiting for the account. The sign-in form then appears here.
+action-copy-command = Copy
+action-copy-command-named = Copy the command: { $name }
+copy-by-hand = The browser did not allow copying. Select the command and copy it.

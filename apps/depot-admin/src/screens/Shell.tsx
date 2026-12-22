@@ -12,6 +12,7 @@ import {
   LogOut,
   type LucideIcon,
   Settings,
+  Stethoscope,
   Trophy,
   Users,
 } from "lucide-react";
@@ -19,6 +20,8 @@ import { NavLink, Outlet } from "react-router";
 import { useI18n } from "../i18n/I18n";
 import { api, setCsrfToken } from "../lib/api";
 import { keys } from "../lib/queries";
+import { RestartProvider } from "./Restart";
+import { DraftsProvider } from "./settings/drafts";
 
 type Section = { to: string; label: string; icon: LucideIcon; count?: number };
 
@@ -71,6 +74,7 @@ export function Shell({ username }: { username: string }) {
       icon: LogIn,
       count: pending?.discord_requests,
     },
+    { to: "/diagnostics", label: t("nav-diagnostics"), icon: Stethoscope },
     { to: "/settings", label: t("nav-settings"), icon: Settings },
   ];
 
@@ -125,10 +129,18 @@ export function Shell({ username }: { username: string }) {
           </Button>
         </div>
       </nav>
-      <main data-page className="min-w-0 overflow-y-auto">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
-          <Outlet />
-        </div>
+      {/* The padding keeps a focused field clear of the save bar of Settings. */}
+      <main data-page className="min-w-0 scroll-pb-32 overflow-y-auto">
+        <DraftsProvider>
+          <RestartProvider>
+            {(banner) => (
+              <div className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
+                {banner}
+                <Outlet />
+              </div>
+            )}
+          </RestartProvider>
+        </DraftsProvider>
       </main>
     </div>
   );

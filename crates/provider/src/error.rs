@@ -7,6 +7,8 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use patina_core::api::{ApiErrorBody, ApiErrorCode};
 
+use crate::i18n::Locale;
+
 /// An error that becomes an HTTP response.
 ///
 /// Internal details are logged where they happen and never reach the body.
@@ -42,9 +44,17 @@ pub enum ApiError {
     StorageFull,
     #[error("internal error")]
     Internal,
+    /// An error whose message is in the language the client asked for. Other
+    /// messages are in English, and the admin page has its own for them.
+    #[error("{0}")]
+    Worded(Box<ApiError>, Locale),
 }
 
 impl ApiError {
+    pub fn worded_in(self, locale: Locale) -> Self {
+        Self::Worded(Box::new(self), locale)
+    }
+
     fn code(&self) -> ApiErrorCode {
         match self {
             Self::NotFound => ApiErrorCode::NotFound,
@@ -59,6 +69,7 @@ impl ApiError {
             Self::SharingAllowanceReached => ApiErrorCode::SharingAllowanceReached,
             Self::StorageFull => ApiErrorCode::StorageFull,
             Self::Internal => ApiErrorCode::Internal,
+            Self::Worded(error, _) => error.code(),
         }
     }
 
@@ -111,6 +122,7 @@ impl ApiError {
                 "The Depot's disk is almost full. Ask the Depot owner to free some space.".to_owned()
             }
             Self::Internal => "The Depot failed. The owner can find details in its log.".to_owned(),
+            Self::Worded(error, _) => error.message(),
         }
     }
 }
@@ -136,11 +148,20 @@ impl IntoResponse for ApiError {
             message: self.message(),
         };
         let mut response = (self.status(), Json(body)).into_response();
-        if let Self::RateLimited(wait) = self {
-            let seconds = wait.as_secs().max(1).to_string();
-            if let Ok(value) = HeaderValue::from_str(&seconds) {
-                response.headers_mut().insert(header::RETRY_AFTER, value);
+        match self {
+            Self::RateLimited(wait) => {
+                let seconds = wait.as_secs().max(1).to_string();
+                if let Ok(value) = HeaderValue::from_str(&seconds) {
+                    response.headers_mut().insert(header::RETRY_AFTER, value);
+                }
             }
+            Self::Worded(_, locale) => {
+                response.headers_mut().insert(
+                    header::CONTENT_LANGUAGE,
+                    HeaderValue::from_static(locale.tag()),
+                );
+            }
+            _ => {}
         }
         response
     }

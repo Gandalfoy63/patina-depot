@@ -10,6 +10,7 @@ use crate::config::Config;
 use crate::imports::DatMatches;
 use crate::library::LibraryActivity;
 use crate::routes::imports::ImportActivity;
+use crate::runtime::Run;
 
 #[derive(Clone)]
 pub struct AppState(Arc<Inner>);
@@ -40,6 +41,8 @@ pub struct Inner {
     /// Lookups at services the owner has keys for.
     pub sources: crate::sources::Sources,
     pub lookups: DownloadBudget,
+    /// This start: its background work, activity and settings.
+    pub run: Run,
 }
 
 impl std::ops::Deref for AppState {
@@ -51,11 +54,29 @@ impl std::ops::Deref for AppState {
 }
 
 impl AppState {
+    /// How many tasks and requests hold this state, the caller included.
+    #[cfg(test)]
+    pub fn holders(&self) -> usize {
+        Arc::strong_count(&self.0)
+    }
+
+    #[cfg(test)]
     pub fn new(
         pool: SqlitePool,
         config: Config,
         access_mode: AccessMode,
         certificate_fingerprint: Option<String>,
+    ) -> Self {
+        let run = Run::for_tests(&config.data_dir, access_mode);
+        Self::for_run(pool, config, access_mode, certificate_fingerprint, run)
+    }
+
+    pub fn for_run(
+        pool: SqlitePool,
+        config: Config,
+        access_mode: AccessMode,
+        certificate_fingerprint: Option<String>,
+        run: Run,
     ) -> Self {
         let acquisition = match (&config.acquisition, &config.import) {
             (Some(acquisition), Some(import)) => Some(Arc::new(
@@ -92,6 +113,7 @@ impl AppState {
             sources: crate::sources::Sources::default(),
             lookups: DownloadBudget::new(limiter::LOOKUPS),
             acquisition,
+            run,
         }))
     }
 }

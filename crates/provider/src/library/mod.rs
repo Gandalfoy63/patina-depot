@@ -121,13 +121,16 @@ pub async fn scan(state: &AppState) -> bool {
         tracing::error!(%error, "could not record the health check");
     }
     let hashing_state = state.clone();
-    tokio::spawn(async move { hash_pending(&hashing_state).await });
+    state
+        .run
+        .spawn(async move { hash_pending(&hashing_state).await });
     true
 }
 
 async fn scan_inner(state: &AppState) -> Result<(), sqlx::Error> {
     let data_dir = state.config.data_dir.clone();
     let roots = state.config.storage_paths.clone();
+    mark_removed_folders(&state.pool, &roots).await?;
     let results = tokio::task::spawn_blocking(move || {
         let (dats, mut failures) = load_dats(&data_dir);
         let mut found = Vec::new();
@@ -164,12 +167,37 @@ async fn scan_inner(state: &AppState) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+/// Games in folders the owner took out of the settings leave the library.
+/// They come back, with their settings, if the folder does.
+async fn mark_removed_folders(
+    pool: &SqlitePool,
+    roots: &[std::path::PathBuf],
+) -> Result<(), sqlx::Error> {
+    let roots: Vec<String> = roots
+        .iter()
+        .map(|root| root.display().to_string())
+        .collect();
+    let roots = serde_json::to_string(&roots).expect("strings serialize");
+    let now = now_seconds();
+    sqlx::query!(
+        "UPDATE games SET is_missing = 1, updated_at = ?
+         WHERE is_missing = 0 AND storage_path NOT IN (SELECT value FROM json_each(?))",
+        now,
+        roots
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// Brings the database in line with one storage path's scan. Games no
 /// longer found are marked missing, never deleted: a drive may be unplugged.
 pub async fn merge(pool: &SqlitePool, root: &Path, games: &[FoundGame]) -> Result<(), sqlx::Error> {
     let root_text = root.display().to_string();
     let now = now_seconds();
-    let mut transaction = pool.begin().await?;
+    // It reads before it writes: a transaction that takes the write lock only
+    // then fails at once when something else wrote meanwhile, as at a start.
+    let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
     let existing = sqlx::query!(
         r#"SELECT id AS "id!", source_key FROM games WHERE storage_path = ?"#,
         root_text
@@ -774,6 +802,32 @@ mod tests {
         assert_eq!(second[0].0, first[0].0);
         assert!(!second[0].1, "the ROM is still there");
         assert!(second[1].1, "the PC game is marked missing");
+    }
+
+    #[tokio::test]
+    async fn a_scan_waits_for_another_writer() {
+        let data = tempfile::tempdir().unwrap();
+        let pool = crate::db::open(data.path()).await.unwrap();
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("gba/gba/Patina.gba"), b"rom");
+
+        let mut writer = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let scan = {
+            let (pool, root) = (pool.clone(), root.path().to_owned());
+            tokio::spawn(async move { scan_root(&pool, &root).await })
+        };
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('test', 'x')")
+            .execute(&mut *writer)
+            .await
+            .unwrap();
+        writer.commit().await.unwrap();
+        scan.await.unwrap();
+        let games: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM games")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(games, 1);
     }
 
     #[tokio::test]

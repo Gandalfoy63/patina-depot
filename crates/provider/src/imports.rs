@@ -77,6 +77,26 @@ impl From<ArchiveError> for ImportError {
     }
 }
 
+/// Whether an import made this work folder: it is named by a UUID and holds
+/// nothing else than an import puts there. The owner can choose any folder
+/// for imports, and it may have a `work` folder of their own.
+fn is_own_work(entry: &std::fs::DirEntry) -> std::io::Result<bool> {
+    let is_named_so = entry
+        .file_name()
+        .to_str()
+        .is_some_and(|name| uuid::Uuid::try_parse(name).is_ok());
+    if !is_named_so || !entry.file_type()?.is_dir() {
+        return Ok(false);
+    }
+    for inside in std::fs::read_dir(entry.path())? {
+        let name = inside?.file_name();
+        if name != CONTENT_DIR && name != PREVIOUS_DIR {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Creates the import folders and clears unpacking left by a stopped
 /// Depot. Uploads cut short are removed too: they cannot be resumed.
 pub fn prepare(import_dir: &Path) -> std::io::Result<()> {
@@ -85,7 +105,7 @@ pub fn prepare(import_dir: &Path) -> std::io::Result<()> {
     }
     for entry in std::fs::read_dir(import_dir.join(WORK_DIR))? {
         let entry = entry?;
-        if entry.file_type()?.is_dir() {
+        if is_own_work(&entry)? {
             std::fs::remove_dir_all(entry.path())?;
         }
     }
@@ -795,7 +815,8 @@ mod tests {
     #[test]
     fn prepare_creates_folders_and_clears_leftovers() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join(WORK_DIR).join("stale/content")).unwrap();
+        let stale = uuid::Uuid::new_v4().to_string();
+        std::fs::create_dir_all(dir.path().join(WORK_DIR).join(stale).join(CONTENT_DIR)).unwrap();
         std::fs::create_dir_all(dir.path().join(INBOX_DIR)).unwrap();
         let partial = dir.path().join(INBOX_DIR).join(format!("{UPLOAD_PREFIX}1"));
         std::fs::write(&partial, b"half").unwrap();
@@ -810,6 +831,20 @@ mod tests {
         );
         assert!(!partial.exists());
         assert!(dir.path().join(INBOX_DIR).join("kept.gba").exists());
+    }
+
+    #[test]
+    fn prepare_leaves_a_work_folder_the_depot_did_not_make() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join(WORK_DIR);
+        let report = work.join("client/report.txt");
+        let own_uuid = work.join(uuid::Uuid::new_v4().to_string()).join("photos");
+        std::fs::create_dir_all(report.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(&own_uuid).unwrap();
+        std::fs::write(&report, b"mine").unwrap();
+        prepare(dir.path()).unwrap();
+        assert_eq!(std::fs::read(&report).unwrap(), b"mine");
+        assert!(own_uuid.is_dir());
     }
 
     #[test]

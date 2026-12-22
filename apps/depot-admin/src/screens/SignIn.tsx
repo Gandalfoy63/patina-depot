@@ -1,10 +1,14 @@
 import { Button, DepotLogo, ErrorState, Field, Input } from "@patina/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogIn } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useI18n } from "../i18n/I18n";
 import { ApiError, api, setCsrfToken } from "../lib/api";
 import { keys, useErrorMessage } from "../lib/queries";
+import { CreateOwner } from "./CreateOwner";
+
+/** While there is no owner, how often to look whether the command was run. */
+const OWNER_REFRESH_MS = 3_000;
 
 /** Shown when there is no session. `error` is set when the Depot could not be asked. */
 export function SignIn({ error }: { error: Error | null }) {
@@ -13,6 +17,13 @@ export function SignIn({ error }: { error: Error | null }) {
   const errorMessage = useErrorMessage();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  // Without an answer the form shows as usual: it only helps with a new Depot.
+  const owner = useQuery({
+    queryKey: keys.owner,
+    queryFn: api.owner,
+    retry: false,
+    refetchInterval: (query) => (query.state.data?.has_owner === false ? OWNER_REFRESH_MS : false),
+  });
   const signIn = useMutation({
     mutationFn: () => api.signIn(username.trim(), password),
     onSuccess: (session) => {
@@ -38,6 +49,20 @@ export function SignIn({ error }: { error: Error | null }) {
     );
   }
 
+  if (owner.isPending) return <div className="h-full bg-canvas" aria-busy />;
+  if (owner.data?.has_owner === false) {
+    return (
+      <main className="flex min-h-full items-center justify-center p-6">
+        <div className="fade-in flex w-full max-w-lg flex-col gap-6 rounded-lg border border-border bg-surface p-8">
+          <h1 aria-label={t("sign-in-title")}>
+            <DepotLogo size={48} />
+          </h1>
+          <CreateOwner />
+        </div>
+      </main>
+    );
+  }
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!username.trim() || !password) return;
@@ -50,12 +75,12 @@ export function SignIn({ error }: { error: Error | null }) {
         onSubmit={submit}
         className="flex w-full max-w-sm flex-col gap-6 rounded-lg border border-border bg-surface p-8"
       >
-        <div className="flex items-center gap-3">
-          <DepotLogo variant="mark" size={56} />
-          <div>
-            <h1 className="text-xl font-semibold">{t("sign-in-title")}</h1>
-            <p className="text-fg-muted">{t("sign-in-description")}</p>
-          </div>
+        {/* The logo spells the name: the front cartridge is its P. */}
+        <div className="flex flex-col gap-4">
+          <h1 aria-label={t("sign-in-title")}>
+            <DepotLogo size={48} />
+          </h1>
+          <p className="text-fg-muted">{t("sign-in-description")}</p>
         </div>
         <Field label={t("field-username")}>
           {(id) => (

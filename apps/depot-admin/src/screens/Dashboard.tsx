@@ -17,6 +17,7 @@ import { useI18n } from "../i18n/I18n";
 import { api } from "../lib/api";
 import { formatBytes, formatDate } from "../lib/format";
 import { keys, useErrorMessage } from "../lib/queries";
+import { SetupChecklist } from "./SetupChecklist";
 
 const SCANNING_REFRESH_MS = 2_000;
 /** Alerts reach an open page within this time. */
@@ -109,6 +110,7 @@ export function Dashboard() {
           {errorMessage(scan.error)}
         </p>
       )}
+      <SetupChecklist />
       <div className="grid grid-cols-3 gap-4">
         <Stat label={t("stat-games")} value={game_count.toLocaleString(locale)} />
         <Stat label={t("stat-library-size")} value={formatBytes(library_bytes, locale)} />
@@ -150,7 +152,12 @@ export function Dashboard() {
 
       <Panel title={t("panel-storage")}>
         {library.storage.length === 0 ? (
-          <p className="text-fg-muted">{t("storage-none")}</p>
+          <p className="text-fg-muted">
+            {t("storage-none")}{" "}
+            <Link to="/settings/library" className="rounded-sm text-accent hover:underline">
+              {t("storage-choose-folder")}
+            </Link>
+          </p>
         ) : (
           <ul className="flex flex-col gap-3">
             {library.storage.map((storage) => (
@@ -200,7 +207,12 @@ export function Dashboard() {
               : t("backups-none-yet")}
           </p>
         ) : (
-          <p className="text-fg-muted">{t("backups-off")}</p>
+          <p className="text-fg-muted">
+            {t("backups-off")}{" "}
+            <Link to="/settings/backups" className="rounded-sm text-accent hover:underline">
+              {t("backups-choose-folder")}
+            </Link>
+          </p>
         )}
       </Panel>
 

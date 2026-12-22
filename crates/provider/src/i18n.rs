@@ -1,7 +1,10 @@
-//! Strings the Depot shows people outside the admin UI (public profile
-//! pages, the Discord bot), through Fluent, in English and French.
+//! Strings the Depot writes itself (public profile pages, the Discord bot,
+//! settings, tests and diagnostics), through Fluent, in English and French.
 
-use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
+use std::sync::LazyLock;
+
+use fluent_bundle::concurrent::FluentBundle;
+use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use unic_langid::LanguageIdentifier;
 
 const ENGLISH: &str = include_str!("../locales/en.ftl");
@@ -48,21 +51,44 @@ pub enum Argument<'a> {
 
 /// The message for `id`, falling back to English, then to the id.
 pub fn translate(locale: Locale, id: &str, arguments: &[(&str, Argument<'_>)]) -> String {
-    let source = match locale {
-        Locale::En => ENGLISH,
-        Locale::Fr => FRENCH,
-    };
-    lookup(source, locale.tag(), id, arguments)
-        .or_else(|| lookup(ENGLISH, "en", id, arguments))
+    lookup(locale, id, arguments)
+        .or_else(|| lookup(Locale::En, id, arguments))
         .unwrap_or_else(|| id.to_owned())
 }
 
-fn lookup(source: &str, tag: &str, id: &str, arguments: &[(&str, Argument<'_>)]) -> Option<String> {
-    let resource = FluentResource::try_new(source.to_owned()).ok()?;
-    let language: LanguageIdentifier = tag.parse().ok()?;
-    let mut bundle = FluentBundle::new(vec![language]);
+pub fn has_message(id: &str) -> bool {
+    bundle(Locale::En).has_message(id)
+}
+
+type Bundle = FluentBundle<FluentResource>;
+
+/// Read once: the settings page asks for hundreds of messages at a time.
+fn bundle(locale: Locale) -> &'static Bundle {
+    static ENGLISH_BUNDLE: LazyLock<Bundle> = LazyLock::new(|| load(ENGLISH, "en"));
+    static FRENCH_BUNDLE: LazyLock<Bundle> = LazyLock::new(|| load(FRENCH, "fr"));
+    match locale {
+        Locale::En => &ENGLISH_BUNDLE,
+        Locale::Fr => &FRENCH_BUNDLE,
+    }
+}
+
+/// A mistake in a shipped file costs that message only, never the page.
+fn load(source: &str, tag: &str) -> Bundle {
+    let language: LanguageIdentifier = tag.parse().unwrap_or_default();
+    let mut bundle = FluentBundle::new_concurrent(vec![language]);
     bundle.set_use_isolating(false);
-    bundle.add_resource(resource).ok()?;
+    let resource = FluentResource::try_new(source.to_owned()).unwrap_or_else(|(resource, _)| {
+        tracing::error!(tag, "a language file has mistakes");
+        resource
+    });
+    if bundle.add_resource(resource).is_err() {
+        tracing::error!(tag, "a language file has the same message twice");
+    }
+    bundle
+}
+
+fn lookup(locale: Locale, id: &str, arguments: &[(&str, Argument<'_>)]) -> Option<String> {
+    let bundle = bundle(locale);
     let pattern = bundle.get_message(id)?.value()?;
     let mut fluent_arguments = FluentArgs::new();
     for (name, value) in arguments {
@@ -123,5 +149,17 @@ mod tests {
                 .collect()
         };
         assert_eq!(ids(ENGLISH), ids(FRENCH));
+    }
+
+    #[test]
+    fn the_language_files_have_no_mistakes() {
+        for source in [ENGLISH, FRENCH] {
+            let resource = FluentResource::try_new(source.to_owned())
+                .map_err(|(_, errors)| errors)
+                .unwrap();
+            let mut bundle = FluentBundle::new_concurrent(Vec::new());
+            bundle.add_resource(resource).unwrap();
+            assert!(!source.contains(['\u{2013}', '\u{2014}']), "no dashes");
+        }
     }
 }

@@ -84,7 +84,7 @@ pub fn router(max_json_bytes: usize) -> Router<AppState> {
 fn import_config(state: &AppState) -> ApiResult<ImportConfig> {
     state.config.import.clone().ok_or_else(|| {
         ApiError::Conflict(
-            "Imports are off. Set PATINA_DEPOT_IMPORT_DIR to turn them on.".to_owned(),
+            "Imports are off. Choose an import folder in Settings to turn them on.".to_owned(),
         )
     })
 }
@@ -241,6 +241,7 @@ async fn upload(
     body: Body,
 ) -> ApiResult<StatusCode> {
     let config = import_config(&state)?;
+    let _uploading = state.run.begin_upload();
     if !imports::is_valid_name(&name) {
         return Err(ImportError::InvalidName.into());
     }
@@ -380,6 +381,7 @@ async fn start_import(
     State(state): State<AppState>,
     _owner: Owner,
     Path(name): Path<String>,
+    headers: HeaderMap,
     Json(request): Json<ImportRequest>,
 ) -> ApiResult<StatusCode> {
     let config = import_config(&state)?;
@@ -390,13 +392,20 @@ async fn start_import(
         tokio::task::spawn_blocking(move || imports::inbox_entry(&config.dir, &name).map(|_| ()))
             .await??;
     }
+    // A restart waits for this import, and refuses it from then on.
+    let importing = state
+        .run
+        .begin_import()
+        .map_err(|refused| refused.worded_in(super::settings::locale(&headers)))?;
     if !state.import_activity.start(&name) {
         return Err(ApiError::Conflict(
             "This item is being imported.".to_owned(),
         ));
     }
-    tokio::spawn(async move {
-        let _ = run_import(&state, config, name, request).await;
+    let work = state.clone();
+    state.run.spawn_until_done(async move {
+        let _importing = importing;
+        let _ = run_import(&work, config, name, request).await;
     });
     Ok(StatusCode::ACCEPTED)
 }

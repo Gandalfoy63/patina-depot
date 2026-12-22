@@ -30,7 +30,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// Discord names are at most 32 characters; anything longer is cut.
 const MAX_DISCORD_NAME: usize = 32;
-const CALLBACK_PATH: &str = "/api/v1/auth/discord/callback";
+pub(crate) const CALLBACK_PATH: &str = "/api/v1/auth/discord/callback";
 
 pub fn client_router() -> Router<AppState> {
     Router::new()

@@ -1,29 +1,48 @@
 //! HTTP server setup and lifecycle.
 
 use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context, bail};
+use anyhow::Context;
 use axum::Router;
 use axum::extract::Request;
 use axum::http::{HeaderValue, header};
 use axum::middleware::{self, Next};
 use axum::response::{Redirect, Response};
 use axum::routing::get;
+use axum_server::tls_rustls::RustlsConfig;
 use patina_core::api::AccessMode;
+use sqlx::SqlitePool;
 use tokio::signal;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
-use crate::config::{Config, TlsSource};
+use crate::config::{self, Config, TlsSource};
 use crate::error::ApiError;
+use crate::logs::Logs;
+use crate::runtime::{ACCESS_MODE, Run, StartProblem, StartedWith};
+use crate::settings::vault::Vault;
+use crate::settings::{self, Environment, Resolved, Values, catalogue, store};
 use crate::state::AppState;
 use crate::{access, announce, db, library, routes, tls};
 
 /// JSON bodies are small; uploads get their own limit on their own route.
 const MAX_JSON_BODY_BYTES: usize = 64 * 1024;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
+/// What background work gets to stop, for instance to finish a backup.
+const WORK_GRACE: Duration = Duration::from_secs(20);
+const BIND_ATTEMPTS: u32 = 40;
+const BIND_RETRY: Duration = Duration::from_millis(250);
+/// How long the owner has to use the admin page after changing the access
+/// mode or the proxy.
+pub const OWNER_PATIENCE: Duration = Duration::from_secs(10 * 60);
+/// Between two attempts to undo those, when the database refuses one.
+const UNDO_RETRY: Duration = Duration::from_secs(60);
 /// Storage paths are scanned at startup and then this often.
 const SCAN_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
@@ -68,7 +87,10 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::chat::admin_router())
                 .merge(routes::challenges::admin_router())
                 .merge(routes::discord::admin_router())
-                .merge(routes::storage::router()),
+                .merge(routes::storage::router())
+                .merge(routes::settings::router())
+                .merge(routes::diagnostics::router())
+                .merge(routes::setup::router()),
         )
         .layer(RequestBodyLimitLayer::new(MAX_JSON_BODY_BYTES));
     // Save, screenshot, shader cache and save state uploads stream to disk
@@ -130,26 +152,315 @@ async fn security_headers(request: Request, next: Next) -> Response {
     response
 }
 
-pub async fn serve(config: Config) -> anyhow::Result<()> {
-    std::fs::create_dir_all(&config.data_dir).context("could not create the data folder")?;
+/// What a process serves with, through every restart.
+pub struct Options {
+    pub environment: Environment,
+    pub logs: Arc<Logs>,
+    /// Ends the process's last run.
+    pub shutdown: CancellationToken,
+    /// How long the owner has to come back after changing the access mode
+    /// or the proxy.
+    pub patience: Duration,
+    /// Told about each run once it listens.
+    pub started: Option<mpsc::UnboundedSender<AppState>>,
+}
+
+/// How a run ended.
+enum Ended {
+    Shutdown,
+    Restart { undone: Vec<&'static str> },
+}
+
+/// Serves until `shutdown`, starting again in this process each time the
+/// owner asks for a restart.
+pub async fn run(options: Options) -> anyhow::Result<()> {
+    let environment = &options.environment;
+    let data_dir = match config::read_data_dir(|name| environment(name)) {
+        Ok(data_dir) => data_dir,
+        // Names everything that is missing, not the data folder alone.
+        Err(error) => {
+            let all = Config::from_lookup(|name| environment(name)).err();
+            return Err(all.unwrap_or(error).into());
+        }
+    };
+    std::fs::create_dir_all(&data_dir).context("could not create the data folder")?;
     // Held while serving, so a restore cannot replace the database under it.
-    let _data_lock = crate::backup::lock_data_dir(&config.data_dir)?;
-    if let Some(import) = &config.import {
-        crate::imports::prepare(&import.dir).context("could not create the import folders")?;
-    }
-    let pool = db::open(&config.data_dir)
+    let _data_lock = crate::backup::lock_data_dir(&data_dir)?;
+    let pool = db::open(&data_dir)
         .await
         .context("could not open the database")?;
-    let settings = db::load_settings(&pool).await?;
-    let access_mode = settings.access_mode;
+    // Several crates enable rustls; name the provider so none is guessed.
+    // An error means it is already named.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
+    let mut number = 1;
+    let mut undone = Vec::new();
+    let mut last_tls = None;
+    loop {
+        let started = start(&options, &pool, &data_dir, number, undone, &mut last_tls).await?;
+        match serve(started, &options).await? {
+            Ended::Shutdown => {
+                pool.close().await;
+                return Ok(());
+            }
+            Ended::Restart { undone: names } => {
+                undone = names;
+                number += 1;
+                tracing::info!(number, "starting again with the saved settings");
+            }
+        }
+    }
+}
+
+/// Ready to serve: everything that can fail has not.
+struct Started {
+    state: AppState,
+    name: String,
+    listener: std::net::TcpListener,
+    tls: Option<RustlsConfig>,
+    /// The settings that could shut the owner out, with the access mode to
+    /// go back to.
+    to_confirm: Option<(Vec<&'static str>, AccessMode)>,
+    /// `None` when this start says nothing new about what works.
+    to_remember: Option<ToRemember>,
+}
+
+/// What a later start may go back to, once the owner can reach this one.
+struct ToRemember {
+    access_mode: AccessMode,
+    /// Settings this start did not use: what worked before stays.
+    kept: Vec<&'static str>,
+}
+
+/// A set of values to start with.
+struct Candidate {
+    values: Values,
+    access_mode: AccessMode,
+    problem: Option<StartProblem>,
+}
+
+/// Starts with the saved settings, else the last ones that worked, else the
+/// environment alone, so a wrong setting never leaves the owner without a
+/// Depot to correct it in.
+async fn start(
+    options: &Options,
+    pool: &SqlitePool,
+    data_dir: &Path,
+    number: u32,
+    undone: Vec<&'static str>,
+    last_tls: &mut Option<RustlsConfig>,
+) -> anyhow::Result<Started> {
+    let environment = &options.environment;
+    let vault = {
+        let data_dir = data_dir.to_owned();
+        let key_file = environment(config::SETTINGS_KEY_FILE).ok();
+        tokio::task::spawn_blocking(move || Vault::open(&data_dir, key_file.as_deref())).await?
+    };
+    let vault = Arc::new(vault);
+    let settings = db::load_settings(pool).await?;
+    let saved = store::load(pool, &vault, store::Stage::Saved).await?;
+    let working_mode = store::working_access_mode(pool).await?;
+    let working = store::load(pool, &vault, store::Stage::Working)
+        .await?
+        .values;
+    let effective = settings::effective_values(&saved.values, environment);
+
+    let mut candidates = vec![Candidate {
+        values: saved.values.clone(),
+        access_mode: settings.access_mode,
+        problem: None,
+    }];
+    if let Some(access_mode) = working_mode
+        && working != saved.values
+    {
+        candidates.push(Candidate {
+            values: working.clone(),
+            access_mode,
+            problem: Some(StartProblem::PreviousSettings),
+        });
+    }
+    if saved.values != Values::default() {
+        candidates.push(Candidate {
+            values: Values::default(),
+            access_mode: working_mode.unwrap_or(settings.access_mode),
+            problem: Some(StartProblem::EnvironmentOnly),
+        });
+    }
+
+    let mut failure = None;
+    for candidate in candidates {
+        let is_saved = candidate.problem.is_none();
+        let attempt = attempt(options, &candidate, data_dir, number, last_tls).await;
+        let ready = match attempt {
+            Ok(ready) => ready,
+            Err(error) => {
+                // Names variables and paths, never values.
+                tracing::error!(
+                    error = format!("{error:#}"),
+                    "could not start with these settings"
+                );
+                failure = Some(error);
+                continue;
+            }
+        };
+        let left_out: Vec<&'static str> = ready
+            .problems
+            .iter()
+            .filter_map(|problem| match problem {
+                StartProblem::LeftOut(names) => Some(names.as_slice()),
+                _ => None,
+            })
+            .flatten()
+            .copied()
+            .collect();
+        // A start with other values than the saved ones teaches nothing, or
+        // only what was known, once there is something to go back to.
+        let to_remember = (is_saved || working_mode.is_none()).then(|| ToRemember {
+            // Public mode without a certificate runs as LAN: that is not the
+            // mode to go back to once the certificate is there again.
+            access_mode: if ready.access_mode == candidate.access_mode {
+                ready.access_mode
+            } else {
+                working_mode.unwrap_or(ready.access_mode)
+            },
+            kept: settings::with_their_features(
+                left_out.into_iter().chain(saved.unreadable.iter().copied()),
+            ),
+        });
+        let mut problems: Vec<_> = candidate
+            .problem
+            .into_iter()
+            .chain(ready.problems)
+            .collect();
+        if !undone.is_empty() {
+            problems.push(StartProblem::Undone(undone));
+        }
+
+        let mut risky = Vec::new();
+        if is_saved && let Some(working_mode) = working_mode {
+            let proxy = |values: &Values| {
+                settings::effective_values(values, environment)
+                    .get(catalogue::TRUSTED_PROXY)
+                    .map(str::to_owned)
+            };
+            // Only what the owner changed and this run really uses: undoing
+            // anything else would change nothing, and start the same again.
+            let saved_proxy = proxy(&saved.values);
+            if saved_proxy != proxy(&working) && saved_proxy == proxy(&ready.used) {
+                risky.push(catalogue::TRUSTED_PROXY);
+            }
+            if settings.access_mode != working_mode && settings.access_mode == ready.access_mode {
+                risky.push(ACCESS_MODE);
+            }
+        }
+        let has_owner = sqlx::query_scalar!(r#"SELECT 1 AS "found!: i64" FROM owner"#)
+            .fetch_optional(pool)
+            .await?
+            .is_some();
+        let to_confirm = working_mode
+            .filter(|_| has_owner && !risky.is_empty())
+            .map(|mode| (risky, mode));
+
+        let run = Run::new(
+            number,
+            environment.clone(),
+            vault,
+            options.logs.clone(),
+            StartedWith {
+                used: ready.used,
+                effective,
+                access_mode: settings.access_mode,
+                problems,
+            },
+        );
+        return Ok(Started {
+            state: AppState::for_run(
+                pool.clone(),
+                ready.config,
+                ready.access_mode,
+                ready.fingerprint,
+                run,
+            ),
+            name: settings.name,
+            listener: ready.listener,
+            tls: ready.tls,
+            to_confirm,
+            to_remember,
+        });
+    }
+    Err(failure.unwrap_or_else(|| anyhow::anyhow!("there was nothing to start with")))
+}
+
+struct Ready {
+    config: Config,
+    used: Values,
+    access_mode: AccessMode,
+    fingerprint: Option<String>,
+    tls: Option<RustlsConfig>,
+    listener: std::net::TcpListener,
+    problems: Vec<StartProblem>,
+}
+
+/// Does everything that can fail for one set of values.
+async fn attempt(
+    options: &Options,
+    candidate: &Candidate,
+    data_dir: &Path,
+    number: u32,
+    last_tls: &mut Option<RustlsConfig>,
+) -> anyhow::Result<Ready> {
+    let mut problems = Vec::new();
+    let Resolved {
+        mut config,
+        used,
+        left_out,
+    } = {
+        let values = candidate.values.clone();
+        let environment = options.environment.clone();
+        // Reads Docker secret files.
+        tokio::task::spawn_blocking(move || {
+            let resolved = settings::resolve(&values, &environment)?;
+            Ok::<_, config::ConfigError>((settings::known_secrets(&values, &environment), resolved))
+        })
+        .await?
+        .map(|(secrets, resolved)| {
+            options.logs.hide(secrets);
+            resolved
+        })?
+    };
+    options.logs.set_filter(&config.log_filter);
+    if !left_out.is_empty() {
+        tracing::warn!(
+            settings = left_out.join(", "),
+            "saved settings that are not valid together are not used"
+        );
+        problems.push(StartProblem::LeftOut(left_out));
+    }
+
+    let mut access_mode = candidate.access_mode;
+    if access_mode == AccessMode::Public && config.tls == TlsSource::SelfSigned {
+        tracing::error!(
+            "public mode needs a real certificate or a trusted proxy: serving the local network only"
+        );
+        access_mode = AccessMode::Lan;
+        problems.push(StartProblem::PublicNeedsCertificate);
+    }
+    if let Some(import) = &config.import {
+        let dir = import.dir.clone();
+        let prepared = tokio::task::spawn_blocking(move || crate::imports::prepare(&dir)).await?;
+        if let Err(error) = prepared {
+            tracing::error!(%error, "the import folder cannot be used: imports are off");
+            config.import = None;
+            config.acquisition = None;
+            problems.push(StartProblem::ImportFolderUnusable);
+        }
+    }
+    std::fs::create_dir_all(data_dir.join(library::DAT_DIR))
+        .context("could not create the DAT folder")?;
 
     let (certificate, fingerprint) = match &config.tls {
-        TlsSource::SelfSigned if access_mode == AccessMode::Public => bail!(
-            "public mode needs a real certificate: set PATINA_DEPOT_TLS_CERT_FILE and \
-             PATINA_DEPOT_TLS_KEY_FILE, or PATINA_DEPOT_TRUSTED_PROXY for a reverse proxy"
-        ),
         TlsSource::SelfSigned => {
-            let data_dir = config.data_dir.clone();
+            let data_dir = data_dir.to_owned();
             let generated =
                 tokio::task::spawn_blocking(move || tls::ensure_self_signed(&data_dir)).await??;
             (
@@ -160,67 +471,232 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
         TlsSource::Files { cert, key } => (Some((cert.clone(), key.clone())), None),
         TlsSource::Proxy(_) => (None, None),
     };
-
-    let bind_addr = config.bind_addr;
-    // Kept for the life of the server: dropping it stops the announcement.
-    let _announcement = match &fingerprint {
-        Some(fingerprint)
-            if access_mode == AccessMode::Lan && announce::should_announce(bind_addr) =>
-        {
-            announce::start(&settings.name, bind_addr, fingerprint)
-                .map_err(|error| tracing::warn!(%error, "could not announce the Depot by mDNS"))
-                .ok()
-        }
-        _ => None,
+    let tls = match certificate {
+        None => None,
+        Some((cert, key)) => match RustlsConfig::from_pem_file(cert, key).await {
+            Ok(loaded) => {
+                *last_tls = Some(loaded.clone());
+                Some(loaded)
+            }
+            // A renewal gone wrong must not end a Depot that was running.
+            Err(error) if last_tls.is_some() => {
+                tracing::error!(%error, "could not load the TLS certificate: the previous one stays in use");
+                last_tls.clone()
+            }
+            Err(error) => {
+                return Err(error).context("could not load the TLS certificate");
+            }
+        },
     };
-    let state = AppState::new(pool, config, access_mode, fingerprint.clone());
-    std::fs::create_dir_all(state.config.data_dir.join(library::DAT_DIR))
-        .context("could not create the DAT folder")?;
+    let listener = bind(config.bind_addr, number > 1).await?;
+    Ok(Ready {
+        config,
+        used,
+        access_mode,
+        fingerprint,
+        tls,
+        listener,
+        problems,
+    })
+}
+
+/// After a restart the system may take a moment to release the port.
+async fn bind(address: SocketAddr, is_restart: bool) -> anyhow::Result<std::net::TcpListener> {
+    let mut attempts = 0;
+    loop {
+        attempts += 1;
+        match std::net::TcpListener::bind(address) {
+            Ok(listener) => return Ok(listener),
+            Err(error)
+                if is_restart
+                    && error.kind() == std::io::ErrorKind::AddrInUse
+                    && attempts < BIND_ATTEMPTS =>
+            {
+                tokio::time::sleep(BIND_RETRY).await;
+            }
+            Err(error) => {
+                return Err(error).with_context(|| format!("could not listen on {address}"));
+            }
+        }
+    }
+}
+
+/// Background work for one run. All of it ends with the run.
+fn spawn_workers(state: &AppState) {
+    let run = &state.run;
     let scanning = state.clone();
-    tokio::spawn(async move {
+    run.spawn(async move {
         let mut interval = tokio::time::interval(SCAN_INTERVAL);
         loop {
             interval.tick().await;
             library::scan(&scanning).await;
         }
     });
-    tokio::spawn(crate::health::run_backup_schedule(state.clone()));
-    tokio::spawn(crate::live::watch_alerts(state.clone()));
-    tokio::spawn(crate::acquire::pipeline::run(state.clone()));
-    tokio::spawn(routes::social::sweep_stale_presence(state.clone()));
-    tokio::spawn(routes::feed::watch_new_games(state.clone()));
-    tokio::spawn(routes::group_events::send_reminders(state.clone()));
-    crate::discord_bot::start(&state);
-    let app = router(state).into_make_service_with_connect_info::<SocketAddr>();
+    run.spawn_until_done(crate::health::run_backup_schedule(state.clone()));
+    run.spawn(crate::live::watch_alerts(state.clone()));
+    run.spawn(crate::acquire::pipeline::run(state.clone()));
+    run.spawn(routes::social::sweep_stale_presence(state.clone()));
+    run.spawn(routes::feed::watch_new_games(state.clone()));
+    run.spawn(routes::group_events::send_reminders(state.clone()));
+    crate::discord_bot::start(state);
+}
+
+/// Remembers the settings this run started with, once it is sure the owner
+/// can still reach it. Whatever else is wrong with this start, an access mode
+/// and a proxy the owner confirmed are not asked about again.
+async fn settle(
+    state: AppState,
+    to_confirm: Option<(Vec<&'static str>, AccessMode)>,
+    to_remember: Option<ToRemember>,
+    patience: Duration,
+) {
+    if let Some((names, working_mode)) = to_confirm
+        && !state.run.did_owner_come(patience).await
+    {
+        tracing::error!(
+            settings = names.join(", "),
+            "the owner did not come back after these changed: undoing them"
+        );
+        let is_restart_needed = loop {
+            match state
+                .run
+                .undo(&state.pool, names.clone(), working_mode)
+                .await
+            {
+                Ok(is_needed) => break is_needed,
+                Err(error) => {
+                    tracing::error!(%error, "could not undo the settings: trying again");
+                    tokio::time::sleep(UNDO_RETRY).await;
+                }
+            }
+        };
+        if is_restart_needed {
+            state.run.ask_restart();
+        }
+        return;
+    }
+    let Some(to_remember) = to_remember else {
+        return;
+    };
+    let marked = store::mark_working(
+        &state.pool,
+        &state.run.vault,
+        &state.run.started_with.used,
+        to_remember.access_mode,
+        &to_remember.kept,
+    )
+    .await;
+    if let Err(error) = marked {
+        tracing::error!(%error, "could not remember the settings that work");
+    }
+}
+
+async fn serve(started: Started, options: &Options) -> anyhow::Result<Ended> {
+    let Started {
+        state,
+        name,
+        listener,
+        tls,
+        to_confirm,
+        to_remember,
+    } = started;
+    let address = listener
+        .local_addr()
+        .context("could not read the listening address")?;
+    // Kept for the life of the run: dropping it stops the announcement.
+    let _announcement = match &state.certificate_fingerprint {
+        Some(fingerprint)
+            if state.access_mode == AccessMode::Lan && announce::should_announce(address) =>
+        {
+            announce::start(&name, address, fingerprint)
+                .map_err(|error| tracing::warn!(%error, "could not announce the Depot by mDNS"))
+                .ok()
+        }
+        _ => None,
+    };
+    spawn_workers(&state);
+    if to_confirm.is_some() {
+        state.run.expect_owner(options.patience);
+    }
+    state.run.spawn(settle(
+        state.clone(),
+        to_confirm,
+        to_remember,
+        options.patience,
+    ));
 
     let handle = axum_server::Handle::new();
-    let shutdown_handle = handle.clone();
-    tokio::spawn(async move {
-        shutdown_signal().await;
-        shutdown_handle.graceful_shutdown(Some(SHUTDOWN_GRACE));
+    let supervisor = tokio::spawn({
+        let handle = handle.clone();
+        let state = state.clone();
+        let shutdown = options.shutdown.clone();
+        async move {
+            // Before it listens, it would miss being told to stop.
+            handle.listening().await;
+            let is_restart = tokio::select! {
+                () = shutdown.cancelled() => false,
+                () = state.run.restart_asked() => true,
+            };
+            tracing::info!(is_restart, "stopping");
+            // Live connections and background work first.
+            state.run.end();
+            handle.graceful_shutdown(Some(SHUTDOWN_GRACE));
+            is_restart
+        }
     });
-
     tracing::info!(
-        address = %bind_addr,
-        mode = ?access_mode,
-        fingerprint = fingerprint.as_deref().unwrap_or("none"),
+        %address,
+        mode = ?state.access_mode,
+        fingerprint = state.certificate_fingerprint.as_deref().unwrap_or("none"),
+        number = state.run.number,
         "Patina Depot listening"
     );
-    match certificate {
-        Some((cert, key)) => {
-            // Several crates enable rustls; name the provider so none is guessed.
-            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-            let tls_config = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key)
-                .await
-                .context("could not load the TLS certificate")?;
-            axum_server::bind_rustls(bind_addr, tls_config)
+    if let Some(started) = &options.started {
+        // Only tests listen, and they may have stopped.
+        let _ = started.send(state.clone());
+    }
+    let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
+    let served = match tls {
+        Some(tls) => {
+            axum_server::from_tcp_rustls(listener, tls)
+                .context("could not use the listening port")?
                 .handle(handle)
                 .serve(app)
                 .await
         }
-        None => axum_server::bind(bind_addr).handle(handle).serve(app).await,
+        None => {
+            axum_server::from_tcp(listener)
+                .context("could not use the listening port")?
+                .handle(handle)
+                .serve(app)
+                .await
+        }
+    };
+    if let Err(error) = served {
+        supervisor.abort();
+        state.run.stop_work(WORK_GRACE).await;
+        return Err(error).context("the Depot server stopped with an error");
     }
-    .context("the Depot server stopped with an error")
+    let is_restart = supervisor.await?;
+    state.run.stop_work(WORK_GRACE).await;
+    Ok(if is_restart {
+        Ended::Restart {
+            undone: state.run.take_undone(),
+        }
+    } else {
+        Ended::Shutdown
+    })
+}
+
+/// Cancelled on Ctrl+C or SIGTERM.
+pub fn shutdown_on_signal() -> CancellationToken {
+    let shutdown = CancellationToken::new();
+    let signalled = shutdown.clone();
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        signalled.cancel();
+    });
+    shutdown
 }
 
 /// Resolves on Ctrl+C, or on SIGTERM, which Docker sends on `docker stop`.
@@ -252,5 +728,4 @@ async fn shutdown_signal() {
         () = interrupt => {}
         () = terminate => {}
     }
-    tracing::info!("shutting down");
 }

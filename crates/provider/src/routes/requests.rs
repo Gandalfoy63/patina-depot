@@ -2,7 +2,7 @@
 //! `/admin` with a session.
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use patina_core::acquisition::{AcquisitionStatus, GrabRelease, ReleaseCandidate};
@@ -155,8 +155,13 @@ async fn grab(
     State(state): State<AppState>,
     _owner: Owner,
     Path(request_id): Path<i64>,
+    headers: HeaderMap,
     Json(body): Json<GrabRelease>,
 ) -> ApiResult<StatusCode> {
+    let _grabbing = state
+        .run
+        .begin_grab()
+        .map_err(|refused| refused.worded_in(super::settings::locale(&headers)))?;
     crate::acquire::pipeline::grab_by_owner(&state, request_id, body.release_id).await?;
     Ok(StatusCode::ACCEPTED)
 }

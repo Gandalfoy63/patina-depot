@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM setting_values WHERE stage = 'saved' AND name = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "2389c23bfb3de7b2637c2aaa56055c9495cbad6e7112080f418f432ca9b274ea"
+}

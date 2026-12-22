@@ -1,6 +1,7 @@
 # Patina Depot. Start: docker compose up -d
 # Then set the owner password: docker compose exec depot patina-depot owner set <name>
-# Settings come from the host environment (see .env.example); nothing secret is written here.
+# Then open the admin page: Settings holds everything else (addresses, keys, backups).
+# The variables below are optional; a value saved in the page wins. Nothing secret is written here.
 services:
   depot:
     # Pulled from Docker Hub; `docker compose up -d --build` builds this checkout instead.
@@ -14,7 +15,8 @@ services:
     # network_mode: host instead of ports.
     environment:
       PATINA_DEPOT_STORAGE_PATHS: /games
-      PATINA_DEPOT_PUBLIC_URL: ${PATINA_DEPOT_PUBLIC_URL:?set PATINA_DEPOT_PUBLIC_URL, such as https://192.168.1.20:8787}
+      # The address launchers use, such as https://192.168.1.20:8787.
+      PATINA_DEPOT_PUBLIC_URL: ${PATINA_DEPOT_PUBLIC_URL:-}
       PATINA_DEPOT_LOG: ${PATINA_DEPOT_LOG:-info}
       PATINA_DEPOT_IMPORT_DIR: /import
       # Optional keys for metadata, artwork, achievements and mods, used by
@@ -25,12 +27,21 @@ services:
       PATINA_DEPOT_STEAM_API_KEY: ${PATINA_DEPOT_STEAM_API_KEY:-}
       PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY: ${PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY:-}
       PATINA_DEPOT_MODIO_API_KEY: ${PATINA_DEPOT_MODIO_API_KEY:-}
+      # Secrets saved in the page are encrypted with a key kept in depot-data.
+      # To keep that key apart from the database, make one with
+      # `openssl rand -hex 32`, then uncomment this and both `secrets` below.
+      # PATINA_DEPOT_SETTINGS_KEY_FILE: /run/secrets/depot_settings_key
+    # secrets:
+    #   - depot_settings_key
     volumes:
       - depot-data:/data
       # Games are only read: the Depot never writes into the library.
       - ${PATINA_DEPOT_GAMES:?set PATINA_DEPOT_GAMES to the folder holding your games}:/games:ro
       # Uploads and imported games: the only folder the Depot writes games to.
       - depot-import:/import
+      # For backups, mount another disk that user 10001 can write to, then
+      # choose /backups in Settings.
+      # - /mnt/nas/depot-backups:/backups
     read_only: true
     tmpfs:
       - /tmp
@@ -42,3 +53,7 @@ services:
 volumes:
   depot-data:
   depot-import:
+
+# secrets:
+#   depot_settings_key:
+#     file: ./depot_settings_key.txt

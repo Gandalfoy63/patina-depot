@@ -27,6 +27,9 @@ const MAX_RETRY_DELAY: Duration = Duration::from_secs(30 * 60);
 /// Every call to Discord outside the gateway gives up after this.
 pub(crate) const DISCORD_CALL_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// For the bot to leave Discord when the Depot restarts.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
+
 pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
 pub(crate) type Context<'a> = poise::Context<'a, Data, Error>;
 
@@ -40,8 +43,13 @@ pub fn start(state: &AppState) {
         return;
     };
     let token = token.expose().to_owned();
-    tokio::spawn(run(state.clone(), token.clone()));
-    tokio::spawn(posts::run(state.clone(), serenity::Http::new(&token)));
+    // Ends by itself: its connections run apart and must be told to close.
+    state
+        .run
+        .spawn_until_done(run(state.clone(), token.clone()));
+    state
+        .run
+        .spawn(posts::run(state.clone(), serenity::Http::new(&token)));
 }
 
 async fn run(state: AppState, token: String) {
@@ -52,7 +60,10 @@ async fn run(state: AppState, token: String) {
             Err(error) => tracing::warn!(%error, "Discord bot could not connect"),
         }
         state.discord_bot_connected.store(false, Ordering::Relaxed);
-        tokio::time::sleep(delay).await;
+        tokio::select! {
+            () = tokio::time::sleep(delay) => {}
+            () = state.run.stopped() => return,
+        }
         delay = (delay * 2).min(MAX_RETRY_DELAY);
     }
 }
@@ -77,10 +88,28 @@ async fn connect(state: &AppState, token: &str) -> Result<(), serenity::Error> {
         })
         .build();
     // Slash commands need no privileged intent and no message content.
-    let mut client = serenity::ClientBuilder::new(token, serenity::GatewayIntents::GUILDS)
-        .framework(framework)
-        .await?;
-    client.start().await
+    let mut client = tokio::select! {
+        client = serenity::ClientBuilder::new(token, serenity::GatewayIntents::GUILDS)
+            .framework(framework) => client?,
+        () = state.run.stopped() => return Ok(()),
+    };
+    let shards = client.shard_manager.clone();
+    let mut connection = std::pin::pin!(client.start());
+    tokio::select! {
+        ended = &mut connection => ended,
+        // Two bots with one token would answer everything twice.
+        () = state.run.stopped() => {
+            let closed = tokio::time::timeout(CLOSE_TIMEOUT, async {
+                shards.shutdown_all().await;
+                connection.await
+            })
+            .await;
+            if closed.is_err() {
+                tracing::warn!("the Discord bot did not close in time");
+            }
+            Ok(())
+        }
+    }
 }
 
 pub(crate) async fn load_settings(pool: &SqlitePool) -> Result<DiscordBotSettings, sqlx::Error> {

@@ -10,7 +10,13 @@ export const keys = {
   systemFiles: ["system-files"] as const,
   executables: (gameId: string) => ["executables", gameId] as const,
   users: ["users"] as const,
+  owner: ["owner"] as const,
   settings: ["settings"] as const,
+  settingValues: ["settings", "values"] as const,
+  run: ["run"] as const,
+  diagnostics: ["diagnostics"] as const,
+  log: (level: string, search: string) => ["log", level, search] as const,
+  setup: ["setup"] as const,
   setupReports: ["setup-reports"] as const,
   chatReports: ["chat-reports"] as const,
   challenges: ["challenges"] as const,
@@ -32,12 +38,23 @@ export function useErrorMessage() {
     if (!(error instanceof ApiError)) return t("error-internal");
     // The session ended in another tab or timed out: back to the sign-in form.
     if (error.code === "unauthorized") void client.invalidateQueries({ queryKey: keys.session });
-    // The Depot writes its own explanations in English.
+    if (error.isWorded) return error.message;
+    // The Depot writes its other explanations in English.
     const hasDetail = error.code === "invalid_input" || error.code === "conflict";
     if (hasDetail && locale === "en") return error.message;
     if (error.code === "rate_limited" && error.retryAfterSeconds) {
       return t("error-rate_limited-wait", { seconds: error.retryAfterSeconds });
     }
     return t(`error-${error.code}`);
+  };
+}
+
+/** Changed settings show in all of these. */
+export function useSettingsChanged() {
+  const client = useQueryClient();
+  return () => {
+    for (const queryKey of [keys.run, keys.setup, keys.acquisition, keys.discord]) {
+      void client.invalidateQueries({ queryKey });
+    }
   };
 }

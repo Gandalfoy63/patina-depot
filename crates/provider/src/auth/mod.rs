@@ -154,6 +154,7 @@ impl FromRequestParts<AppState> for Owner {
             .execute(&state.pool)
             .await?;
         }
+        state.run.owner_was_here();
         Ok(Self {
             username: session.username,
             csrf_token: session.csrf_token,
@@ -220,6 +221,7 @@ pub async fn check_owner_password(
         return Err(ApiError::WrongPassword);
     }
     state.owner_limiter.record_success(address);
+    state.run.owner_was_here();
     Ok(owner.username)
 }
 
