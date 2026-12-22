@@ -3,8 +3,9 @@
 # Settings come from the host environment (see .env.example); nothing secret is written here.
 services:
   depot:
+    # Pulled from Docker Hub; `docker compose up -d --build` builds this checkout instead.
+    image: gandasdevstudio/patina-depot:${PATINA_DEPOT_TAG:-latest}
     build: .
-    image: patina-depot
     restart: unless-stopped
     ports:
       - "${PATINA_DEPOT_PORT:-8787}:8787"
