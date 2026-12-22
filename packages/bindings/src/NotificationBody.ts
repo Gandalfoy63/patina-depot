@@ -18,4 +18,8 @@ game_id: string | null, is_starting: boolean,
 /**
  * This person created the event: the start offers to host.
  */
-is_host: boolean, } | { "kind": "group_invite", group_id: number, name: string, } | { "kind": "year_in_review", year: number, };
+is_host: boolean, } | { "kind": "group_invite", group_id: number, name: string, } | { "kind": "save_state_received", state_id: number, display_name: string, title: string, 
+/**
+ * The game, when it is in this person's library.
+ */
+game_id: string | null, } | { "kind": "year_in_review", year: number, };
