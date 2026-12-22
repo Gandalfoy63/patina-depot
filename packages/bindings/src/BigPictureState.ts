@@ -5,4 +5,4 @@ export type BigPictureState = { is_on: boolean,
  * Patina is the whole session (gamescope on Linux): Big Picture stays
  * on and the power menu offers Switch to desktop.
  */
-is_session: boolean, };
+is_session: boolean, is_game_night: boolean, };
