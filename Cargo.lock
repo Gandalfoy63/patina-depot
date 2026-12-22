@@ -4459,6 +4459,7 @@ dependencies = [
  "patina-importers",
  "patina-inject",
  "patina-metadata",
+ "patina-mods",
  "patina-plugins",
  "patina-recommend",
  "patina-saves",
