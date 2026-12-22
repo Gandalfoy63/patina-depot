@@ -14,6 +14,7 @@ use patina_core::api::{
     MeResponse, SetupReportRequest,
 };
 use patina_core::manifest::{LaunchManifest, SetupManifest};
+use patina_core::soundtrack::{self, DepotSoundtrack, DepotTrack};
 use patina_core::system::SystemFileKind;
 use serde::Deserialize;
 use tower::ServiceExt;
@@ -35,6 +36,7 @@ pub fn router() -> Router<AppState> {
         .route("/games/{game_id}", get(game_detail))
         .route("/games/{game_id}/file", get(download_file))
         .route("/games/{game_id}/chunks", get(file_chunks))
+        .route("/games/{game_id}/soundtrack", get(soundtrack))
         .route("/games/{game_id}/setup-reports", post(submit_setup_report))
         .route("/system-files", get(list_system_files))
         .route("/system-files/{system_file_id}", get(system_file_detail))
@@ -251,6 +253,44 @@ async fn recorded_files(pool: &sqlx::SqlitePool, game_id: &str) -> ApiResult<Vec
         blake3: file.blake3,
     })
     .collect())
+}
+
+/// The audio files of the build's first soundtrack folder, streamed with
+/// `/games/{id}/file`. Empty when the build has none.
+async fn soundtrack(
+    State(state): State<AppState>,
+    client: Client,
+    Path(game_id): Path<String>,
+    Query(query): Query<BuildQuery>,
+) -> ApiResult<Json<DepotSoundtrack>> {
+    let (build, _) = resolve_build(
+        &state.pool,
+        client.user_id,
+        &game_id,
+        query.build.as_deref(),
+    )
+    .await?;
+    let files = recorded_files(&state.pool, &build.id).await?;
+    let sizes: HashMap<&str, i64> = files
+        .iter()
+        .map(|file| (file.path.as_str(), file.size_bytes))
+        .collect();
+    let tracks = soundtrack::soundtrack_paths(sizes.keys().copied())
+        .into_iter()
+        .map(|path| {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+            DepotTrack {
+                path: path.to_owned(),
+                title: soundtrack::track_title(stem),
+                size_bytes: sizes.get(path).copied().unwrap_or(0),
+            }
+        })
+        .collect();
+    Ok(Json(DepotSoundtrack {
+        build_id: build.id,
+        tracks,
+    }))
 }
 
 #[derive(Debug, Deserialize)]

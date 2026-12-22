@@ -783,6 +783,50 @@ async fn a_ready_game_downloads_with_ranges_and_checksums() {
 }
 
 #[tokio::test]
+async fn a_game_soundtrack_lists_and_streams_its_tracks() {
+    let library = library().await;
+    let game_id = library.publish_pc_game().await;
+    let uri = format!("/api/v1/games/{game_id}/soundtrack");
+    let empty: patina_core::soundtrack::DepotSoundtrack =
+        body(library.depot.send(client_request(&uri, &library.key)).await).await;
+    assert!(empty.tracks.is_empty());
+
+    let storage = library.depot.state.config.storage_paths[0].clone();
+    let folder = storage.join("pc/native/Patina Quest/Soundtrack");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("02 - Boss.ogg"), [2_u8; 64]).unwrap();
+    std::fs::write(folder.join("01 - Title.ogg"), [1_u8; 32]).unwrap();
+    std::fs::write(folder.join("cover.jpg"), [0_u8; 8]).unwrap();
+    assert!(crate::library::scan(&library.depot.state).await);
+    crate::library::hash_pending(&library.depot.state).await;
+
+    let soundtrack: patina_core::soundtrack::DepotSoundtrack =
+        body(library.depot.send(client_request(&uri, &library.key)).await).await;
+    let titles: Vec<&str> = soundtrack
+        .tracks
+        .iter()
+        .map(|track| track.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Title", "Boss"]);
+    assert_eq!(soundtrack.tracks[0].path, "Soundtrack/01 - Title.ogg");
+    assert_eq!(soundtrack.tracks[0].size_bytes, 32);
+
+    let mut ranged = file_request(&game_id, &soundtrack.tracks[1].path, &library.key);
+    ranged
+        .headers_mut()
+        .insert(header::RANGE, "bytes=0-15".parse().unwrap());
+    let partial = library.depot.send(ranged).await;
+    assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(bytes_of(partial).await, [2_u8; 16]);
+
+    let without_key = Request::get(&uri).body(Body::empty()).unwrap();
+    assert_eq!(
+        library.depot.send(without_key).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
 async fn only_recorded_files_inside_the_game_are_served() {
     let library = library().await;
     let game_id = library.publish_pc_game().await;
@@ -850,7 +894,10 @@ async fn a_user_sees_only_the_games_they_were_given() {
     let games = library.client_games().await;
     assert_eq!(games.len(), 1);
     assert_eq!(games[0].id, demo);
-    for uri in [format!("/api/v1/games/{quest}")] {
+    for uri in [
+        format!("/api/v1/games/{quest}"),
+        format!("/api/v1/games/{quest}/soundtrack"),
+    ] {
         let response = library.depot.send(client_request(&uri, &library.key)).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
