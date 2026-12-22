@@ -91,6 +91,7 @@ windows-registry = "0.6.1"
 windows-sys = { version = "0.61.2", default-features = false }
 patina-inject = { path = "crates/inject" }
 patina-input = { path = "crates/input" }
+patina-system = { path = "crates/system" }
 # Draws the overlay inside games on Windows. 0.9.3 (2026-09-08).
 hudhook = { version = "0.9.3", default-features = false }
 # Marks the overlay window for gamescope's overlay layer (X11 property). Already in the tree.

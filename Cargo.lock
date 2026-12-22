@@ -4580,6 +4580,7 @@ dependencies = [
  "patina-recommend",
  "patina-saves",
  "patina-search",
+ "patina-system",
  "raw-window-handle",
  "rcgen",
  "reqwest",
@@ -4762,6 +4763,16 @@ version = "0.1.0"
 dependencies = [
  "tantivy",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "patina-system"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
