@@ -3,4 +3,8 @@
 /**
  * A mod as the active profile uses it.
  */
-export type InstalledMod = { id: number, name: string, version: string | null, source: "file" | "modio" | "nexus", size_bytes: number, file_count: number, is_enabled: boolean, };
+export type InstalledMod = { id: number, name: string, version: string | null, source: "file" | "modio" | "nexus", size_bytes: number, file_count: number, is_enabled: boolean, 
+/**
+ * Holds Switch cheats: off by default, never used in netplay.
+ */
+is_cheat: boolean, };

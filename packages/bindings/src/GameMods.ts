@@ -10,6 +10,10 @@ export type GameMods = { support: ModSupport, profiles: Array<ModProfile>,
  */
 mods: Array<InstalledMod>, conflicts: Array<ModConflict>, 
 /**
+ * Mods go through the emulator's mod folder.
+ */
+is_emulated: boolean, 
+/**
  * For Steam games: the launch option that applies the mods when Steam
  * starts the game.
  */
