@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE controller_layouts SET family = ?, title = ?, notes = ?, layout = ?, updated_at = ?\n         WHERE id = ? AND user_id = ? AND game_key = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "381077a64d98f3c4199d9a8176037882db78d655e62f9f47ddbb1ca753bf58b6"
+}

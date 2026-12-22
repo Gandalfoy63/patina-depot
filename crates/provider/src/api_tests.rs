@@ -5454,6 +5454,96 @@ mod emulator_data {
     }
 }
 
+mod controller_layouts {
+    use super::*;
+    use patina_core::controller::SharedLayout;
+
+    const URI: &str = "/api/v1/controller-layouts";
+
+    fn layout(title: &str) -> Value {
+        json!({
+            "game_key": "pc:hollow knight",
+            "family": "play_station",
+            "title": title,
+            "notes": "",
+            "layout": { "sets": [
+                { "name": "Play", "gyro": { "mode": "off", "sensitivity": 100, "hold": null, "is_inverted_y": false },
+                  "bindings": [{ "from": "back", "to": { "kind": "keys", "keys": ["escape"] } }] }
+            ] }
+        })
+    }
+
+    #[tokio::test]
+    async fn layouts_are_checked_shared_and_rated() {
+        let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+        let session = depot.sign_in().await;
+        let alex = new_key(&depot, &session, "alex").await.secret;
+        let sam = new_key(&depot, &session, "sam").await.secret;
+
+        let response = depot
+            .send(client_json(
+                Method::POST,
+                URI,
+                &alex,
+                Some(&layout("Menus on Select")),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let created: SharedLayout = body(response).await;
+
+        let mut unknown_key = layout("Bad");
+        unknown_key["layout"]["sets"][0]["bindings"][0]["to"]["keys"] = json!(["super"]);
+        let response = depot
+            .send(client_json(Method::POST, URI, &alex, Some(&unknown_key)))
+            .await;
+        assert_eq!(error_code(response).await, ApiErrorCode::InvalidInput);
+
+        let item = format!("{URI}/{}", created.id);
+        let rated: SharedLayout = body(
+            depot
+                .send(client_json(
+                    Method::PUT,
+                    &format!("{item}/rating"),
+                    &sam,
+                    Some(&json!({ "is_positive": false })),
+                ))
+                .await,
+        )
+        .await;
+        assert_eq!((rated.negative, rated.my_rating), (1, Some(false)));
+
+        let listed: Vec<SharedLayout> = body(
+            depot
+                .send(client_request(
+                    &format!("{URI}?game_key=pc%3Ahollow%20knight&family=play_station"),
+                    &sam,
+                ))
+                .await,
+        )
+        .await;
+        assert_eq!(listed.len(), 1);
+        let other_family: Vec<SharedLayout> = body(
+            depot
+                .send(client_request(
+                    &format!("{URI}?game_key=pc%3Ahollow%20knight&family=xbox"),
+                    &sam,
+                ))
+                .await,
+        )
+        .await;
+        assert!(other_family.is_empty());
+
+        let refused = depot
+            .send(client_json(Method::PUT, &item, &sam, Some(&layout("Mine"))))
+            .await;
+        assert_eq!(refused.status(), StatusCode::NOT_FOUND);
+        let removed = depot
+            .send(client_json(Method::DELETE, &item, &alex, None))
+            .await;
+        assert_eq!(removed.status(), StatusCode::NO_CONTENT);
+    }
+}
+
 mod performance {
     use super::*;
     use patina_core::performance::GamePerformance;

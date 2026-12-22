@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM controller_layout_ratings WHERE layout_id = ? AND user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "0941e380551a9bad01bd2ea2bbf3593095c31acd513727ca831154bdcb9c2431"
+}

@@ -3,6 +3,7 @@ pub mod challenges;
 pub mod chat;
 pub mod client;
 pub mod compat;
+pub mod controller_layouts;
 pub mod discord;
 pub mod emulator_data;
 pub mod feed;

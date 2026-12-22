@@ -1,0 +1,148 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.id AS \"id!\", l.user_id, u.display_name, l.game_key, l.family, l.title,\n                  l.notes, l.layout,\n                  (SELECT COUNT(*) FROM controller_layout_ratings r WHERE r.layout_id = l.id AND r.is_positive = 1) AS \"positive!: i64\",\n                  (SELECT COUNT(*) FROM controller_layout_ratings r WHERE r.layout_id = l.id AND r.is_positive = 0) AS \"negative!: i64\",\n                  (SELECT r.is_positive FROM controller_layout_ratings r WHERE r.layout_id = l.id AND r.user_id = ?1) AS \"my_rating: bool\",\n                  l.updated_at\n           FROM controller_layouts l JOIN users u ON u.id = l.user_id\n           WHERE l.id = ?2 AND u.disabled_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "controller_layouts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "controller_layouts",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "display_name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "game_key",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "controller_layouts",
+            "name": "game_key"
+          }
+        }
+      },
+      {
+        "name": "family",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "controller_layouts",
+            "name": "family"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "controller_layouts",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "notes",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "controller_layouts",
+            "name": "notes"
+          }
+        }
+      },
+      {
+        "name": "layout",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "controller_layouts",
+            "name": "layout"
+          }
+        }
+      },
+      {
+        "name": "positive!: i64",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "negative!: i64",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "my_rating: bool",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "controller_layout_ratings",
+            "name": "is_positive"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "controller_layouts",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "ea9ce2944c0bf39c6b8d19c2724afd9660a18bbe3a5334ee695d902309ebfa9a"
+}

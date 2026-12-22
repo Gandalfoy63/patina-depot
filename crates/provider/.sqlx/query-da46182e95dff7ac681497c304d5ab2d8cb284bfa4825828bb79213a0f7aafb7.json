@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO controller_layout_ratings (layout_id, user_id, is_positive, updated_at)\n                 VALUES (?, ?, ?, ?)\n                 ON CONFLICT (layout_id, user_id) DO UPDATE SET is_positive = excluded.is_positive,\n                     updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "da46182e95dff7ac681497c304d5ab2d8cb284bfa4825828bb79213a0f7aafb7"
+}
