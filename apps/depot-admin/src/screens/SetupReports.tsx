@@ -1,5 +1,5 @@
 import type { SetupReport } from "@patina/bindings/SetupReport";
-import { Button, EmptyState, ErrorState, Skeleton } from "@patina/ui";
+import { Button, EmptyState, ErrorState, MotionList, Skeleton } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ClipboardCheck, X } from "lucide-react";
 import { useI18n } from "../i18n/I18n";
@@ -35,11 +35,17 @@ export function SetupReports() {
           action={<Button onClick={() => void reports.refetch()}>{t("action-retry")}</Button>}
         />
       )}
-      {reports.isSuccess && reports.data.length === 0 && (
-        <EmptyState icon={ClipboardCheck} title={t("setup-reports-empty")} />
+      {reports.isSuccess && (
+        <MotionList
+          items={reports.data}
+          itemKey={(report) => report.id}
+          className="flex flex-col gap-6"
+          isStaggered
+          empty={<EmptyState icon={ClipboardCheck} title={t("setup-reports-empty")} />}
+        >
+          {(report) => <ReportCard report={report} />}
+        </MotionList>
       )}
-      {reports.isSuccess &&
-        reports.data.map((report) => <ReportCard key={report.id} report={report} />)}
     </>
   );
 }
@@ -48,10 +54,11 @@ function ReportCard({ report }: { report: SetupReport }) {
   const { t, locale } = useI18n();
   const errorMessage = useErrorMessage();
   const client = useQueryClient();
+  // Resolves once the list is up to date: the button stays busy until the card leaves.
   const refresh = () => {
-    void client.invalidateQueries({ queryKey: keys.setupReports });
     void client.invalidateQueries({ queryKey: keys.games });
     void client.invalidateQueries({ queryKey: keys.dashboard });
+    return client.invalidateQueries({ queryKey: keys.setupReports });
   };
   const accept = useMutation({
     mutationFn: () => api.acceptSetupReport(report.id),
@@ -113,7 +120,7 @@ function ReportCard({ report }: { report: SetupReport }) {
       </ol>
       <p className="text-fg-muted">{t("setup-report-accept-help")}</p>
       {failure && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {errorMessage(failure)}
         </p>
       )}

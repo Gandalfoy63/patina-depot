@@ -78,7 +78,7 @@ export function KeyQuotaDialog({
           )}
         </Field>
         {period !== NO_LIMIT && (
-          <Field label={t("quota-amount")}>
+          <Field label={t("quota-amount")} className="reveal-in">
             {(id) => (
               <Input
                 id={id}
@@ -91,7 +91,7 @@ export function KeyQuotaDialog({
           </Field>
         )}
         {save.isError && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="reveal-in text-danger">
             {errorMessage(save.error)}
           </p>
         )}

@@ -71,7 +71,7 @@ function SettingsForm({ current }: { current: DepotSettings }) {
           )}
         </Field>
         {current.access_mode !== current.running_access_mode && (
-          <p className="flex items-center gap-2 text-info">
+          <p className="reveal-in flex items-center gap-2 text-info">
             <Info size={16} aria-hidden />
             {t("access-mode-restart", { mode: t(`access-mode-${current.running_access_mode}`) })}
           </p>
@@ -82,10 +82,10 @@ function SettingsForm({ current }: { current: DepotSettings }) {
           {t("action-save")}
         </Button>
         {save.isSuccess && !isChanged && (
-          <span className="text-fg-muted">{t("settings-saved")}</span>
+          <span className="reveal-in text-fg-muted">{t("settings-saved")}</span>
         )}
         {save.isError && (
-          <span role="alert" className="text-danger">
+          <span role="alert" className="reveal-in text-danger">
             {errorMessage(save.error)}
           </span>
         )}
@@ -126,12 +126,12 @@ function AcquisitionPanel() {
         />
       )}
       {status.data && !status.data.is_enabled && (
-        <p className="text-fg-muted">{t("acquisition-off")}</p>
+        <p className="fade-in text-fg-muted">{t("acquisition-off")}</p>
       )}
       {status.data?.is_enabled && (
         <>
-          <p className="text-fg-muted">{t("acquisition-description")}</p>
-          <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+          <p className="fade-in text-fg-muted">{t("acquisition-description")}</p>
+          <ul className="fade-in flex flex-col divide-y divide-border rounded-md border border-border">
             {status.data.sources.map((source) => (
               <li
                 key={`${source.kind}-${source.name}`}

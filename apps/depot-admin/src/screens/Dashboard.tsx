@@ -1,5 +1,5 @@
 import type { HealthAlert } from "@patina/bindings/HealthAlert";
-import { Badge, Button, EmptyState, ErrorState, Skeleton } from "@patina/ui";
+import { Badge, Button, EmptyState, ErrorState, MotionList, Skeleton } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
@@ -105,7 +105,7 @@ export function Dashboard() {
     <>
       {header}
       {scan.isError && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {errorMessage(scan.error)}
         </p>
       )}
@@ -127,7 +127,7 @@ export function Dashboard() {
 
       <Panel title={t("panel-to-do")}>
         {todo.length === 0 ? (
-          <p className="flex items-center gap-2 text-fg-muted">
+          <p className="fade-in flex items-center gap-2 text-fg-muted">
             <CircleCheck size={16} className="text-success" aria-hidden />
             {t("pending-none")}
           </p>
@@ -267,7 +267,10 @@ function Stat({ label, value, detail }: { label: string; value: string; detail?:
   return (
     <div className="flex flex-col gap-1 rounded-lg border border-border bg-surface p-4">
       <span className="text-fg-muted">{label}</span>
-      <span className="text-xl font-semibold tabular-nums">{value}</span>
+      {/* A new key replays the entrance: a rescan's numbers rise into place. */}
+      <span key={value} className="swap-in text-xl font-semibold tabular-nums">
+        {value}
+      </span>
       {detail && <span className="text-fg-muted">{detail}</span>}
     </div>
   );
@@ -326,14 +329,19 @@ function Alerts({ alerts }: { alerts: HealthAlert[] }) {
           </Button>
         )}
       </div>
-      <ul className="flex flex-col gap-2">
-        {alerts.map((alert) => (
-          <li key={alert.id} className="flex items-start gap-2">
+      <MotionList
+        as="ul"
+        items={alerts}
+        itemKey={(alert) => alert.id}
+        className="flex flex-col gap-2"
+      >
+        {(alert) => (
+          <li className="flex items-start gap-2">
             <CircleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
             <span className="break-all">{alertText(alert, t)}</span>
           </li>
-        ))}
-      </ul>
+        )}
+      </MotionList>
     </section>
   );
 }

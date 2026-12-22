@@ -10,6 +10,7 @@ import {
   ErrorState,
   Field,
   Input,
+  MotionList,
   Progress,
   Select,
   Skeleton,
@@ -103,20 +104,17 @@ export function Imports() {
               {t("imports-inbox")}
             </h2>
             <p className="text-fg-muted">{t("imports-inbox-help")}</p>
-            {inbox.data.items.length === 0 ? (
-              <EmptyState icon={FileBox} title={t("imports-empty")} />
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {inbox.data.items.map((item) => (
-                  <InboxRow
-                    key={item.name}
-                    item={item}
-                    onImport={() => setChoosing(item)}
-                    onRemoved={focusInbox}
-                  />
-                ))}
-              </ul>
-            )}
+            <MotionList
+              as="ul"
+              items={inbox.data.items}
+              itemKey={(item) => item.name}
+              className="flex flex-col gap-2"
+              empty={<EmptyState icon={FileBox} title={t("imports-empty")} />}
+            >
+              {(item) => (
+                <InboxRow item={item} onImport={() => setChoosing(item)} onRemoved={focusInbox} />
+              )}
+            </MotionList>
           </section>
           {choosing && (
             <ImportDialog
@@ -215,39 +213,34 @@ function Uploads({ maxBytes }: { maxBytes: number }) {
           {t("action-upload")}
         </Button>
       </div>
-      {rows.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {rows.map((row) => (
-            <li
-              key={row.id}
-              className="flex items-center gap-4 rounded-md border border-border bg-surface px-4 py-3"
-            >
-              <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-semibold">{row.name}</span>
-                  <span className="ml-auto text-fg-muted tabular-nums">
-                    {formatBytes(row.sentBytes, locale)} / {formatBytes(row.totalBytes, locale)}
-                  </span>
-                </div>
-                {row.error ? (
-                  <p role="alert" className="flex items-center gap-2 text-danger">
-                    <CircleAlert size={16} aria-hidden />
-                    {errorMessage(row.error)}
-                  </p>
-                ) : (
-                  <Progress
-                    value={row.totalBytes === 0 ? 1 : row.sentBytes / row.totalBytes}
-                    label={t("imports-uploading", { name: row.name })}
-                  />
-                )}
+      <MotionList as="ul" items={rows} itemKey={(row) => row.id} className="flex flex-col gap-2">
+        {(row) => (
+          <li className="flex items-center gap-4 rounded-md border border-border bg-surface px-4 py-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <span className="truncate font-semibold">{row.name}</span>
+                <span className="ml-auto text-fg-muted tabular-nums">
+                  {formatBytes(row.sentBytes, locale)} / {formatBytes(row.totalBytes, locale)}
+                </span>
               </div>
-              <Button variant="ghost" icon={X} onClick={() => dismiss(row)}>
-                {row.error ? t("action-dismiss") : t("action-cancel")}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+              {row.error ? (
+                <p role="alert" className="reveal-in flex items-center gap-2 text-danger">
+                  <CircleAlert size={16} aria-hidden />
+                  {errorMessage(row.error)}
+                </p>
+              ) : (
+                <Progress
+                  value={row.totalBytes === 0 ? 1 : row.sentBytes / row.totalBytes}
+                  label={t("imports-uploading", { name: row.name })}
+                />
+              )}
+            </div>
+            <Button variant="ghost" icon={X} onClick={() => dismiss(row)}>
+              {row.error ? t("action-dismiss") : t("action-cancel")}
+            </Button>
+          </li>
+        )}
+      </MotionList>
     </section>
   );
 }
@@ -267,9 +260,10 @@ function InboxRow({
   const remove = useMutation({
     mutationFn: () => api.deleteImport(item.name),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: keys.imports });
       void client.invalidateQueries({ queryKey: keys.dashboard });
       onRemoved();
+      // Busy until the inbox is up to date and the row leaves.
+      return client.invalidateQueries({ queryKey: keys.imports });
     },
   });
   const Icon = item.is_folder ? Folder : item.is_archive ? Archive : FileBox;
@@ -302,7 +296,11 @@ function InboxRow({
           </span>
         </div>
         {isImporting ? (
-          <Badge tone="info" icon={LoaderCircle}>
+          <Badge
+            tone="info"
+            className="land-in"
+            leading={<LoaderCircle size={12} className="animate-spin" aria-hidden />}
+          >
             {t("imports-importing-badge")}
           </Badge>
         ) : (
@@ -313,7 +311,7 @@ function InboxRow({
               </Badge>
             )}
             {item.state.kind === "failed" && (
-              <Badge tone="danger" icon={CircleAlert}>
+              <Badge tone="danger" icon={CircleAlert} className="land-in">
                 {t("imports-failed-badge")}
               </Badge>
             )}
@@ -332,12 +330,12 @@ function InboxRow({
         )}
       </div>
       {item.state.kind === "failed" && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {locale === "en" ? item.state.reason : t("imports-failed")}
         </p>
       )}
       {remove.error && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {errorMessage(remove.error)}
         </p>
       )}
@@ -461,7 +459,7 @@ function ImportDialog({
           )}
         </Field>
         {systemKind ? (
-          <p className="text-fg-muted">{t("imports-system-help")}</p>
+          <p className="reveal-in text-fg-muted">{t("imports-system-help")}</p>
         ) : (
           <>
             <Field label={t("field-title")}>
@@ -488,7 +486,11 @@ function ImportDialog({
               )}
             </Field>
             {formats.length > 1 && (
-              <Field label={t("field-format")} description={t("field-format-help")}>
+              <Field
+                className="reveal-in"
+                label={t("field-format")}
+                description={t("field-format-help")}
+              >
                 {(id) => (
                   <Select id={id} options={formatOptions} value={format} onChange={setFormat} />
                 )}
@@ -507,7 +509,7 @@ function ImportDialog({
           </>
         )}
         {start.error && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="reveal-in text-danger">
             {errorMessage(start.error)}
           </p>
         )}

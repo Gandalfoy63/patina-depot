@@ -3,8 +3,22 @@ import type { DepotUser } from "@patina/bindings/DepotUser";
 import type { DiscordAccessRequest } from "@patina/bindings/DiscordAccessRequest";
 import type { DiscordBotSettings } from "@patina/bindings/DiscordBotSettings";
 import type { DiscordBotStatus } from "@patina/bindings/DiscordBotStatus";
-import { Button, EmptyState, ErrorState, Field, Input, Select, Skeleton } from "@patina/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  MotionList,
+  Select,
+  Skeleton,
+} from "@patina/ui";
+import {
+  type UseMutationResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Check, CircleCheck, LogIn, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../i18n/I18n";
@@ -59,13 +73,15 @@ export function DiscordAccess() {
               <p className="text-fg-muted">{t("discord-not-configured")}</p>
             )}
           </section>
-          {discord.data.requests.length === 0 ? (
-            <EmptyState icon={LogIn} title={t("discord-requests-empty")} />
-          ) : (
-            discord.data.requests.map((request) => (
-              <RequestCard key={request.id} request={request} users={users.data} />
-            ))
-          )}
+          <MotionList
+            items={discord.data.requests}
+            itemKey={(request) => request.id}
+            className="flex flex-col gap-6"
+            isStaggered
+            empty={<EmptyState icon={LogIn} title={t("discord-requests-empty")} />}
+          >
+            {(request) => <RequestCard request={request} users={users.data} />}
+          </MotionList>
         </>
       )}
       <BotSection />
@@ -85,7 +101,14 @@ const CHANNELS = [
 function BotSection() {
   const { t } = useI18n();
   const errorMessage = useErrorMessage();
+  const client = useQueryClient();
   const bot = useQuery({ queryKey: keys.discordBot, queryFn: api.discordBot });
+  // Here and not in the form, which starts over with the saved settings: its
+  // confirmation would go with it after a blink.
+  const save = useMutation({
+    mutationFn: api.updateDiscordBot,
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.discordBot }),
+  });
   return (
     <section
       aria-labelledby="discord-bot"
@@ -106,30 +129,33 @@ function BotSection() {
         />
       )}
       {bot.isSuccess && !bot.data.is_configured && (
-        <p className="text-fg-muted">{t("discord-bot-not-configured")}</p>
+        <p className="fade-in text-fg-muted">{t("discord-bot-not-configured")}</p>
       )}
       {bot.isSuccess && bot.data.is_configured && (
-        <BotForm key={JSON.stringify(bot.data.settings)} status={bot.data} />
+        <BotForm key={JSON.stringify(bot.data.settings)} status={bot.data} save={save} />
       )}
     </section>
   );
 }
 
-function BotForm({ status }: { status: DiscordBotStatus }) {
+function BotForm({
+  status,
+  save,
+}: {
+  status: DiscordBotStatus;
+  save: UseMutationResult<void, Error, DiscordBotSettings>;
+}) {
   const { t } = useI18n();
   const errorMessage = useErrorMessage();
-  const client = useQueryClient();
   const [settings, setSettings] = useState<DiscordBotSettings>(status.settings);
-  const save = useMutation({
-    mutationFn: () => api.updateDiscordBot(settings),
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.discordBot }),
-  });
+  // The confirmation goes as soon as the form says something else than what is saved.
+  const isEdited = JSON.stringify(settings) !== JSON.stringify(status.settings);
   return (
     <form
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate();
+        save.mutate(settings);
       }}
     >
       <p className="flex items-center gap-2" role="status">
@@ -175,14 +201,14 @@ function BotForm({ status }: { status: DiscordBotStatus }) {
       <Button type="submit" variant="secondary" isLoading={save.isPending} className="self-start">
         {t("action-save")}
       </Button>
-      {save.isSuccess && (
-        <p role="status" className="flex items-center gap-2">
+      {save.isSuccess && !isEdited && (
+        <p role="status" className="reveal-in icon-land flex items-center gap-2">
           <CircleCheck size={16} className="text-success" aria-hidden />
           {t("discord-bot-saved")}
         </p>
       )}
       {save.isError && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {errorMessage(save.error)}
         </p>
       )}
@@ -197,9 +223,10 @@ function RequestCard({ request, users }: { request: DiscordAccessRequest; users:
   const [person, setPerson] = useState(NEW_PERSON);
   const [username, setUsername] = useState("");
   const refresh = () => {
-    void client.invalidateQueries({ queryKey: keys.discord });
     void client.invalidateQueries({ queryKey: keys.users });
     void client.invalidateQueries({ queryKey: keys.dashboard });
+    // Busy until the list is up to date and the card leaves.
+    return client.invalidateQueries({ queryKey: keys.discord });
   };
   const approve = useMutation({
     mutationFn: () =>
@@ -237,7 +264,7 @@ function RequestCard({ request, users }: { request: DiscordAccessRequest; users:
           {(id) => <Select id={id} options={options} value={person} onChange={setPerson} />}
         </Field>
         {person === NEW_PERSON && (
-          <Field label={t("field-username")}>
+          <Field label={t("field-username")} className="reveal-in">
             {(id) => (
               <Input
                 id={id}
@@ -269,7 +296,7 @@ function RequestCard({ request, users }: { request: DiscordAccessRequest; users:
         </Button>
       </div>
       {failure && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {errorMessage(failure)}
         </p>
       )}

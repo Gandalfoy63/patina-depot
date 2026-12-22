@@ -10,6 +10,7 @@ import {
   ErrorState,
   Field,
   Input,
+  MotionList,
   Select,
   Skeleton,
   Tabs,
@@ -118,16 +119,23 @@ export function Games() {
         <EmptyState icon={Search} title={t("games-no-match")} />
       )}
       {visible.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
-          {visible.map((game) => (
+        // A new list per filter, which rises in; typing only narrows it, in place.
+        <MotionList
+          key={filter}
+          as="ul"
+          items={visible}
+          itemKey={(game) => game.id}
+          scope={needle}
+          className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface"
+        >
+          {(game) => (
             <GameRow
-              key={game.id}
               game={game}
               onEdit={() => setEditingId(game.id)}
               onDelete={() => setDeletingId(game.id)}
             />
-          ))}
-        </ul>
+          )}
+        </MotionList>
       )}
       {editing && <GameEditor key={editing.id} game={editing} onClose={() => setEditingId(null)} />}
       {deleting && <DeleteBuildDialog game={deleting} onClose={() => setDeletingId(null)} />}
@@ -162,7 +170,7 @@ function SystemFiles() {
         <EmptyState icon={Cpu} title={t("system-files-empty")} />
       )}
       {files.isSuccess && files.data.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+        <ul className="fade-in flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
           {files.data.map((file) => (
             <SystemFileRow key={file.id} file={file} />
           ))}
@@ -297,7 +305,7 @@ function DeleteBuildDialog({ game, onClose }: { game: AdminGame; onClose: () => 
       <p>{t("delete-build-description")}</p>
       <p className="mt-2 truncate font-mono text-fg-subtle text-xs">{game.location}</p>
       {remove.isError && (
-        <p role="alert" className="mt-4 text-danger">
+        <p role="alert" className="reveal-in mt-4 text-danger">
           {errorMessage(remove.error)}
         </p>
       )}
@@ -440,13 +448,13 @@ function GameEditor({ game, onClose }: { game: AdminGame; onClose: () => void })
                   </Button>
                 </>
               ) : (
-                <p className="text-fg-muted">{t("setup-none")}</p>
+                <p className="fade-in text-fg-muted">{t("setup-none")}</p>
               )}
             </div>
           </>
         )}
         {(save.isError || clearSetup.isError) && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="reveal-in text-danger">
             {errorMessage(save.error ?? clearSetup.error)}
           </p>
         )}
@@ -476,9 +484,9 @@ function ExecutablePicker({
 }: ExecutablePickerProps) {
   const { t } = useI18n();
   if (isLoading) return <Skeleton className="h-10" />;
-  if (error) return <p className="text-danger">{error}</p>;
+  if (error) return <p className="fade-in text-danger">{error}</p>;
   if (!candidates || candidates.length === 0) {
-    return <p className="text-fg-muted">{t("executables-none")}</p>;
+    return <p className="fade-in text-fg-muted">{t("executables-none")}</p>;
   }
   const options = [
     { value: "", label: t("executable-unset") },
@@ -497,5 +505,5 @@ function ExecutablePicker({
   if (value && !candidates.some((candidate) => candidate.path === value)) {
     options.push({ value, label: value });
   }
-  return <Select id={id} options={options} value={value} onChange={onChange} />;
+  return <Select className="fade-in" id={id} options={options} value={value} onChange={onChange} />;
 }

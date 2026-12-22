@@ -10,6 +10,7 @@ import {
   ErrorState,
   Field,
   Input,
+  MotionList,
   QrCode,
   Skeleton,
   Switch,
@@ -17,6 +18,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
+  Check,
   Copy,
   Gauge,
   KeyRound,
@@ -88,7 +90,16 @@ export function Users() {
           }
         />
       )}
-      {users.isSuccess && users.data.map((user) => <UserCard key={user.id} user={user} />)}
+      {users.isSuccess && (
+        <MotionList
+          items={users.data}
+          itemKey={(user) => user.id}
+          className="flex flex-col gap-6"
+          isStaggered
+        >
+          {(user) => <UserCard user={user} />}
+        </MotionList>
+      )}
       {isAdding && <AddUserDialog onClose={() => setIsAdding(false)} />}
     </>
   );
@@ -156,7 +167,7 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
           )}
         </Field>
         {create.isError && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="reveal-in text-danger">
             {errorMessage(create.error)}
           </p>
         )}
@@ -222,7 +233,7 @@ function UserCard({ user }: { user: DepotUser }) {
           </p>
         </div>
         {user.is_disabled && (
-          <Badge tone="danger" icon={Ban}>
+          <Badge tone="danger" icon={Ban} className="land-in">
             {t("user-disabled")}
           </Badge>
         )}
@@ -253,11 +264,16 @@ function UserCard({ user }: { user: DepotUser }) {
           </span>
         </div>
         {user.chat_muted_until ? (
-          <Button size="sm" isLoading={mute.isPending} onClick={() => mute.mutate(0)}>
+          <Button
+            size="sm"
+            className="fade-in"
+            isLoading={mute.isPending}
+            onClick={() => mute.mutate(0)}
+          >
             {t("action-unmute")}
           </Button>
         ) : (
-          <div className="flex gap-2">
+          <div className="fade-in flex gap-2">
             {MUTE_HOURS.map((hours) => (
               <Button
                 key={hours}
@@ -296,54 +312,56 @@ function UserCard({ user }: { user: DepotUser }) {
             {t("action-create-key")}
           </Button>
         </div>
-        {activeKeys.length === 0 ? (
-          <p className="text-fg-muted">{t("keys-empty")}</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-            {activeKeys.map((key) => (
-              <li key={key.id} className="flex items-center gap-4 px-4 py-2">
-                <KeyRound size={16} className="text-fg-muted" aria-hidden />
-                <span className="flex-1 truncate">{key.label}</span>
-                <span className="text-fg-muted">
-                  {key.last_seen_at
-                    ? t("key-last-seen", { date: formatDate(key.last_seen_at, locale) })
-                    : t("key-never-used")}
-                </span>
-                <span className="text-fg-muted tabular-nums">
-                  {key.quota
-                    ? t(`key-quota-${key.quota.period}`, {
-                        used: formatBytes(key.used_bytes, locale),
-                        total: formatBytes(key.quota.bytes, locale),
-                      })
-                    : t("key-usage-month", { used: formatBytes(key.used_bytes, locale) })}
-                </span>
-                <Button size="sm" variant="ghost" icon={Gauge} onClick={() => setQuotaKey(key)}>
-                  {t("action-set-quota")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={key.can_chat ? MessageSquareOff : MessageSquare}
-                  isLoading={keyChat.isPending && keyChat.variables?.keyId === key.id}
-                  onClick={() => keyChat.mutate({ keyId: key.id, canChat: !key.can_chat })}
-                >
-                  {key.can_chat ? t("action-turn-chat-off") : t("action-turn-chat-on")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  isLoading={revoke.isPending && revoke.variables === key.id}
-                  onClick={() => revoke.mutate(key.id)}
-                >
-                  {t("action-revoke")}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <MotionList
+          as="ul"
+          items={activeKeys}
+          itemKey={(key) => key.id}
+          className="flex flex-col divide-y divide-border rounded-md border border-border"
+          empty={<p className="fade-in text-fg-muted">{t("keys-empty")}</p>}
+        >
+          {(key) => (
+            <li className="flex items-center gap-4 px-4 py-2">
+              <KeyRound size={16} className="text-fg-muted" aria-hidden />
+              <span className="flex-1 truncate">{key.label}</span>
+              <span className="text-fg-muted">
+                {key.last_seen_at
+                  ? t("key-last-seen", { date: formatDate(key.last_seen_at, locale) })
+                  : t("key-never-used")}
+              </span>
+              <span className="text-fg-muted tabular-nums">
+                {key.quota
+                  ? t(`key-quota-${key.quota.period}`, {
+                      used: formatBytes(key.used_bytes, locale),
+                      total: formatBytes(key.quota.bytes, locale),
+                    })
+                  : t("key-usage-month", { used: formatBytes(key.used_bytes, locale) })}
+              </span>
+              <Button size="sm" variant="ghost" icon={Gauge} onClick={() => setQuotaKey(key)}>
+                {t("action-set-quota")}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={key.can_chat ? MessageSquareOff : MessageSquare}
+                isLoading={keyChat.isPending && keyChat.variables?.keyId === key.id}
+                onClick={() => keyChat.mutate({ keyId: key.id, canChat: !key.can_chat })}
+              >
+                {key.can_chat ? t("action-turn-chat-off") : t("action-turn-chat-on")}
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                isLoading={revoke.isPending && revoke.variables === key.id}
+                onClick={() => revoke.mutate(key.id)}
+              >
+                {t("action-revoke")}
+              </Button>
+            </li>
+          )}
+        </MotionList>
       </div>
       {failure && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {errorMessage(failure)}
         </p>
       )}
@@ -413,7 +431,12 @@ function CreateKeyDialog({ user, onClose }: { user: DepotUser; onClose: () => vo
                   className="font-mono text-xs"
                   onFocus={(event) => event.target.select()}
                 />
-                <Button icon={Copy} onClick={() => void copy()}>
+                {/* Wide enough for both labels, so the field beside it does not move. */}
+                <Button
+                  icon={isCopied ? Check : Copy}
+                  className={isCopied ? "icon-land min-w-28" : "min-w-28"}
+                  onClick={() => void copy()}
+                >
                   {isCopied ? t("action-copied") : t("action-copy")}
                 </Button>
               </div>
@@ -469,7 +492,7 @@ function CreateKeyDialog({ user, onClose }: { user: DepotUser; onClose: () => vo
           )}
         </Field>
         {create.isError && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="reveal-in text-danger">
             {errorMessage(create.error)}
           </p>
         )}
@@ -527,12 +550,14 @@ function AccessDialog({ user, onClose }: { user: DepotUser; onClose: () => void 
           onChange={setCanSeeAll}
         />
         {!canSeeAll && games.isPending && <Skeleton className="h-40" />}
-        {!canSeeAll && games.isError && <p className="text-danger">{errorMessage(games.error)}</p>}
+        {!canSeeAll && games.isError && (
+          <p className="fade-in text-danger">{errorMessage(games.error)}</p>
+        )}
         {!canSeeAll && games.isSuccess && games.data.length === 0 && (
-          <p className="text-fg-muted">{t("games-empty")}</p>
+          <p className="fade-in text-fg-muted">{t("games-empty")}</p>
         )}
         {!canSeeAll && games.isSuccess && games.data.length > 0 && (
-          <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
+          <ul className="fade-in flex max-h-80 flex-col gap-2 overflow-y-auto">
             {/* Access is per game: one entry for all of a game's builds. */}
             {games.data
               .filter((game) => game.is_current_build)
@@ -549,7 +574,7 @@ function AccessDialog({ user, onClose }: { user: DepotUser; onClose: () => void 
           </ul>
         )}
         {save.isError && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="reveal-in text-danger">
             {errorMessage(save.error)}
           </p>
         )}
@@ -593,7 +618,7 @@ function DeleteUserDialog({ user, onClose }: { user: DepotUser; onClose: () => v
     >
       <p>{t("delete-user-description")}</p>
       {remove.isError && (
-        <p role="alert" className="mt-4 text-danger">
+        <p role="alert" className="reveal-in mt-4 text-danger">
           {errorMessage(remove.error)}
         </p>
       )}

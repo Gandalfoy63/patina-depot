@@ -1,4 +1,4 @@
-import { Button, cx, DepotLogo } from "@patina/ui";
+import { Button, CountBadge, cx, DepotLogo, SelectionMark } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ClipboardCheck,
@@ -78,32 +78,40 @@ export function Shell({ username }: { username: string }) {
     <div className="grid h-full grid-cols-[16rem_1fr]">
       <nav
         aria-label={t("nav-label")}
-        className="flex flex-col gap-1 border-r border-border bg-surface p-3"
+        className="fade-in flex flex-col border-r border-border bg-surface p-3"
       >
         <div className="mb-4 px-2 py-2">
           <DepotLogo size={32} />
         </div>
-        {sections.map(({ to, label, icon: Icon, count }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === "/"}
-            className={({ isActive }) =>
-              cx(
-                "flex h-10 items-center gap-3 rounded-md px-3 font-semibold outline-none transition-colors duration-(--duration-fast) ease-standard focus-visible:ring-2 focus-visible:ring-accent",
-                isActive ? "bg-surface-hover text-fg" : "text-fg-muted hover:bg-surface-hover",
-              )
-            }
-          >
-            <Icon size={18} aria-hidden />
-            <span className="flex-1">{label}</span>
-            {count ? (
-              <span className="rounded-sm bg-accent px-1.5 text-xs text-on-accent tabular-nums">
-                {count}
-              </span>
-            ) : null}
-          </NavLink>
-        ))}
+        <div data-selection-track className="relative isolate flex flex-col gap-1">
+          {sections.map(({ to, label, icon: Icon, count }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === "/"}
+              className={({ isActive }) =>
+                cx(
+                  "relative flex h-10 items-center gap-3 rounded-md px-3 font-semibold outline-none transition-colors duration-(--duration-fast) ease-standard focus-visible:ring-2 focus-visible:ring-accent",
+                  isActive ? "text-fg" : "text-fg-muted hover:bg-surface-hover",
+                )
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <SelectionMark className="inset-0 -z-10 rounded-md bg-surface-hover" />
+                  )}
+                  <Icon size={18} aria-hidden />
+                  <span className="flex-1">{label}</span>
+                  <CountBadge
+                    count={count ?? 0}
+                    className="rounded-sm bg-accent px-1.5 text-xs text-on-accent tabular-nums"
+                  />
+                </>
+              )}
+            </NavLink>
+          ))}
+        </div>
         <div className="mt-auto flex flex-col gap-2 border-t border-border pt-3">
           <p className="truncate px-3 text-fg-muted">{t("signed-in-as", { username })}</p>
           <Button
@@ -117,8 +125,8 @@ export function Shell({ username }: { username: string }) {
           </Button>
         </div>
       </nav>
-      <main className="min-w-0 overflow-y-auto">
-        <div data-page className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
+      <main data-page className="min-w-0 overflow-y-auto">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
           <Outlet />
         </div>
       </main>

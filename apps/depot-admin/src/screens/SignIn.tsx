@@ -45,7 +45,7 @@ export function SignIn({ error }: { error: Error | null }) {
   };
 
   return (
-    <main className="flex h-full items-center justify-center p-6">
+    <main className="list-in flex h-full items-center justify-center p-6">
       <form
         onSubmit={submit}
         className="flex w-full max-w-sm flex-col gap-6 rounded-lg border border-border bg-surface p-8"
@@ -80,7 +80,7 @@ export function SignIn({ error }: { error: Error | null }) {
           )}
         </Field>
         {signIn.isError && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="reveal-in text-danger">
             {signIn.error instanceof ApiError && signIn.error.code === "unauthorized"
               ? t("sign-in-refused")
               : errorMessage(signIn.error)}

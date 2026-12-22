@@ -9,6 +9,7 @@ import {
   ErrorState,
   Field,
   Input,
+  MotionList,
   Progress,
   Select,
   Skeleton,
@@ -100,21 +101,35 @@ export function Requests() {
           description={t("requests-empty-help")}
         />
       )}
-      {sections.map((section) => (
-        <section key={section.title} className="flex flex-col gap-3">
-          <h2 className="font-semibold text-fg-muted">{section.title}</h2>
-          {section.items.map((request) => (
-            <RequestCard
-              key={request.id}
-              request={request}
-              onFulfil={() => setFulfilling(request)}
-              onDecline={() => setDeclining(request)}
-              canSearch={canSearch}
-              onBrowse={() => setBrowsing(request)}
-            />
-          ))}
-        </section>
-      ))}
+      {requests.data && (
+        <MotionList
+          items={sections}
+          itemKey={(section) => section.title}
+          className="flex flex-col gap-6"
+          isStaggered
+        >
+          {(section) => (
+            <section className="flex flex-col gap-3">
+              <h2 className="font-semibold text-fg-muted">{section.title}</h2>
+              <MotionList
+                items={section.items}
+                itemKey={(request) => request.id}
+                className="flex flex-col gap-3"
+              >
+                {(request) => (
+                  <RequestCard
+                    request={request}
+                    onFulfil={() => setFulfilling(request)}
+                    onDecline={() => setDeclining(request)}
+                    canSearch={canSearch}
+                    onBrowse={() => setBrowsing(request)}
+                  />
+                )}
+              </MotionList>
+            </section>
+          )}
+        </MotionList>
+      )}
       {fulfilling && <FulfilDialog request={fulfilling} onClose={() => setFulfilling(null)} />}
       {declining && <DeclineDialog request={declining} onClose={() => setDeclining(null)} />}
       {browsing && <ReleasesDialog request={browsing} onClose={() => setBrowsing(null)} />}
@@ -124,10 +139,12 @@ export function Requests() {
 
 function useRefreshRequests() {
   const client = useQueryClient();
+  // Resolves once the list is up to date, so a card's button stays busy until
+  // the card leaves instead of coming back for a moment.
   return () => {
-    void client.invalidateQueries({ queryKey: keys.requests });
     void client.invalidateQueries({ queryKey: keys.dashboard });
     void client.invalidateQueries({ queryKey: keys.users });
+    return client.invalidateQueries({ queryKey: keys.requests });
   };
 }
 
@@ -177,7 +194,7 @@ function RequestCard({
             {request.catalog_key ? ` · ${request.catalog_key}` : ""}
           </p>
         </div>
-        <StatusBadge status={request.status} />
+        <StatusBadge key={request.status} status={request.status} />
         {isOpen(request.status) && (
           <>
             <Button variant="ghost" icon={X} disabled={approve.isPending} onClick={onDecline}>
@@ -245,7 +262,7 @@ function RequestCard({
         <p className="text-fg-muted">{t("request-reason", { reason: request.decline_reason })}</p>
       )}
       {failure && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {errorMessage(failure)}
         </p>
       )}
@@ -257,16 +274,20 @@ function StatusBadge({ status }: { status: RequestStatus }) {
   const { t } = useI18n();
   if (status === "ready") {
     return (
-      <Badge tone="success" icon={CircleCheck}>
+      <Badge tone="success" icon={CircleCheck} className="land-in">
         {t("request-status-ready")}
       </Badge>
     );
   }
   if (status === "declined" || status === "cancelled") {
-    return <Badge icon={CircleX}>{t(`request-status-${status}`)}</Badge>;
+    return (
+      <Badge icon={CircleX} className="land-in">
+        {t(`request-status-${status}`)}
+      </Badge>
+    );
   }
   return (
-    <Badge tone={status === "requested" ? "warning" : "info"}>
+    <Badge tone={status === "requested" ? "warning" : "info"} className="land-in">
       {t(`request-status-${status}`)}
     </Badge>
   );
@@ -298,7 +319,7 @@ function FulfilDialog({ request, onClose }: { request: AdminRequest; onClose: ()
   const fulfil = useMutation({
     mutationFn: () => api.fulfilRequest(request.id, isGame ? chosen : null),
     onSuccess: () => {
-      refresh();
+      void refresh();
       onClose();
     },
   });
@@ -328,12 +349,14 @@ function FulfilDialog({ request, onClose }: { request: AdminRequest; onClose: ()
       <div className="flex flex-col gap-4">
         <p>{isGame ? t("fulfil-help-game") : t("fulfil-help-system")}</p>
         {isGame && games.isPending && <Skeleton className="h-10" />}
-        {isGame && games.isError && <p className="text-danger">{errorMessage(games.error)}</p>}
+        {isGame && games.isError && (
+          <p className="fade-in text-danger">{errorMessage(games.error)}</p>
+        )}
         {isGame && games.isSuccess && candidates.length === 0 && (
           <p className="text-fg-muted">{t("fulfil-no-games")}</p>
         )}
         {isGame && candidates.length > 0 && (
-          <Field label={t("fulfil-game")}>
+          <Field label={t("fulfil-game")} className="fade-in">
             {(id) => (
               <Select
                 id={id}
@@ -352,7 +375,7 @@ function FulfilDialog({ request, onClose }: { request: AdminRequest; onClose: ()
           </Field>
         )}
         {fulfil.isError && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="reveal-in text-danger">
             {errorMessage(fulfil.error)}
           </p>
         )}
@@ -369,7 +392,7 @@ function DeclineDialog({ request, onClose }: { request: AdminRequest; onClose: (
   const decline = useMutation({
     mutationFn: () => api.declineRequest(request.id, reason.trim() || null),
     onSuccess: () => {
-      refresh();
+      void refresh();
       onClose();
     },
   });
@@ -409,7 +432,7 @@ function DeclineDialog({ request, onClose }: { request: AdminRequest; onClose: (
           )}
         </Field>
         {decline.isError && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="reveal-in text-danger">
             {errorMessage(decline.error)}
           </p>
         )}
@@ -478,7 +501,7 @@ function ReleaseRow({
         </div>
       )}
       {grab.isError && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {errorMessage(grab.error)}
         </p>
       )}
@@ -526,7 +549,7 @@ function ReleasesDialog({ request, onClose }: { request: AdminRequest; onClose: 
         />
       )}
       {releases.data && releases.data.length > 0 && (
-        <ul className="flex max-h-[60vh] flex-col divide-y divide-border overflow-y-auto rounded-md border border-border">
+        <ul className="fade-in flex max-h-[60vh] flex-col divide-y divide-border overflow-y-auto rounded-md border border-border">
           {releases.data.map((release) => (
             <ReleaseRow
               key={release.id}
@@ -534,7 +557,7 @@ function ReleasesDialog({ request, onClose }: { request: AdminRequest; onClose: 
               request={request}
               canGrab={canGrab}
               onGrabbed={() => {
-                refresh();
+                void refresh();
                 onClose();
               }}
             />

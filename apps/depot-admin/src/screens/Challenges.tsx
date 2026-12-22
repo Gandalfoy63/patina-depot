@@ -1,6 +1,15 @@
 import type { ChallengeGoal } from "@patina/bindings/ChallengeGoal";
 import type { DepotChallenge } from "@patina/bindings/DepotChallenge";
-import { Button, EmptyState, ErrorState, Field, Input, Select, Skeleton } from "@patina/ui";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  MotionList,
+  Select,
+  Skeleton,
+} from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Flag, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -44,13 +53,17 @@ export function Challenges() {
           action={<Button onClick={() => void challenges.refetch()}>{t("action-retry")}</Button>}
         />
       )}
-      {challenges.isSuccess && challenges.data.length === 0 && (
-        <EmptyState icon={Flag} title={t("challenges-empty")} />
+      {challenges.isSuccess && (
+        <MotionList
+          items={challenges.data}
+          itemKey={(challenge) => challenge.id}
+          className="flex flex-col gap-6"
+          isStaggered
+          empty={<EmptyState icon={Flag} title={t("challenges-empty")} />}
+        >
+          {(challenge) => <ChallengeRow challenge={challenge} />}
+        </MotionList>
       )}
-      {challenges.isSuccess &&
-        challenges.data.map((challenge) => (
-          <ChallengeRow key={challenge.id} challenge={challenge} />
-        ))}
     </>
   );
 }
@@ -86,7 +99,7 @@ function ChallengeRow({ challenge }: { challenge: DepotChallenge }) {
           })}
         </p>
         {remove.isError && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="reveal-in text-danger">
             {errorMessage(remove.error)}
           </p>
         )}
@@ -198,12 +211,12 @@ function NewChallengeForm() {
         </Field>
       </div>
       {games.isError && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {errorMessage(games.error)}
         </p>
       )}
       {create.isError && (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="reveal-in text-danger">
           {errorMessage(create.error)}
         </p>
       )}
