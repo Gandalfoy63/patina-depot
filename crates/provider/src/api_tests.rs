@@ -63,6 +63,7 @@ impl Depot {
             shared_upload_bytes: None,
             screenscraper: None,
             wake_on_lan: None,
+            itad: None,
         };
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
@@ -5959,6 +5960,177 @@ mod scans {
                 "/api/v1/scans?platform=pc&rom_crc32=2d206bf7&size_bytes=1&file_name=a",
                 &key,
             ))
+            .await;
+        assert_eq!(bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}
+
+mod prices {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::extract::Query;
+    use axum::http::HeaderMap;
+    use axum::routing::{get, post};
+    use patina_core::prices::PriceHistory;
+
+    use super::*;
+    use crate::config::{ItadConfig, Secret};
+
+    const GAME_ID: &str = "018d937f-07fc-72ed-8517-d8e24cb1eb22";
+    const LOOKUP: &str = "/api/v1/prices?steam_app_id=236850&country=FR";
+
+    fn has_key(headers: &HeaderMap) -> bool {
+        headers
+            .get("ITAD-API-Key")
+            .is_some_and(|value| value == "fake-itad-key")
+    }
+
+    /// IsThereAnyDeal's lookup, history and history low, counting lookups.
+    async fn fake_itad(lookups: Arc<AtomicUsize>) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new()
+            .route(
+                "/games/lookup/v1",
+                get(
+                    move |headers: HeaderMap, Query(query): Query<HashMap<String, String>>| {
+                        let lookups = lookups.clone();
+                        async move {
+                            lookups.fetch_add(1, Ordering::SeqCst);
+                            assert!(has_key(&headers));
+                            assert!(!query.contains_key("key"), "the key stays out of URLs");
+                            if query.get("appid").map(String::as_str) != Some("236850") {
+                                return axum::Json(json!({ "found": false }));
+                            }
+                            axum::Json(json!({ "found": true, "game": {
+                                "id": GAME_ID, "slug": "europa-universalis-iv",
+                                "title": "Europa Universalis IV", "type": "game",
+                                "mature": false, "assets": {} } }))
+                        }
+                    },
+                ),
+            )
+            .route(
+                "/games/history/v2",
+                get(
+                    |headers: HeaderMap, Query(query): Query<HashMap<String, String>>| async move {
+                        assert!(has_key(&headers));
+                        assert_eq!(query["id"], GAME_ID);
+                        assert_eq!(query["country"], "FR");
+                        assert!(query.contains_key("since"));
+                        axum::Json(json!([
+                            { "timestamp": "2022-12-27T11:21:08+01:00",
+                              "shop": { "id": 61, "name": "Steam" },
+                              "deal": { "price": { "amount": 9.99, "amountInt": 999, "currency": "EUR" },
+                                        "regular": { "amount": 39.99, "amountInt": 3999, "currency": "EUR" },
+                                        "cut": 75 } }
+                        ]))
+                    },
+                ),
+            )
+            .route(
+                "/games/historylow/v1",
+                post(|headers: HeaderMap, axum::Json(ids): axum::Json<Vec<String>>| async move {
+                    assert!(has_key(&headers));
+                    assert_eq!(ids, [GAME_ID]);
+                    axum::Json(json!([{ "id": GAME_ID, "low": {
+                        "shop": { "id": 61, "name": "Steam" },
+                        "price": { "amount": 4.99, "amountInt": 499, "currency": "EUR" },
+                        "regular": { "amount": 39.99, "amountInt": 3999, "currency": "EUR" },
+                        "cut": 88, "timestamp": "2021-06-24T19:00:00+02:00" } }]))
+                }),
+            );
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        base
+    }
+
+    async fn depot(lookups: Arc<AtomicUsize>) -> (Depot, String) {
+        let mut depot = Depot::new(AccessMode::Lan).await;
+        let mut config = depot.state.config.clone();
+        config.itad = Some(ItadConfig {
+            api_key: Secret::new("fake-itad-key"),
+            api_url: fake_itad(lookups).await,
+        });
+        depot.state = AppState::new(
+            depot.state.pool.clone(),
+            config,
+            AccessMode::Lan,
+            Some(FINGERPRINT.to_owned()),
+        );
+        let depot = depot.with_owner().await;
+        let session = depot.sign_in().await;
+        let key = new_key(&depot, &session, "sam").await.secret;
+        (depot, key)
+    }
+
+    #[tokio::test]
+    async fn prices_are_off_until_configured_and_need_a_key() {
+        let depot = Depot::new(AccessMode::Lan).await.with_owner().await;
+        let session = depot.sign_in().await;
+        let key = new_key(&depot, &session, "sam").await.secret;
+        let answer: PriceHistory = body(depot.send(client_request(LOOKUP, &key)).await).await;
+        assert_eq!(answer, PriceHistory::NotConfigured);
+        let anonymous = depot
+            .send(Request::get(LOOKUP).body(Body::empty()).unwrap())
+            .await;
+        assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn prices_are_fetched_once_and_never_show_the_key() {
+        let lookups = Arc::new(AtomicUsize::new(0));
+        let (depot, key) = depot(lookups.clone()).await;
+
+        let response = depot.send(client_request(LOOKUP, &key)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), MAX_TEST_BODY_BYTES)
+            .await
+            .unwrap();
+        assert!(
+            !String::from_utf8_lossy(&bytes).contains("fake-itad-key"),
+            "the key is never sent to launchers"
+        );
+        let PriceHistory::Found {
+            title,
+            page_url,
+            history,
+            lowest,
+            ..
+        } = serde_json::from_slice(&bytes).unwrap()
+        else {
+            panic!("the game is found");
+        };
+        assert_eq!(title, "Europa Universalis IV");
+        assert_eq!(
+            page_url,
+            "https://isthereanydeal.com/game/europa-universalis-iv/"
+        );
+        assert_eq!(history[0].price_cents, 999);
+        assert_eq!(lowest.unwrap().price_cents, 499);
+
+        let again: PriceHistory = body(depot.send(client_request(LOOKUP, &key)).await).await;
+        assert!(matches!(again, PriceHistory::Found { .. }));
+        assert_eq!(
+            lookups.load(Ordering::SeqCst),
+            1,
+            "kept answers cost nothing"
+        );
+
+        let unknown: PriceHistory = body(
+            depot
+                .send(client_request(
+                    "/api/v1/prices?steam_app_id=1&country=FR",
+                    &key,
+                ))
+                .await,
+        )
+        .await;
+        assert_eq!(unknown, PriceHistory::NotFound);
+
+        let bad = depot
+            .send(client_request("/api/v1/prices?country=fr&title=x", &key))
             .await;
         assert_eq!(bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }

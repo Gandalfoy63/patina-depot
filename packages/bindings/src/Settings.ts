@@ -168,6 +168,10 @@ now_playing_file: boolean,
  */
 split_hotkey: string, 
 /**
+ * Where price history is from: ISO 3166-1 alpha-2, uppercase.
+ */
+price_country: string, 
+/**
  * Record the game's sound with the clip, where the recorder can.
  */
 clip_audio: boolean, 

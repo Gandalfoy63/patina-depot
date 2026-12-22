@@ -73,6 +73,10 @@ const SCREENSCRAPER_PASSWORD: &str = "PATINA_DEPOT_SCREENSCRAPER_PASSWORD";
 const SCREENSCRAPER_PASSWORD_FILE: &str = "PATINA_DEPOT_SCREENSCRAPER_PASSWORD_FILE";
 const SCREENSCRAPER_API: &str = "https://api.screenscraper.fr/api2";
 const MAX_SCREENSCRAPER_NAME_CHARACTERS: usize = 64;
+const ITAD_API_KEY: &str = "PATINA_DEPOT_ITAD_API_KEY";
+const ITAD_API_KEY_FILE: &str = "PATINA_DEPOT_ITAD_API_KEY_FILE";
+const ITAD_API: &str = "https://api.isthereanydeal.com";
+const MAX_ITAD_KEY_CHARACTERS: usize = 128;
 
 const DEFAULT_QBITTORRENT_CATEGORY: &str = "patina";
 const MAX_CATEGORY_CHARACTERS: usize = 64;
@@ -114,6 +118,17 @@ pub struct Config {
     /// Where Wake-on-LAN packets go; off unless the owner turns it on. The
     /// Depot must share the PCs' network (host networking in Docker).
     pub wake_on_lan: Option<std::net::Ipv4Addr>,
+    /// Price history from IsThereAnyDeal; off unless the key is set.
+    pub itad: Option<ItadConfig>,
+}
+
+/// The owner's IsThereAnyDeal API key. Never sent to launchers: the Depot
+/// makes every request and serves the prices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItadConfig {
+    pub api_key: Secret,
+    /// IsThereAnyDeal's API; tests point it at a local server.
+    pub api_url: String,
 }
 
 /// A developer account (id and password) and the owner's own account.
@@ -608,6 +623,23 @@ fn read_screenscraper<F: Fn(&str) -> Result<String, VarError>>(
     })
 }
 
+fn read_itad<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+) -> Option<ItadConfig> {
+    let value = reader.secret(ITAD_API_KEY, ITAD_API_KEY_FILE)?;
+    let is_valid = !value.is_empty()
+        && value.len() <= MAX_ITAD_KEY_CHARACTERS
+        && value.chars().all(|character| character.is_ascii_graphic());
+    if !is_valid {
+        reader.invalid.push(ITAD_API_KEY);
+        return None;
+    }
+    Some(ItadConfig {
+        api_key: Secret::new(value),
+        api_url: ITAD_API.to_owned(),
+    })
+}
+
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::from_lookup(|name| std::env::var(name))
@@ -767,6 +799,7 @@ impl Config {
             .map(Secret::new);
         let screenscraper = read_screenscraper(&mut reader);
         let wake_on_lan = read_wake_on_lan(&mut reader);
+        let itad = read_itad(&mut reader);
 
         let Reader {
             missing, invalid, ..
@@ -798,6 +831,7 @@ impl Config {
                     shared_upload_bytes,
                     screenscraper,
                     wake_on_lan,
+                    itad,
                 })
             }
             _ => Err(ConfigError { missing, invalid }),
@@ -894,6 +928,24 @@ mod tests {
         );
         let error = Config::from_lookup(lookup_from(&with(&[(WAKE_ON_LAN, "yes")]))).unwrap_err();
         assert_eq!(error.invalid, vec![WAKE_ON_LAN]);
+    }
+
+    #[test]
+    fn itad_is_off_without_its_key_and_hides_it() {
+        let config =
+            Config::from_lookup(lookup_from(&with(&[(ITAD_API_KEY, "fake-itad-key")]))).unwrap();
+        let itad = config.itad.unwrap();
+        assert_eq!(itad.api_key.expose(), "fake-itad-key");
+        assert!(!format!("{itad:?}").contains("fake-itad-key"));
+        assert!(
+            Config::from_lookup(lookup_from(&with(&[])))
+                .unwrap()
+                .itad
+                .is_none()
+        );
+        let error =
+            Config::from_lookup(lookup_from(&with(&[(ITAD_API_KEY, "two words")]))).unwrap_err();
+        assert_eq!(error.invalid, vec![ITAD_API_KEY]);
     }
 
     #[test]

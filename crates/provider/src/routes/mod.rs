@@ -15,6 +15,7 @@ pub mod lan;
 pub mod library;
 pub mod modpacks;
 pub mod performance;
+pub mod prices;
 pub mod progress;
 pub mod progression;
 pub mod public_profile;

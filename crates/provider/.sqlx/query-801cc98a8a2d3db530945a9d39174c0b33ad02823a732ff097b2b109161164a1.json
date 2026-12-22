@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT answer, fetched_at FROM itad_prices WHERE cache_key = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "answer",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "itad_prices",
+            "name": "answer"
+          }
+        }
+      },
+      {
+        "name": "fetched_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "itad_prices",
+            "name": "fetched_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "801cc98a8a2d3db530945a9d39174c0b33ad02823a732ff097b2b109161164a1"
+}

@@ -17,6 +17,7 @@ mod error;
 mod health;
 mod i18n;
 mod imports;
+mod itad;
 mod library;
 mod live;
 mod quota;

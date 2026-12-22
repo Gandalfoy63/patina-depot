@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO itad_prices (cache_key, answer, fetched_at) VALUES (?, ?, ?)\n         ON CONFLICT (cache_key) DO UPDATE SET answer = excluded.answer, fetched_at = excluded.fetched_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "83e602080e1b517f40584e0c1cd0706f9bf0d03dfec893810235f460855e8fc1"
+}

@@ -36,6 +36,7 @@ pub struct Inner {
     pub discord_bot_connected: std::sync::atomic::AtomicBool,
     /// Spaces the Depot's ScreenScraper requests.
     pub screenscraper: crate::screenscraper::Throttle,
+    pub itad: crate::itad::Throttle,
 }
 
 impl std::ops::Deref for AppState {
@@ -84,6 +85,7 @@ impl AppState {
             live: crate::live::Hub::default(),
             discord_bot_connected: std::sync::atomic::AtomicBool::new(false),
             screenscraper: crate::screenscraper::Throttle::default(),
+            itad: crate::itad::Throttle::default(),
             acquisition,
         }))
     }
