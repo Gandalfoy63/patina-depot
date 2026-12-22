@@ -6,4 +6,8 @@ export type SpeedrunView = { has_splits: boolean, category: string, attempts: nu
 /**
  * The timer's time when this view was made.
  */
-current_ms: number, current_index: number | null, splits: Array<SplitView>, };
+current_ms: number, current_index: number | null, 
+/**
+ * Game time, once an auto-splitter set it: real time minus loads.
+ */
+game_time_ms: number | null, splits: Array<SplitView>, };

@@ -107,6 +107,7 @@ wasmtime-wasi = { version = "=51.0.2", default-features = false, features = ["p2
 # to auto-splitters (docs/decisions.md).
 livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", rev = "77f3a1d668c2a96a914a5bf392dd4de60df2853f", default-features = false, features = ["std"] }
 url = "2.5.9"
+patina-autosplit = { path = "crates/autosplit" }
 patina-plugins = { path = "crates/plugins" }
 patina-mods = { path = "crates/mods" }
 patina-depot-link = { path = "crates/depot-link" }
