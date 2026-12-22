@@ -4,6 +4,8 @@ node_modules/
 dist/
 /release/
 crates/launcher/gen/
+# The Android project in crates/mobile/gen/android is committed; the schemas are generated.
+crates/mobile/gen/schemas/
 
 # Secrets: never committed
 .env

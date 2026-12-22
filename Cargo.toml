@@ -39,6 +39,8 @@ futures-util = "0.3.34"
 gilrs = "0.11.2"
 glob = "0.3.4"
 keyring = "4.2.0"
+keyring-core = "1.1.0"
+android-native-keyring-store = "2.0.0"
 quick-xml = "0.42.0"
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
 rusqlite = { version = "0.43.0", default-features = false }
@@ -46,6 +48,7 @@ serde-saphyr = { version = "3.1.0", default-features = false, features = ["deser
 sys-locale = "0.3.2"
 tar = "0.4.47"
 tauri-plugin-autostart = "2.7.0"
+tauri-plugin-barcode-scanner = "2.5.3"
 tauri-plugin-deep-link = "2.6.3"
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-global-shortcut = "2.4.1"

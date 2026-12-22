@@ -10,6 +10,7 @@ import {
   ErrorState,
   Field,
   Input,
+  QrCode,
   Skeleton,
   Switch,
 } from "@patina/ui";
@@ -418,6 +419,10 @@ function CreateKeyDialog({ user, onClose }: { user: DepotUser; onClose: () => vo
               </div>
             )}
           </Field>
+          <div className="flex flex-col items-center gap-2">
+            <QrCode value={created.link} label={t("key-created-qr")} />
+            <p className="text-fg-muted text-sm">{t("key-created-qr-hint")}</p>
+          </div>
           <p className="text-warning">{t("key-created-once")}</p>
         </div>
       </Dialog>
