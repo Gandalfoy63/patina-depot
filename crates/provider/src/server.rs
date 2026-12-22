@@ -45,6 +45,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::save_states::router())
         .merge(routes::scans::router())
         .merge(routes::prices::router())
+        .merge(routes::sources::router())
         .merge(routes::remote::router())
         .merge(routes::groups::router())
         .merge(routes::group_events::router())

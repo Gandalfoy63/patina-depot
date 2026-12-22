@@ -27,4 +27,5 @@ pub mod saves;
 pub mod scans;
 pub mod screenshots;
 pub mod social;
+pub mod sources;
 pub mod storage;

@@ -64,6 +64,7 @@ impl Depot {
             screenscraper: None,
             wake_on_lan: None,
             itad: None,
+            sources: crate::config::SourcesConfig::default(),
         };
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
@@ -6244,5 +6245,164 @@ mod root {
         let (depot, _files) = depot(AccessMode::Lan).await;
         let response = depot.from("203.0.113.9:4000").send(get("/")).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+}
+
+mod sources {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::extract::Query;
+    use axum::http::HeaderMap;
+    use axum::routing::{get, post};
+    use patina_core::sources::{DepotSources, SourceAnswer};
+
+    use super::*;
+    use crate::config::{IgdbKeys, Secret, SourcesConfig};
+
+    const LOOKUP: &str = "/api/v1/sources/lookup";
+    const STEAM_ID: &str = "76561197960287930";
+    const KEYS: [&str; 3] = ["fake-igdb-secret", "fake-token", "fake-steam-key"];
+
+    fn lookup(key: &str, request: &Value) -> Request<Body> {
+        let mut built = json_request(Method::POST, LOOKUP, request);
+        built.headers_mut().insert(
+            header::AUTHORIZATION,
+            format!("Bearer {key}").parse().unwrap(),
+        );
+        built
+    }
+
+    /// IGDB with its token, and Steam: one player is private, one breaks.
+    async fn fake_services(asked: Arc<AtomicUsize>) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new()
+            .route(
+                "/token",
+                post(|body: String| async move {
+                    assert!(body.contains("client_secret=fake-igdb-secret"));
+                    axum::Json(json!({ "access_token": "fake-token", "expires_in": 5_000_000 }))
+                }),
+            )
+            .route(
+                "/games",
+                post(move |headers: HeaderMap, body: String| async move {
+                    asked.fetch_add(1, Ordering::SeqCst);
+                    assert_eq!(headers["Client-ID"], "fake-id");
+                    assert_eq!(headers[header::AUTHORIZATION], "Bearer fake-token");
+                    assert!(body.starts_with("search \"Halo\";"));
+                    axum::Json(json!([{ "name": "Halo" }]))
+                }),
+            )
+            .route(
+                "/ISteamUserStats/GetPlayerAchievements/v1/",
+                get(|Query(query): Query<HashMap<String, String>>| async move {
+                    assert_eq!(query["key"], "fake-steam-key");
+                    assert_eq!(query["steamid"], STEAM_ID);
+                    match query["appid"].as_str() {
+                        "1" => StatusCode::FORBIDDEN,
+                        _ => StatusCode::INTERNAL_SERVER_ERROR,
+                    }
+                }),
+            );
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        base
+    }
+
+    async fn depot(asked: Arc<AtomicUsize>) -> (Depot, String) {
+        let mut depot = Depot::new(AccessMode::Lan).await;
+        let mut config = depot.state.config.clone();
+        config.sources = SourcesConfig {
+            igdb: Some(IgdbKeys {
+                client_id: "fake-id".to_owned(),
+                client_secret: Secret::new("fake-igdb-secret"),
+            }),
+            steam: Some(Secret::new("fake-steam-key")),
+            test_url: Some(fake_services(asked).await),
+            ..SourcesConfig::default()
+        };
+        depot.state = AppState::new(
+            depot.state.pool.clone(),
+            config,
+            AccessMode::Lan,
+            Some(FINGERPRINT.to_owned()),
+        );
+        let depot = depot.with_owner().await;
+        let session = depot.sign_in().await;
+        let key = new_key(&depot, &session, "sam").await.secret;
+        (depot, key)
+    }
+
+    #[tokio::test]
+    async fn a_lookup_costs_one_request_and_never_shows_a_key() {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let (depot, key) = depot(asked.clone()).await;
+        let request = json!({ "kind": "igdb_game", "title": "Halo", "platform": "xbox360" });
+        for _ in 0..2 {
+            let response = depot.send(lookup(&key, &request)).await;
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), MAX_TEST_BODY_BYTES)
+                .await
+                .unwrap();
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(KEYS.iter().all(|key| !text.contains(key)));
+            assert_eq!(
+                serde_json::from_slice::<SourceAnswer>(&bytes).unwrap(),
+                SourceAnswer::Found {
+                    body: r#"[{"name":"Halo"}]"#.to_owned()
+                }
+            );
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn launchers_learn_which_services_work() {
+        let (depot, key) = depot(Arc::default()).await;
+        let found: DepotSources =
+            body(depot.send(client_request("/api/v1/sources", &key)).await).await;
+        assert_eq!(
+            found,
+            DepotSources {
+                igdb: true,
+                steam: true,
+                ..DepotSources::default()
+            }
+        );
+        let unlocks = |app_id: u32| json!({ "kind": "steam_unlocks", "steam_id": STEAM_ID, "app_id": app_id });
+        for (request, expected) in [
+            (unlocks(1), SourceAnswer::Private),
+            (unlocks(2), SourceAnswer::Unavailable),
+            (
+                json!({ "kind": "modio_games", "query": "Halo" }),
+                SourceAnswer::NotConfigured,
+            ),
+        ] {
+            let answer: SourceAnswer = body(depot.send(lookup(&key, &request)).await).await;
+            assert_eq!(answer, expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn lookups_need_a_key_and_stay_on_the_list() {
+        let (depot, key) = depot(Arc::default()).await;
+        let request = json!({ "kind": "igdb_game", "title": "Halo", "platform": "xbox360" });
+        for anonymous in [
+            json_request(Method::POST, LOOKUP, &request),
+            Request::get("/api/v1/sources").body(Body::empty()).unwrap(),
+        ] {
+            let status = depot.send(anonymous).await.status();
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        for request in [
+            json!({ "kind": "url", "url": "http://127.0.0.1/" }),
+            json!({ "kind": "steam_owned", "steam_id": "1&key=x" }),
+            json!({ "kind": "igdb_series", "name": "" }),
+        ] {
+            let status = depot.send(lookup(&key, &request)).await.status();
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        }
     }
 }

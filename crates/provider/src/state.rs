@@ -37,6 +37,9 @@ pub struct Inner {
     /// Spaces the Depot's ScreenScraper requests.
     pub screenscraper: crate::screenscraper::Throttle,
     pub itad: crate::itad::Throttle,
+    /// Lookups at services the owner has keys for.
+    pub sources: crate::sources::Sources,
+    pub lookups: DownloadBudget,
 }
 
 impl std::ops::Deref for AppState {
@@ -86,6 +89,8 @@ impl AppState {
             discord_bot_connected: std::sync::atomic::AtomicBool::new(false),
             screenscraper: crate::screenscraper::Throttle::default(),
             itad: crate::itad::Throttle::default(),
+            sources: crate::sources::Sources::default(),
+            lookups: DownloadBudget::new(limiter::LOOKUPS),
             acquisition,
         }))
     }

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM source_answers WHERE cache_key IN\n             (SELECT cache_key FROM source_answers ORDER BY expires_at DESC LIMIT -1 OFFSET ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "e17d8ba13a5262bdf6837c9768b574e1b84f837f6e8ab0b63927d311838eb697"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO source_answers (cache_key, body, expires_at) VALUES (?, ?, ?)\n         ON CONFLICT (cache_key) DO UPDATE SET body = excluded.body, expires_at = excluded.expires_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "dc02339e28dff9c4dea9eddda54164e7134987a1d7fe636c2d913acba52ef5d2"
+}

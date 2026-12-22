@@ -78,6 +78,20 @@ const ITAD_API_KEY_FILE: &str = "PATINA_DEPOT_ITAD_API_KEY_FILE";
 const ITAD_API: &str = "https://api.isthereanydeal.com";
 const MAX_ITAD_KEY_CHARACTERS: usize = 128;
 
+const IGDB_CLIENT_ID: &str = "PATINA_DEPOT_IGDB_CLIENT_ID";
+const IGDB_CLIENT_SECRET: &str = "PATINA_DEPOT_IGDB_CLIENT_SECRET";
+const IGDB_CLIENT_SECRET_FILE: &str = "PATINA_DEPOT_IGDB_CLIENT_SECRET_FILE";
+const STEAMGRIDDB_API_KEY: &str = "PATINA_DEPOT_STEAMGRIDDB_API_KEY";
+const STEAMGRIDDB_API_KEY_FILE: &str = "PATINA_DEPOT_STEAMGRIDDB_API_KEY_FILE";
+const STEAM_API_KEY: &str = "PATINA_DEPOT_STEAM_API_KEY";
+const STEAM_API_KEY_FILE: &str = "PATINA_DEPOT_STEAM_API_KEY_FILE";
+const RETROACHIEVEMENTS_API_KEY: &str = "PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY";
+const RETROACHIEVEMENTS_API_KEY_FILE: &str = "PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY_FILE";
+const MODIO_API_KEY: &str = "PATINA_DEPOT_MODIO_API_KEY";
+const MODIO_API_KEY_FILE: &str = "PATINA_DEPOT_MODIO_API_KEY_FILE";
+/// mod.io's keys and tokens are the longest; no service uses more.
+const MAX_SOURCE_KEY_CHARACTERS: usize = 512;
+
 const DEFAULT_QBITTORRENT_CATEGORY: &str = "patina";
 const MAX_CATEGORY_CHARACTERS: usize = 64;
 
@@ -120,6 +134,28 @@ pub struct Config {
     pub wake_on_lan: Option<std::net::Ipv4Addr>,
     /// Price history from IsThereAnyDeal; off unless the key is set.
     pub itad: Option<ItadConfig>,
+    /// Keys for the lookups launchers make through the Depot.
+    pub sources: SourcesConfig,
+}
+
+/// The owner's keys for IGDB, SteamGridDB, Steam, RetroAchievements and
+/// mod.io, each optional. Never sent to launchers: the Depot makes every
+/// request and passes the answer on.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SourcesConfig {
+    pub igdb: Option<IgdbKeys>,
+    pub steamgriddb: Option<Secret>,
+    pub steam: Option<Secret>,
+    pub retroachievements: Option<Secret>,
+    pub modio: Option<Secret>,
+    /// Replaces every service's address; tests point it at a local server.
+    pub test_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IgdbKeys {
+    pub client_id: String,
+    pub client_secret: Secret,
 }
 
 /// The owner's IsThereAnyDeal API key. Never sent to launchers: the Depot
@@ -640,6 +676,69 @@ fn read_itad<F: Fn(&str) -> Result<String, VarError>>(
     })
 }
 
+/// A service key: one printable word, sent in a header or a query.
+fn read_source_key<F: Fn(&str) -> Result<String, VarError>>(
+    reader: &mut Reader<F>,
+    name: &'static str,
+    file_name: &'static str,
+) -> Option<Secret> {
+    let value = reader.secret(name, file_name)?;
+    if !is_source_key(&value) {
+        reader.invalid.push(name);
+        return None;
+    }
+    Some(Secret::new(value))
+}
+
+fn is_source_key(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_SOURCE_KEY_CHARACTERS
+        && value.chars().all(|character| character.is_ascii_graphic())
+}
+
+fn read_sources<F: Fn(&str) -> Result<String, VarError>>(reader: &mut Reader<F>) -> SourcesConfig {
+    let client_id = reader
+        .optional(IGDB_CLIENT_ID)
+        .map(|value| value.trim().to_owned());
+    if client_id.as_deref().is_some_and(|id| !is_source_key(id)) {
+        reader.invalid.push(IGDB_CLIENT_ID);
+    }
+    let client_secret = read_source_key(reader, IGDB_CLIENT_SECRET, IGDB_CLIENT_SECRET_FILE);
+    let igdb = match (client_id, client_secret) {
+        (Some(client_id), Some(client_secret)) => Some(IgdbKeys {
+            client_id,
+            client_secret,
+        }),
+        (None, None) => None,
+        (None, Some(_)) => {
+            reader.missing.push(IGDB_CLIENT_ID);
+            None
+        }
+        (Some(_), None) => {
+            let is_reported = reader
+                .invalid
+                .iter()
+                .any(|name| [IGDB_CLIENT_SECRET, IGDB_CLIENT_SECRET_FILE].contains(name));
+            if !is_reported {
+                reader.missing.push(IGDB_CLIENT_SECRET);
+            }
+            None
+        }
+    };
+    SourcesConfig {
+        igdb,
+        steamgriddb: read_source_key(reader, STEAMGRIDDB_API_KEY, STEAMGRIDDB_API_KEY_FILE),
+        steam: read_source_key(reader, STEAM_API_KEY, STEAM_API_KEY_FILE),
+        retroachievements: read_source_key(
+            reader,
+            RETROACHIEVEMENTS_API_KEY,
+            RETROACHIEVEMENTS_API_KEY_FILE,
+        ),
+        modio: read_source_key(reader, MODIO_API_KEY, MODIO_API_KEY_FILE),
+        test_url: None,
+    }
+}
+
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::from_lookup(|name| std::env::var(name))
@@ -800,6 +899,7 @@ impl Config {
         let screenscraper = read_screenscraper(&mut reader);
         let wake_on_lan = read_wake_on_lan(&mut reader);
         let itad = read_itad(&mut reader);
+        let sources = read_sources(&mut reader);
 
         let Reader {
             missing, invalid, ..
@@ -832,6 +932,7 @@ impl Config {
                     screenscraper,
                     wake_on_lan,
                     itad,
+                    sources,
                 })
             }
             _ => Err(ConfigError { missing, invalid }),
@@ -946,6 +1047,34 @@ mod tests {
         let error =
             Config::from_lookup(lookup_from(&with(&[(ITAD_API_KEY, "two words")]))).unwrap_err();
         assert_eq!(error.invalid, vec![ITAD_API_KEY]);
+    }
+
+    #[test]
+    fn source_keys_are_each_optional_and_hidden() {
+        let config = Config::from_lookup(lookup_from(&with(&[
+            (IGDB_CLIENT_ID, "fake-id"),
+            (IGDB_CLIENT_SECRET, "fake-igdb-secret"),
+            (STEAM_API_KEY, "fake-steam-key"),
+            // What compose passes for a variable the owner left out.
+            (MODIO_API_KEY, ""),
+        ])))
+        .unwrap();
+        let sources = &config.sources;
+        assert_eq!(sources.igdb.as_ref().unwrap().client_id, "fake-id");
+        assert_eq!(sources.steam.as_ref().unwrap().expose(), "fake-steam-key");
+        assert!(sources.modio.is_none() && sources.steamgriddb.is_none());
+        let shown = format!("{config:?}");
+        assert!(!shown.contains("fake-igdb-secret") && !shown.contains("fake-steam-key"));
+
+        let error =
+            Config::from_lookup(lookup_from(&with(&[(IGDB_CLIENT_ID, "fake-id")]))).unwrap_err();
+        assert_eq!(error.missing, vec![IGDB_CLIENT_SECRET]);
+        let error = Config::from_lookup(lookup_from(&with(&[(
+            RETROACHIEVEMENTS_API_KEY,
+            "two words",
+        )])))
+        .unwrap_err();
+        assert_eq!(error.invalid, vec![RETROACHIEVEMENTS_API_KEY]);
     }
 
     #[test]

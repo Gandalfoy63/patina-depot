@@ -25,6 +25,20 @@ docker compose exec depot patina-depot owner set <name>   # type the owner passw
 
 Open `https://<address>:8787/` and sign in. The certificate is self-signed: launchers pin it through the link you send them, and your browser asks you to accept it once. Put games in the platform and format folders the launcher uses (`pc/native/<game>`, `ps2/iso/<game>`), or upload them on the admin page's Imports screen, which unpacks zip and 7z archives into the `depot-import` volume. Then add people and send each of them a key link from the admin page.
 
+### Keys for metadata, achievements and mods
+
+Set these once on the server, and the launchers you link need no keys of their own. Each is optional. The Depot makes the requests; launchers never see a key.
+
+| Service | Variables | Get it from |
+| --- | --- | --- |
+| IGDB | `PATINA_DEPOT_IGDB_CLIENT_ID`, `PATINA_DEPOT_IGDB_CLIENT_SECRET` | dev.twitch.tv/console/apps |
+| SteamGridDB | `PATINA_DEPOT_STEAMGRIDDB_API_KEY` | steamgriddb.com/profile/preferences/api |
+| Steam | `PATINA_DEPOT_STEAM_API_KEY` | steamcommunity.com/dev/apikey |
+| RetroAchievements | `PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY` | retroachievements.org/settings |
+| mod.io | `PATINA_DEPOT_MODIO_API_KEY` | mod.io/me/access |
+
+`compose.yaml` passes them from the host environment. Steam shows the owner of a key their own private game details, so people you link could look those up.
+
 The container runs as a non-root user with a read-only root file system; the database and certificate live in the `depot-data` volume. Never put secrets in `compose.yaml`: TLS files for public mode come from Docker secrets (`PATINA_DEPOT_TLS_CERT_FILE`, `PATINA_DEPOT_TLS_KEY_FILE`).
 
 ## Build and run from source

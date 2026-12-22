@@ -17,6 +17,14 @@ services:
       PATINA_DEPOT_PUBLIC_URL: ${PATINA_DEPOT_PUBLIC_URL:?set PATINA_DEPOT_PUBLIC_URL, such as https://192.168.1.20:8787}
       PATINA_DEPOT_LOG: ${PATINA_DEPOT_LOG:-info}
       PATINA_DEPOT_IMPORT_DIR: /import
+      # Optional keys for metadata, artwork, achievements and mods, used by
+      # the Depot for every linked launcher. Left out: that service is off.
+      PATINA_DEPOT_IGDB_CLIENT_ID: ${PATINA_DEPOT_IGDB_CLIENT_ID:-}
+      PATINA_DEPOT_IGDB_CLIENT_SECRET: ${PATINA_DEPOT_IGDB_CLIENT_SECRET:-}
+      PATINA_DEPOT_STEAMGRIDDB_API_KEY: ${PATINA_DEPOT_STEAMGRIDDB_API_KEY:-}
+      PATINA_DEPOT_STEAM_API_KEY: ${PATINA_DEPOT_STEAM_API_KEY:-}
+      PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY: ${PATINA_DEPOT_RETROACHIEVEMENTS_API_KEY:-}
+      PATINA_DEPOT_MODIO_API_KEY: ${PATINA_DEPOT_MODIO_API_KEY:-}
     volumes:
       - depot-data:/data
       # Games are only read: the Depot never writes into the library.

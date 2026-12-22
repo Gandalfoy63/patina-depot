@@ -121,6 +121,9 @@ impl Limiter {
 /// and again only to resume, so these leave plenty of room.
 pub const DOWNLOADS_PUBLIC: u32 = 120;
 pub const DOWNLOADS_PRIVATE: u32 = 1200;
+/// Lookups at outside services per key and minute. A launcher filling in a
+/// library makes about six per game, one game every two seconds.
+pub const LOOKUPS: u32 = 400;
 const BUDGET_WINDOW: Duration = Duration::from_secs(60);
 
 /// A fixed one-minute window of file requests per client key.
