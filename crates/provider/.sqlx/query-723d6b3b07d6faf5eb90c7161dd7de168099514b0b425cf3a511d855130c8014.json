@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO emulator_config_ratings (config_id, user_id, is_positive, updated_at)\n                 VALUES (?, ?, ?, ?)\n                 ON CONFLICT (config_id, user_id) DO UPDATE SET is_positive = excluded.is_positive,\n                     updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "723d6b3b07d6faf5eb90c7161dd7de168099514b0b425cf3a511d855130c8014"
+}

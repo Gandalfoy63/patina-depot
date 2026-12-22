@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE emulator_configs SET title = ?, notes = ?, variants = ?, updated_at = ?\n         WHERE id = ? AND user_id = ? AND emulator_id = ? AND serial = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "44794d53a3e37acdec910865e511338e9dc97eb74599be0861d64f362da9aa96"
+}

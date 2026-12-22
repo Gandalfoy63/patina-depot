@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO emulator_configs (user_id, emulator_id, serial, title, notes, variants,\n               created_at, updated_at)\n           VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "emulator_configs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bcc1e3d3d9666f437c9b3a3cf8cd0bf2ed8403c8484e910b88752cd711bc2f20"
+}

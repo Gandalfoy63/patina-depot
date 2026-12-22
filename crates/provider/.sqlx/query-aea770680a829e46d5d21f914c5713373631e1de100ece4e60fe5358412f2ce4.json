@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT coalesce(sum(size_bytes), 0) AS \"used!: i64\" FROM shader_caches WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "used!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "aea770680a829e46d5d21f914c5713373631e1de100ece4e60fe5358412f2ce4"
+}

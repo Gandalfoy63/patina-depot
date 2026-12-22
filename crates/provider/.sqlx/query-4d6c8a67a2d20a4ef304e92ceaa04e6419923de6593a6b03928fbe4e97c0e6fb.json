@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO shader_caches (user_id, emulator_id, emulator_version, serial, gpu_vendor,\n               gpu_driver, size_bytes, blake3, created_at)\n           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4d6c8a67a2d20a4ef304e92ceaa04e6419923de6593a6b03928fbe4e97c0e6fb"
+}

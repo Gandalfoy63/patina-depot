@@ -36,6 +36,10 @@ pub enum ApiError {
     RateLimited(Duration),
     #[error("download allowance used up")]
     QuotaReached,
+    #[error("shared emulator data allowance used up")]
+    SharingAllowanceReached,
+    #[error("the data disk is almost full")]
+    StorageFull,
     #[error("internal error")]
     Internal,
 }
@@ -52,6 +56,8 @@ impl ApiError {
             Self::Conflict(_) => ApiErrorCode::Conflict,
             Self::RateLimited(_) => ApiErrorCode::RateLimited,
             Self::QuotaReached => ApiErrorCode::QuotaReached,
+            Self::SharingAllowanceReached => ApiErrorCode::SharingAllowanceReached,
+            Self::StorageFull => ApiErrorCode::StorageFull,
             Self::Internal => ApiErrorCode::Internal,
         }
     }
@@ -64,7 +70,10 @@ impl ApiError {
             ApiErrorCode::InvalidInput => StatusCode::UNPROCESSABLE_ENTITY,
             ApiErrorCode::Conflict => StatusCode::CONFLICT,
             ApiErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            ApiErrorCode::QuotaReached => StatusCode::FORBIDDEN,
+            ApiErrorCode::QuotaReached | ApiErrorCode::SharingAllowanceReached => {
+                StatusCode::FORBIDDEN
+            }
+            ApiErrorCode::StorageFull => StatusCode::INSUFFICIENT_STORAGE,
             ApiErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -94,6 +103,12 @@ impl ApiError {
             ),
             Self::QuotaReached => {
                 "This device used its download allowance. Downloads go on once older ones leave the window, or ask the Depot owner.".to_owned()
+            }
+            Self::SharingAllowanceReached => {
+                "You used your space for shared emulator data. Remove one of your shared caches, or ask the Depot owner.".to_owned()
+            }
+            Self::StorageFull => {
+                "The Depot's disk is almost full. Ask the Depot owner to free some space.".to_owned()
             }
             Self::Internal => "The Depot failed. The owner can find details in its log.".to_owned(),
         }

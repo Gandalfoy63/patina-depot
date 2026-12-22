@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM emulator_config_ratings WHERE config_id = ? AND user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "751e401414427ee94d13802576a21de092a120cf0c8c6fd4d10e2893bd59ef0d"
+}

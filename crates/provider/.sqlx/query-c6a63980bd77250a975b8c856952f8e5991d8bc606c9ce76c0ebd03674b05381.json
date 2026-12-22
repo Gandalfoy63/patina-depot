@@ -1,0 +1,148 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.id AS \"id!\", e.user_id, u.display_name, e.emulator_id, e.serial, e.title,\n                  e.notes, e.variants,\n                  (SELECT COUNT(*) FROM emulator_config_ratings r WHERE r.config_id = e.id AND r.is_positive = 1) AS \"positive!: i64\",\n                  (SELECT COUNT(*) FROM emulator_config_ratings r WHERE r.config_id = e.id AND r.is_positive = 0) AS \"negative!: i64\",\n                  (SELECT r.is_positive FROM emulator_config_ratings r WHERE r.config_id = e.id AND r.user_id = ?1) AS \"my_rating: bool\",\n                  e.updated_at\n           FROM emulator_configs e JOIN users u ON u.id = e.user_id\n           WHERE e.emulator_id = ?2 AND e.serial = ?3 AND u.disabled_at IS NULL\n           ORDER BY (SELECT COALESCE(SUM(CASE WHEN r.is_positive = 1 THEN 1 ELSE -1 END), 0)\n                     FROM emulator_config_ratings r WHERE r.config_id = e.id) DESC,\n                    e.updated_at DESC\n           LIMIT ?4",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "emulator_configs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "emulator_configs",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "display_name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "emulator_id",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "emulator_configs",
+            "name": "emulator_id"
+          }
+        }
+      },
+      {
+        "name": "serial",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "emulator_configs",
+            "name": "serial"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "emulator_configs",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "notes",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "emulator_configs",
+            "name": "notes"
+          }
+        }
+      },
+      {
+        "name": "variants",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "emulator_configs",
+            "name": "variants"
+          }
+        }
+      },
+      {
+        "name": "positive!: i64",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "negative!: i64",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "my_rating: bool",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "emulator_config_ratings",
+            "name": "is_positive"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "emulator_configs",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "c6a63980bd77250a975b8c856952f8e5991d8bc606c9ce76c0ebd03674b05381"
+}

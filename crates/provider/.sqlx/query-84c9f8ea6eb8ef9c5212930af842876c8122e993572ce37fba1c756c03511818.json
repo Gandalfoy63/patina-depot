@@ -1,0 +1,146 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"id!\", c.user_id, u.display_name, c.emulator_id, c.emulator_version,\n                  c.serial, c.gpu_vendor, c.gpu_driver, c.size_bytes, c.blake3, c.created_at\n           FROM shader_caches c JOIN users u ON u.id = c.user_id\n           WHERE c.emulator_id = ? AND c.emulator_version = ? AND c.serial = ?\n             AND u.disabled_at IS NULL\n             AND (c.gpu_vendor IS NULL OR (c.gpu_vendor = ? AND c.gpu_driver = ?))\n           ORDER BY c.created_at DESC, c.id DESC\n           LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "display_name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "emulator_id",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "emulator_id"
+          }
+        }
+      },
+      {
+        "name": "emulator_version",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "emulator_version"
+          }
+        }
+      },
+      {
+        "name": "serial",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "serial"
+          }
+        }
+      },
+      {
+        "name": "gpu_vendor",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "gpu_vendor"
+          }
+        }
+      },
+      {
+        "name": "gpu_driver",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "gpu_driver"
+          }
+        }
+      },
+      {
+        "name": "size_bytes",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "size_bytes"
+          }
+        }
+      },
+      {
+        "name": "blake3",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "blake3"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "shader_caches",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "84c9f8ea6eb8ef9c5212930af842876c8122e993572ce37fba1c756c03511818"
+}

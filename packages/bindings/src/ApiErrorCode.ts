@@ -5,4 +5,4 @@
  *
  * The launcher branches on the code, never on the message text.
  */
-export type ApiErrorCode = "not_found" | "unauthorized" | "forbidden" | "invalid_input" | "conflict" | "rate_limited" | "quota_reached" | "internal";
+export type ApiErrorCode = "not_found" | "unauthorized" | "forbidden" | "invalid_input" | "conflict" | "rate_limited" | "quota_reached" | "sharing_allowance_reached" | "storage_full" | "internal";

@@ -60,6 +60,7 @@ impl Depot {
             acquisition: None,
             discord,
             discord_bot_token: None,
+            shared_upload_bytes: None,
         };
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
@@ -5154,5 +5155,259 @@ mod remote_installs {
         )
         .await;
         assert!(queue.is_empty());
+    }
+}
+
+mod emulator_data {
+    use super::*;
+    use patina_core::emulator_data::{EmulatorConfig, SHADER_CACHE_CHECKSUM_HEADER, ShaderCache};
+
+    const TITLE: &str = "0100F2C0115B6000";
+    const SHARED_UPLOAD_LIMIT: u64 = 64;
+
+    fn blake3_hex(bytes: &[u8]) -> String {
+        blake3::hash(bytes).to_hex().to_string()
+    }
+
+    fn upload(key: &str, bytes: &[u8], version: &str, gpu: Option<(&str, &str)>) -> Request<Body> {
+        let mut uri = format!(
+            "/api/v1/shader-caches?emulator_id=eden&emulator_version={version}&serial={TITLE}"
+        );
+        if let Some((vendor, driver)) = gpu {
+            uri.push_str(&format!("&gpu_vendor={vendor}&gpu_driver={driver}"));
+        }
+        Request::post(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(SHADER_CACHE_CHECKSUM_HEADER, blake3_hex(bytes))
+            .header(header::CONTENT_LENGTH, bytes.len())
+            .body(Body::from(bytes.to_vec()))
+            .unwrap()
+    }
+
+    fn list_uri(version: &str, vendor: &str, driver: &str) -> String {
+        format!(
+            "/api/v1/shader-caches?emulator_id=eden&emulator_version={version}&serial={TITLE}&gpu_vendor={vendor}&gpu_driver={driver}"
+        )
+    }
+
+    async fn depot_with_limit(limit: Option<u64>) -> (Depot, String, String) {
+        let mut depot = Depot::new(AccessMode::Lan).await;
+        let mut config = depot.state.config.clone();
+        config.shared_upload_bytes = limit;
+        depot.state = AppState::new(
+            depot.state.pool.clone(),
+            config,
+            AccessMode::Lan,
+            Some(FINGERPRINT.to_owned()),
+        );
+        let depot = depot.with_owner().await;
+        let session = depot.sign_in().await;
+        let alex = new_key(&depot, &session, "alex").await.secret;
+        let sam = new_key(&depot, &session, "sam").await.secret;
+        (depot, alex, sam)
+    }
+
+    #[tokio::test]
+    async fn caches_are_offered_only_for_the_same_version_and_gpu_family() {
+        let (depot, alex, sam) = depot_with_limit(None).await;
+        let portable = b"transferable shader cache".to_vec();
+        let pipelines = b"amdgpu pipeline cache".to_vec();
+
+        let response = depot.send(upload(&alex, &portable, "0.0.4", None)).await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let shared: ShaderCache = body(response).await;
+        assert!(shared.gpu.is_none());
+        assert_eq!(shared.blake3, blake3_hex(&portable));
+        let response = depot
+            .send(upload(&alex, &pipelines, "0.0.4", Some(("amd", "amdgpu"))))
+            .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let again = depot.send(upload(&alex, &portable, "0.0.4", None)).await;
+        assert_eq!(again.status(), StatusCode::CONFLICT, "kept once per person");
+
+        let on_amd: Vec<ShaderCache> = body(
+            depot
+                .send(client_request(&list_uri("0.0.4", "amd", "amdgpu"), &sam))
+                .await,
+        )
+        .await;
+        assert_eq!(on_amd.len(), 2);
+        assert!(on_amd.iter().all(|cache| !cache.is_mine));
+        let on_nvidia: Vec<ShaderCache> = body(
+            depot
+                .send(client_request(&list_uri("0.0.4", "nvidia", "nvidia"), &sam))
+                .await,
+        )
+        .await;
+        assert_eq!(
+            on_nvidia,
+            vec![on_amd[1].clone()],
+            "only the portable cache"
+        );
+        let other_version: Vec<ShaderCache> = body(
+            depot
+                .send(client_request(&list_uri("0.0.5", "amd", "amdgpu"), &sam))
+                .await,
+        )
+        .await;
+        assert!(other_version.is_empty());
+
+        let file = depot
+            .send(client_request(
+                &format!("/api/v1/shader-caches/{}/file", shared.id),
+                &sam,
+            ))
+            .await;
+        assert_eq!(file.status(), StatusCode::OK);
+        assert_eq!(
+            file.headers().get(SHADER_CACHE_CHECKSUM_HEADER).unwrap(),
+            blake3_hex(&portable).as_str()
+        );
+        let bytes = to_bytes(file.into_body(), MAX_TEST_BODY_BYTES)
+            .await
+            .unwrap();
+        assert_eq!(bytes.as_ref(), portable.as_slice());
+
+        let uri = format!("/api/v1/shader-caches/{}", shared.id);
+        let refused = depot
+            .send(client_json(Method::DELETE, &uri, &sam, None))
+            .await;
+        assert_eq!(
+            refused.status(),
+            StatusCode::NOT_FOUND,
+            "only the uploader removes it"
+        );
+        let removed = depot
+            .send(client_json(Method::DELETE, &uri, &alex, None))
+            .await;
+        assert_eq!(removed.status(), StatusCode::NO_CONTENT);
+        let gone = depot
+            .send(client_request(&format!("{uri}/file"), &sam))
+            .await;
+        assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn uploads_are_checked_and_stop_at_the_allowance() {
+        let (depot, alex, _) = depot_with_limit(Some(SHARED_UPLOAD_LIMIT)).await;
+        let mut wrong = upload(&alex, b"cache", "0.0.4", None);
+        wrong.headers_mut().insert(
+            SHADER_CACHE_CHECKSUM_HEADER,
+            header::HeaderValue::from_str(&blake3_hex(b"other")).unwrap(),
+        );
+        let response = depot.send(wrong).await;
+        assert_eq!(error_code(response).await, ApiErrorCode::InvalidInput);
+        let half_gpu = depot
+            .send(upload(&alex, b"cache", "0.0.4", Some(("amd", "AMD%20GPU"))))
+            .await;
+        assert_eq!(error_code(half_gpu).await, ApiErrorCode::InvalidInput);
+        let escape = Request::post(format!(
+            "/api/v1/shader-caches?emulator_id=eden&emulator_version=..%2F..&serial={TITLE}"
+        ))
+        .header(header::AUTHORIZATION, format!("Bearer {alex}"))
+        .header(SHADER_CACHE_CHECKSUM_HEADER, blake3_hex(b"cache"))
+        .body(Body::from("cache"))
+        .unwrap();
+        assert_eq!(
+            error_code(depot.send(escape).await).await,
+            ApiErrorCode::InvalidInput
+        );
+
+        let small = vec![1_u8; 40];
+        let response = depot.send(upload(&alex, &small, "0.0.4", None)).await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let over = vec![2_u8; 40];
+        let response = depot.send(upload(&alex, &over, "0.0.4", None)).await;
+        assert_eq!(
+            error_code(response).await,
+            ApiErrorCode::SharingAllowanceReached
+        );
+    }
+
+    #[tokio::test]
+    async fn settings_are_shared_rated_and_changed_only_by_their_author() {
+        let (depot, alex, sam) = depot_with_limit(None).await;
+        let settings = json!({
+            "emulator_id": "eden",
+            "serial": TITLE,
+            "title": "Steady 30",
+            "notes": "Docked look on the Deck",
+            "variants": [
+                { "preset": null, "settings": [{ "section": "Renderer", "key": "resolution_setup", "value": "3" }] },
+                { "preset": "steam_deck", "settings": [{ "section": "Renderer", "key": "resolution_setup", "value": "1" }] }
+            ]
+        });
+        let response = depot
+            .send(client_json(
+                Method::POST,
+                "/api/v1/emulator-configs",
+                &alex,
+                Some(&settings),
+            ))
+            .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let created: EmulatorConfig = body(response).await;
+        assert_eq!(created.variants.len(), 2);
+
+        let mut injected = settings.clone();
+        injected["variants"][0]["settings"][0]["value"] = json!("3\n[Core]\nexec=1");
+        let response = depot
+            .send(client_json(
+                Method::POST,
+                "/api/v1/emulator-configs",
+                &alex,
+                Some(&injected),
+            ))
+            .await;
+        assert_eq!(error_code(response).await, ApiErrorCode::InvalidInput);
+
+        let uri = format!("/api/v1/emulator-configs/{}", created.id);
+        let rated: EmulatorConfig = body(
+            depot
+                .send(client_json(
+                    Method::PUT,
+                    &format!("{uri}/rating"),
+                    &sam,
+                    Some(&json!({ "is_positive": true })),
+                ))
+                .await,
+        )
+        .await;
+        assert_eq!((rated.positive, rated.my_rating), (1, Some(true)));
+        assert!(!rated.is_mine);
+
+        let listed: Vec<EmulatorConfig> = body(
+            depot
+                .send(client_request(
+                    &format!("/api/v1/emulator-configs?emulator_id=eden&serial={TITLE}"),
+                    &sam,
+                ))
+                .await,
+        )
+        .await;
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].positive, 1);
+
+        let mut renamed = settings.clone();
+        renamed["title"] = json!("Mine now");
+        let refused = depot
+            .send(client_json(Method::PUT, &uri, &sam, Some(&renamed)))
+            .await;
+        assert_eq!(refused.status(), StatusCode::NOT_FOUND);
+        let updated: EmulatorConfig = body(
+            depot
+                .send(client_json(Method::PUT, &uri, &alex, Some(&renamed)))
+                .await,
+        )
+        .await;
+        assert_eq!(updated.title, "Mine now");
+        let removed = depot
+            .send(client_json(Method::DELETE, &uri, &sam, None))
+            .await;
+        assert_eq!(removed.status(), StatusCode::NOT_FOUND);
+        let removed = depot
+            .send(client_json(Method::DELETE, &uri, &alex, None))
+            .await;
+        assert_eq!(removed.status(), StatusCode::NO_CONTENT);
     }
 }

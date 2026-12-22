@@ -9,8 +9,7 @@ use axum::routing::{delete, get, put};
 use axum::{Json, Router};
 use patina_core::feed::{Comment, MAX_COMMENT_CHARACTERS, NewComment, PersonRef, is_valid_writing};
 use patina_core::modpacks::{
-    Modpack, ModpackConfigFile, ModpackMod, ModpackRating, ModpackSummary, NewModpack,
-    is_valid_modpack,
+    Modpack, ModpackConfigFile, ModpackMod, ModpackSummary, NewModpack, is_valid_modpack,
 };
 use patina_core::saves::is_valid_game_key;
 use patina_core::social::PresenceGame;
@@ -305,7 +304,7 @@ async fn rate(
     State(state): State<AppState>,
     client: Client,
     Path(modpack_id): Path<i64>,
-    Json(rating): Json<ModpackRating>,
+    Json(rating): Json<patina_core::api::Rating>,
 ) -> ApiResult<Json<ModpackSummary>> {
     // A modpack of a disabled person does not exist for others.
     summary(&state, &client, modpack_id).await?;

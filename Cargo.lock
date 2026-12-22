@@ -4422,6 +4422,7 @@ dependencies = [
 name = "patina-emulators"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "crc32fast",
  "patina-core",
  "patina-importers",
@@ -4532,6 +4533,7 @@ dependencies = [
  "url",
  "uuid 1.29.3",
  "walkdir 3.1.1",
+ "windows-registry",
  "x11rb",
  "zip",
 ]

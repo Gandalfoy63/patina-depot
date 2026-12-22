@@ -4,6 +4,7 @@ pub mod chat;
 pub mod client;
 pub mod compat;
 pub mod discord;
+pub mod emulator_data;
 pub mod feed;
 pub mod group_events;
 pub mod groups;

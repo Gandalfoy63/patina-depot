@@ -25,6 +25,8 @@ const MAX_IMPORT_GB: &str = "PATINA_DEPOT_MAX_IMPORT_GB";
 const DEFAULT_MAX_IMPORT_GB: u64 = 256;
 const MAX_MAX_IMPORT_GB: u64 = 16 * 1024;
 const BYTES_PER_GB: u64 = 1_000_000_000;
+const SHARED_UPLOAD_GB: &str = "PATINA_DEPOT_SHARED_UPLOAD_GB";
+const MAX_SHARED_UPLOAD_GB: u64 = 16 * 1024;
 const BACKUP_DIR: &str = "PATINA_DEPOT_BACKUP_DIR";
 const BACKUP_INTERVAL_HOURS: &str = "PATINA_DEPOT_BACKUP_INTERVAL_HOURS";
 const BACKUP_KEEP: &str = "PATINA_DEPOT_BACKUP_KEEP";
@@ -90,6 +92,9 @@ pub struct Config {
     pub discord: Option<DiscordConfig>,
     /// The Discord bot's token; the bot runs only when it is set.
     pub discord_bot_token: Option<Secret>,
+    /// What each person may keep in shared emulator data (shader caches),
+    /// in bytes. `None`: no allowance, only the low disk check.
+    pub shared_upload_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -619,6 +624,16 @@ impl Config {
             paths
         });
 
+        let shared_upload_value = reader.optional(SHARED_UPLOAD_GB);
+        let shared_upload_gb =
+            reader.parsed(SHARED_UPLOAD_GB, shared_upload_value.clone(), |text| {
+                text.parse::<u64>()
+                    .ok()
+                    .filter(|gigabytes| (1..=MAX_SHARED_UPLOAD_GB).contains(gigabytes))
+            });
+        let is_shared_upload_ok = shared_upload_value.is_none() || shared_upload_gb.is_some();
+        let shared_upload_bytes = shared_upload_gb.map(|gigabytes| gigabytes * BYTES_PER_GB);
+
         let backup_value = reader.optional(BACKUP_DIR);
         let backup_dir = reader.parsed(BACKUP_DIR, backup_value.clone(), absolute_path);
         let interval_value = reader.optional(BACKUP_INTERVAL_HOURS);
@@ -665,6 +680,7 @@ impl Config {
                     && is_admin_dir_ok
                     && is_backup_ok
                     && is_import_ok
+                    && is_shared_upload_ok
                     && is_acquisition_ok
                     && invalid.is_empty()
                     && missing.is_empty() =>
@@ -682,6 +698,7 @@ impl Config {
                     acquisition,
                     discord,
                     discord_bot_token,
+                    shared_upload_bytes,
                 })
             }
             _ => Err(ConfigError { missing, invalid }),
