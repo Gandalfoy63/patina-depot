@@ -99,6 +99,10 @@ big_picture_after_sleep: boolean, big_picture_distance: ViewingDistance,
  */
 big_picture_motion: boolean, 
 /**
+ * What the pill on a hovered or focused Big Picture card shows.
+ */
+big_picture_card_playtime: boolean, big_picture_card_age: boolean, big_picture_card_players: boolean, 
+/**
  * 0 to 100, 0 for off.
  */
 menu_sound_volume: number, 

@@ -15,7 +15,11 @@ header_path: string | null,
 /**
  * Small square icon for the game list.
  */
-icon_path: string | null, playtime_minutes: number, 
+icon_path: string | null, 
+/**
+ * The youngest age the game is rated for, in years.
+ */
+age_rating: number | null, playtime_minutes: number, 
 /**
  * Unix seconds.
  */
