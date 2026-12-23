@@ -115,10 +115,10 @@ impl ApiError {
             }
             Self::NotYours => "Only the person who wrote this can change it.".to_owned(),
             Self::InvalidInput(message) | Self::Conflict(message) => message.clone(),
-            Self::RateLimited(wait) => format!(
-                "Too many attempts. Try again in {} minutes.",
-                wait.as_secs().div_ceil(60).max(1)
-            ),
+            Self::RateLimited(wait) => match wait.as_secs().div_ceil(60) {
+                0 | 1 => "Too many attempts. Try again in a minute.".to_owned(),
+                minutes => format!("Too many attempts. Try again in {minutes} minutes."),
+            },
             Self::QuotaReached => {
                 "This device used its download allowance. Downloads go on once older ones leave the window, or ask the Depot owner.".to_owned()
             }

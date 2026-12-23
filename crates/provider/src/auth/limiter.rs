@@ -117,10 +117,9 @@ impl Limiter {
     }
 }
 
-/// File requests a key may make per minute. A launcher asks once per file
-/// and again only to resume, so these leave plenty of room.
-pub const DOWNLOADS_PUBLIC: u32 = 120;
-pub const DOWNLOADS_PRIVATE: u32 = 1200;
+/// File requests a key may make per minute. A launcher asks once per file, and
+/// a game can hold thousands of small ones. Quotas bound the bytes.
+pub const DOWNLOADS: u32 = 6000;
 /// Lookups at outside services per key and minute. A launcher filling in a
 /// library makes about six per game, one game every two seconds.
 pub const LOOKUPS: u32 = 400;

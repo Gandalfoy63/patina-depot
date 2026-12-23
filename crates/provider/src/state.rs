@@ -101,11 +101,7 @@ impl AppState {
             key_limiter: Limiter::new(key_policy),
             discord_limiter: Limiter::new(limiter::DISCORD_LOGIN),
             public_page_limiter: Limiter::new(limiter::PUBLIC_PAGES),
-            downloads: DownloadBudget::new(if access_mode == AccessMode::Public {
-                limiter::DOWNLOADS_PUBLIC
-            } else {
-                limiter::DOWNLOADS_PRIVATE
-            }),
+            downloads: DownloadBudget::new(limiter::DOWNLOADS),
             library: LibraryActivity::default(),
             import_activity: ImportActivity::default(),
             dat_matches: DatMatches::default(),

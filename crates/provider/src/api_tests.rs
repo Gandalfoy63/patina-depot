@@ -1035,7 +1035,7 @@ async fn the_dashboard_counts_downloads_and_pending_work() {
 async fn downloads_are_rate_limited_per_key() {
     let library = library().await;
     let game_id = library.publish_pc_game().await;
-    for _ in 0..crate::auth::limiter::DOWNLOADS_PRIVATE {
+    for _ in 0..crate::auth::limiter::DOWNLOADS {
         library
             .depot
             .state
