@@ -52,6 +52,8 @@ pub struct FoundGame {
     pub files: Vec<FoundFile>,
     /// Set for system files (keys, firmware, BIOS) rather than a game.
     pub system_kind: Option<SystemFileKind>,
+    /// Anything else in the tools folder.
+    pub is_tool: bool,
     /// What stays the same between builds of the game: its title or file
     /// name without the version, lowercase. Empty when builds are found by
     /// manifest id instead.
@@ -132,6 +134,11 @@ fn file_entry(base: &Path, path: &Path) -> Option<FoundFile> {
     })
 }
 
+/// Every regular file under `folder`. Blocking.
+pub fn files_in(folder: &Path) -> Vec<FoundFile> {
+    folder_files(folder, &mut Vec::new())
+}
+
 /// Every regular file under `folder`, without `.patina` and without links.
 fn folder_files(folder: &Path, failures: &mut Vec<String>) -> Vec<FoundFile> {
     let mut files = Vec::new();
@@ -209,6 +216,7 @@ fn manifest_games(root: &Path, discovery: &mut Discovery) -> Vec<PathBuf> {
             match_kind: MatchKind::Manual,
             files,
             system_kind: None,
+            is_tool: false,
         });
     }
     claimed
@@ -267,6 +275,7 @@ fn pc_games(root: &Path, claimed: &[PathBuf], discovery: &mut Discovery) {
                 match_kind: MatchKind::Title,
                 files,
                 system_kind: None,
+                is_tool: false,
             });
         }
     }
@@ -331,6 +340,7 @@ fn rom_games(root: &Path, dats: &DatIndex, discovery: &mut Discovery) {
             match_kind,
             files,
             system_kind: None,
+            is_tool: false,
         });
     }
 }
@@ -377,6 +387,7 @@ fn system_files(root: &Path, discovery: &mut Discovery) {
             match_kind: MatchKind::Manual,
             files,
             system_kind: Some(kind),
+            is_tool: false,
             build_key: String::new(),
         });
     }
@@ -390,6 +401,59 @@ fn likely_executable_version(game_dir: &Path, files: &[FoundFile], title: &str) 
         return None;
     }
     versions::version_from_executable(&game_dir.join(&candidate.path))
+}
+
+/// The tools folder: system files in the layout every storage path has, and
+/// each other file or folder at its top as one tool.
+pub fn discover_tools(root: &Path) -> Discovery {
+    let mut discovery = Discovery::default();
+    system_files(root, &mut discovery);
+    let entries = match std::fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) => {
+            discovery
+                .failures
+                .push(format!("{}: {error}", root.display()));
+            return discovery;
+        }
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let path = entry.path();
+        // Hidden names are copies in progress; platform folders hold system files.
+        if name.starts_with('.') || path.join(SYSTEM_FOLDER).is_dir() {
+            continue;
+        }
+        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        let (folder, files) = if is_folder {
+            (name.clone(), folder_files(&path, &mut discovery.failures))
+        } else {
+            (String::new(), file_entry(root, &path).into_iter().collect())
+        };
+        if files.is_empty() {
+            continue;
+        }
+        discovery.games.push(FoundGame {
+            manifest_id: None,
+            source_key: name.clone(),
+            folder,
+            title: name,
+            platform: Platform::Pc,
+            format: "tool".to_owned(),
+            version: None,
+            executable: None,
+            arguments: Vec::new(),
+            setup: None,
+            match_kind: MatchKind::Manual,
+            files,
+            system_kind: None,
+            is_tool: true,
+            build_key: String::new(),
+        });
+    }
+    discovery
 }
 
 pub fn discover(root: &Path, dats: &DatIndex) -> Discovery {

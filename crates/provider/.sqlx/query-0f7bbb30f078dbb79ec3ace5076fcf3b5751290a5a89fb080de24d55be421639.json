@@ -1,0 +1,71 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.id AS \"id!\", g.title, g.updated_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\",\n                  COUNT(f.path) AS \"file_count!: i64\", COUNT(f.blake3) AS \"hashed_count!: i64\"\n           FROM games g JOIN game_files f ON f.game_id = g.id\n           WHERE g.kind = 'tool' AND g.is_missing = 0\n           GROUP BY g.id ORDER BY g.title COLLATE NOCASE",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "size_bytes!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "file_count!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "hashed_count!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0f7bbb30f078dbb79ec3ace5076fcf3b5751290a5a89fb080de24d55be421639"
+}

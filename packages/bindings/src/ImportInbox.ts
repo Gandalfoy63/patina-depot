@@ -16,6 +16,14 @@ is_enabled: boolean,
  */
 max_bytes: number, items: Array<ImportItem>, 
 /**
+ * A tools folder is set, so an item can be imported as a tool.
+ */
+has_tools_folder: boolean, 
+/**
+ * A finished downloads folder is set.
+ */
+has_finished_folder: boolean, 
+/**
  * Platforms an import can go to, with the formats each one takes.
  */
 platforms: Array<ImportPlatform>, 

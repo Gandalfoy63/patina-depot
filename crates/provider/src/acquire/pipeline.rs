@@ -75,6 +75,28 @@ impl Acquisition {
         self.wake.notify_one();
     }
 
+    /// The torrents whose files are at `path` on this machine.
+    pub async fn torrents_at(
+        &self,
+        path: &Path,
+    ) -> Result<Vec<crate::acquire::qbittorrent::TorrentInfo>, QbittorrentError> {
+        let mut torrents = self.qbittorrent.all().await?;
+        torrents.retain(|torrent| {
+            // A torrent with one file in a folder names the file.
+            local_path(&torrent.content_path, self).is_some_and(|content| content.starts_with(path))
+        });
+        Ok(torrents)
+    }
+
+    /// Stops the torrents at `path`, so moving the files does not make
+    /// qBittorrent download them again.
+    pub async fn forget_torrents_at(&self, path: &Path) -> Result<(), QbittorrentError> {
+        for torrent in self.torrents_at(path).await? {
+            self.qbittorrent.forget(&torrent.hash).await?;
+        }
+        Ok(())
+    }
+
     pub fn status(&self) -> AcquisitionStatus {
         let reachability = self.reachability.lock().expect("never poisoned");
         AcquisitionStatus {
@@ -299,6 +321,10 @@ async fn search_and_grab(
     acquisition: &Acquisition,
     request: &Pending,
 ) -> ApiResult<()> {
+    // Only magnet links are used: there is nowhere to search.
+    if acquisition.searcher.sources().is_empty() {
+        return Ok(());
+    }
     let platform = platform_of(&request.platform);
     let (found, failures) = acquisition.searcher.search(&request.title, platform).await;
     record_sources(state, acquisition, &failures).await;
@@ -592,6 +618,68 @@ pub async fn grab_by_owner(state: &AppState, request_id: i64, release_id: i64) -
         return Err(ApiError::NotFound);
     }
     grab(state, acquisition, request_id, release_id).await
+}
+
+const MAX_MAGNET_BYTES: usize = 8 * 1024;
+
+/// Checks a magnet link the owner typed. qBittorrent reads one address per
+/// line: a line break would let more in.
+fn check_magnet(text: &str) -> ApiResult<String> {
+    let magnet = text.trim();
+    let is_magnet = magnet
+        .get(..8)
+        .is_some_and(|start| start.eq_ignore_ascii_case("magnet:?"));
+    let has_hash = magnet.contains("xt=urn:btih:") || magnet.contains("xt=urn:btmh:");
+    let is_plain = magnet.len() <= MAX_MAGNET_BYTES
+        && !magnet.chars().any(|c| c.is_whitespace() || c.is_control());
+    if is_magnet && has_hash && is_plain {
+        Ok(magnet.to_owned())
+    } else {
+        Err(ApiError::InvalidInput(
+            "This is not a magnet link: it starts with magnet:? and holds a torrent's hash."
+                .to_owned(),
+        ))
+    }
+}
+
+/// Downloads the owner's magnet link, then imports it like any request.
+pub async fn add_magnet(
+    state: &AppState,
+    body: &patina_core::acquisition::AddMagnet,
+) -> ApiResult<()> {
+    let acquisition = state
+        .acquisition
+        .as_ref()
+        .ok_or_else(|| ApiError::Conflict("Connect qBittorrent in Settings first.".to_owned()))?;
+    let magnet = check_magnet(&body.magnet)?;
+    let request_id = requests::create_for_owner(&state.pool, &body.title, body.platform).await?;
+    let now = now_seconds();
+    let guid = format!("magnet-{request_id}");
+    let release_id = sqlx::query_scalar!(
+        r#"INSERT INTO request_releases (request_id, guid, title, source, score, found_at)
+           VALUES (?, ?, ?, 'magnet', 0, ?) RETURNING id AS "id!""#,
+        request_id,
+        guid,
+        body.title,
+        now
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    acquisition
+        .links
+        .lock()
+        .expect("never poisoned")
+        .insert(release_id, Download::Magnet(magnet));
+    if let Err(error) = grab(state, acquisition, request_id, release_id).await {
+        // Nothing started: the owner tries again from the same form.
+        sqlx::query!("DELETE FROM requests WHERE id = ?", request_id)
+            .execute(&state.pool)
+            .await?;
+        return Err(error);
+    }
+    crate::live::request_changed(state, request_id).await;
+    acquisition.wake();
+    Ok(())
 }
 
 /// The owner asks for a new search now.
@@ -917,6 +1005,7 @@ async fn import_download(
         platform,
         format,
         system_kind: None,
+        is_tool: false,
         version: guess.version.clone(),
     };
     if !state.import_activity.start(&name) {
@@ -925,6 +1014,7 @@ async fn import_download(
     match crate::routes::imports::run_import(
         state,
         acquisition.import.clone(),
+        patina_core::api::ImportOrigin::Inbox,
         name,
         import_request,
     )
@@ -932,6 +1022,7 @@ async fn import_download(
     {
         Some(folder) => {
             let folder_text = folder.display().to_string();
+            clear_finished(acquisition, &torrent.content_path).await;
             sqlx::query!(
                 "UPDATE requests SET imported_folder = ? WHERE id = ?",
                 folder_text,
@@ -952,6 +1043,34 @@ async fn import_download(
     Ok(())
 }
 
+/// A request's download in the finished folder is moved like any other: once
+/// its game is in the library, the torrent stops and the original goes.
+async fn clear_finished(acquisition: &Acquisition, content_path: &str) {
+    let content = local_path(content_path, acquisition);
+    let (Some(content), Some(finished)) = (content, acquisition.import.finished.clone()) else {
+        return;
+    };
+    // The item itself, straight inside the folder: nothing else is removed.
+    if content.parent() != Some(finished.as_path()) {
+        return;
+    }
+    if let Err(error) = acquisition.forget_torrents_at(&content).await {
+        tracing::warn!(%error, "a finished torrent stays: qBittorrent could not be asked to stop it");
+        return;
+    }
+    let removed = tokio::task::spawn_blocking(move || {
+        if std::fs::symlink_metadata(&content)?.is_dir() {
+            std::fs::remove_dir_all(&content)
+        } else {
+            std::fs::remove_file(&content)
+        }
+    })
+    .await;
+    if !matches!(removed, Ok(Ok(()))) {
+        tracing::warn!("a finished download could not be removed after its import");
+    }
+}
+
 /// Fulfils the request once the imported game is ready (a PC game waits
 /// for the owner to pick its executable).
 async fn finish_when_ready(
@@ -960,12 +1079,7 @@ async fn finish_when_ready(
     request_id: i64,
     folder: &str,
 ) -> ApiResult<()> {
-    let storage = acquisition
-        .import
-        .dir
-        .join(crate::imports::LIBRARY_DIR)
-        .display()
-        .to_string();
+    let storage = acquisition.import.released.display().to_string();
     let games = sqlx::query!(
         r#"SELECT id AS "id!", folder FROM games
            WHERE storage_path = ? AND kind = 'game' AND status = 'ready' AND is_missing = 0"#,
@@ -1033,6 +1147,20 @@ mod tests {
     }
 
     #[test]
+    fn takes_only_one_magnet_link() {
+        let magnet = "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a&dn=Quest";
+        assert_eq!(check_magnet(&format!(" {magnet}\n")).unwrap(), magnet);
+        for wrong in [
+            "https://example.org/a.torrent",
+            "magnet:?dn=Quest",
+            &format!("{magnet}\nhttp://10.0.0.1/x"),
+            "magnét:",
+        ] {
+            assert!(check_magnet(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
     fn maps_qbittorrent_paths() {
         let config = AcquisitionConfig {
             prowlarr: None,
@@ -1050,6 +1178,9 @@ mod tests {
         };
         let import = ImportConfig {
             dir: PathBuf::from("/srv/imports"),
+            released: PathBuf::from("/srv/imports/library"),
+            tools: None,
+            finished: None,
             max_bytes: 1,
         };
         let acquisition = Acquisition::new(config, import);

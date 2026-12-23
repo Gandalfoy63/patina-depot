@@ -60,6 +60,9 @@ pub const PUBLIC_URL: &str = "public_url";
 pub const TRUSTED_PROXY: &str = "trusted_proxy";
 pub const STORAGE_PATHS: &str = "storage_paths";
 pub const IMPORT_DIR: &str = "import_dir";
+pub const RELEASED_DIR: &str = "released_dir";
+pub const TOOLS_DIR: &str = "tools_dir";
+pub const FINISHED_DIR: &str = "finished_dir";
 pub const BACKUP_DIR: &str = "backup_dir";
 pub const PROWLARR_URL: &str = "prowlarr_url";
 pub const PROWLARR_API_KEY: &str = "prowlarr_api_key";
@@ -135,7 +138,7 @@ pub const SENT_TO: [(&str, &[&str]); 3] = [
 ];
 
 /// In the order the page shows them.
-pub static CATALOGUE: [Definition; 36] = {
+pub static CATALOGUE: [Definition; 39] = {
     use SettingGroup as Group;
     use SettingKind as Kind;
     use SettingService as Service;
@@ -172,6 +175,27 @@ pub static CATALOGUE: [Definition; 36] = {
         plain(
             IMPORT_DIR,
             config::IMPORT_DIR,
+            Group::Imports,
+            Feature::Imports,
+            Kind::Folder,
+        ),
+        plain(
+            RELEASED_DIR,
+            config::RELEASED_DIR,
+            Group::Imports,
+            Feature::Imports,
+            Kind::Folder,
+        ),
+        plain(
+            TOOLS_DIR,
+            config::TOOLS_DIR,
+            Group::Imports,
+            Feature::Imports,
+            Kind::Folder,
+        ),
+        plain(
+            FINISHED_DIR,
+            config::FINISHED_DIR,
             Group::Imports,
             Feature::Imports,
             Kind::Folder,

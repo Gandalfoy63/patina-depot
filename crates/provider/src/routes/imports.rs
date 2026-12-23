@@ -12,7 +12,8 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::routing::{get, post, put};
 use futures_util::StreamExt;
 use patina_core::api::{
-    AlertKind, ImportInbox, ImportItem, ImportRequest, ImportState, ImportSystemKind,
+    AlertKind, ImportGuess, ImportInbox, ImportItem, ImportOrigin, ImportRequest, ImportState,
+    ImportSystemKind,
 };
 use patina_core::system::SystemFileKind;
 use tokio::io::AsyncWriteExt;
@@ -77,7 +78,11 @@ pub fn router(max_json_bytes: usize) -> Router<AppState> {
         .route("/imports/files/{name}", put(upload).delete(remove))
         .route(
             "/imports/files/{name}/import",
-            post(start_import).layer(RequestBodyLimitLayer::new(max_json_bytes)),
+            post(import_from_inbox).layer(RequestBodyLimitLayer::new(max_json_bytes)),
+        )
+        .route(
+            "/imports/finished/{name}/import",
+            post(import_finished).layer(RequestBodyLimitLayer::new(max_json_bytes)),
         )
 }
 
@@ -131,6 +136,65 @@ fn size_of(path: &FsPath, metadata: &std::fs::Metadata) -> u64 {
         .sum()
 }
 
+fn guess_with_dats(
+    state: &AppState,
+    path: &FsPath,
+    name: &str,
+    metadata: &std::fs::Metadata,
+    dats: &mut Option<Arc<DatIndex>>,
+) -> ImportGuess {
+    let mut guess = imports::guess(path, name, metadata.is_dir());
+    if imports::is_dat_candidate(&guess, metadata) {
+        let verified = state.dat_matches.verified_name(name, path, metadata, || {
+            dats.get_or_insert_with(|| Arc::new(load_dats(&state.config.data_dir).0))
+                .clone()
+        });
+        imports::apply_dat_match(&mut guess, verified);
+    }
+    guess
+}
+
+/// Blocking: what one waiting item looks like, its checksum compared too.
+pub fn read_item(state: &AppState, path: &FsPath, name: &str) -> ImportGuess {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) => guess_with_dats(state, path, name, &metadata, &mut None),
+        Err(_) => imports::guess(path, name, false),
+    }
+}
+
+/// Finished downloads that look like games, as the intake last read them:
+/// the folder can be on a slow share, so the page never waits for it.
+fn finished_items(state: &AppState, config: &ImportConfig) -> Vec<ImportItem> {
+    let mut items: Vec<ImportItem> = state
+        .intake
+        .finished()
+        .into_iter()
+        .filter_map(|(name, seen)| {
+            let guess = seen.guess.clone()?;
+            let key = imports::activity_key(ImportOrigin::Finished, &name);
+            // An imported one is gone before the next look at the folder.
+            let path = config.finished.as_ref()?.join(&name);
+            let is_folder = std::fs::symlink_metadata(path).ok()?.is_dir();
+            Some(ImportItem {
+                size_bytes: i64::try_from(seen.size_bytes()).unwrap_or(i64::MAX),
+                is_folder,
+                is_archive: !is_folder
+                    && patina_importers::archive::ArchiveKind::of(FsPath::new(&name)).is_some(),
+                guess,
+                state: state
+                    .import_activity
+                    .get(&key)
+                    .unwrap_or(ImportState::Waiting),
+                origin: ImportOrigin::Finished,
+                matches: seen.matches.unwrap_or_default(),
+                name,
+            })
+        })
+        .collect();
+    items.sort_by_key(|item| item.name.to_lowercase());
+    items
+}
+
 /// Blocking: what waits in the inbox.
 fn read_inbox(state: &AppState, config: &ImportConfig) -> std::io::Result<Vec<ImportItem>> {
     let inbox = config.dir.join(INBOX_DIR);
@@ -146,26 +210,24 @@ fn read_inbox(state: &AppState, config: &ImportConfig) -> std::io::Result<Vec<Im
         if !imports::is_valid_name(&name) {
             continue;
         }
-        let Ok((path, metadata)) = imports::inbox_entry(&config.dir, &name) else {
+        let Ok((path, metadata)) = imports::waiting_entry(config, ImportOrigin::Inbox, &name)
+        else {
             continue;
         };
-        let is_folder = metadata.is_dir();
-        let mut guess = imports::guess(&path, &name, is_folder);
-        if imports::is_dat_candidate(&guess, &metadata) {
-            let verified = state
-                .dat_matches
-                .verified_name(&name, &path, &metadata, || {
-                    dats.get_or_insert_with(|| Arc::new(load_dats(&state.config.data_dir).0))
-                        .clone()
-                });
-            imports::apply_dat_match(&mut guess, verified);
+        if metadata.is_file() && imports::is_later_volume(&path) {
+            continue;
         }
+        let is_folder = metadata.is_dir();
+        let guess = guess_with_dats(state, &path, &name, &metadata, &mut dats);
+        let seen = state.intake.seen(ImportOrigin::Inbox, &name);
         items.push(ImportItem {
             size_bytes: i64::try_from(size_of(&path, &metadata)).unwrap_or(i64::MAX),
             is_folder,
             is_archive: !is_folder && patina_importers::archive::ArchiveKind::of(&path).is_some(),
             guess,
             state: ImportState::Waiting,
+            origin: ImportOrigin::Inbox,
+            matches: seen.and_then(|seen| seen.matches).unwrap_or_default(),
             name,
         });
     }
@@ -179,18 +241,25 @@ async fn list(State(state): State<AppState>, _owner: Owner) -> ApiResult<Json<Im
             is_enabled: false,
             max_bytes: 0,
             items: Vec::new(),
+            has_tools_folder: false,
+            has_finished_folder: false,
             platforms: Vec::new(),
             system_kinds: Vec::new(),
         }));
     };
     let max_bytes = i64::try_from(config.max_bytes).unwrap_or(i64::MAX);
+    let (has_tools_folder, has_finished_folder) =
+        (config.tools.is_some(), config.finished.is_some());
     let reader = state.clone();
-    let mut items = tokio::task::spawn_blocking(move || read_inbox(&reader, &config))
-        .await?
-        .map_err(|error| {
-            tracing::error!(%error, "could not read the import inbox");
-            ApiError::Internal
-        })?;
+    let (inbox, finished) = tokio::task::spawn_blocking(move || {
+        let finished = finished_items(&reader, &config);
+        (read_inbox(&reader, &config), finished)
+    })
+    .await?;
+    let mut items = inbox.map_err(|error| {
+        tracing::error!(%error, "could not read the import inbox");
+        ApiError::Internal
+    })?;
     for item in &mut items {
         if let Some(activity) = state.import_activity.get(&item.name) {
             item.state = activity;
@@ -198,7 +267,9 @@ async fn list(State(state): State<AppState>, _owner: Owner) -> ApiResult<Json<Im
     }
     // A folder being imported has left the inbox; still show it.
     for name in state.import_activity.importing() {
-        if !items.iter().any(|item| item.name == name) {
+        // Finished downloads are listed below, with their own state.
+        let is_finished = name.contains('/');
+        if !is_finished && !items.iter().any(|item| item.name == name) {
             items.push(ImportItem {
                 guess: patina_core::api::ImportGuess {
                     title: name.clone(),
@@ -213,13 +284,18 @@ async fn list(State(state): State<AppState>, _owner: Owner) -> ApiResult<Json<Im
                 is_folder: true,
                 is_archive: false,
                 state: ImportState::Importing,
+                origin: ImportOrigin::Inbox,
+                matches: Vec::new(),
             });
         }
     }
+    items.extend(finished);
     Ok(Json(ImportInbox {
         is_enabled: true,
         max_bytes,
         items,
+        has_tools_folder,
+        has_finished_folder,
         platforms: imports::platform_choices(),
         system_kinds: SystemFileKind::ALL
             .into_iter()
@@ -290,6 +366,7 @@ async fn upload(
     tokio::fs::rename(&partial, &target)
         .await
         .map_err(internal)?;
+    state.intake.wake();
     tracing::info!(name, "upload received");
     Ok(StatusCode::CREATED)
 }
@@ -339,11 +416,13 @@ async fn remove(
     }
     let name_for_state = name.clone();
     tokio::task::spawn_blocking(move || -> Result<(), ImportError> {
-        let (path, metadata) = imports::inbox_entry(&config.dir, &name)?;
+        let (path, metadata) = imports::waiting_entry(&config, ImportOrigin::Inbox, &name)?;
         if metadata.is_dir() {
             std::fs::remove_dir_all(&path)?;
         } else {
-            std::fs::remove_file(&path)?;
+            for volume in patina_importers::archive::volumes(&path) {
+                std::fs::remove_file(volume)?;
+            }
         }
         Ok(())
     })
@@ -377,27 +456,52 @@ async fn resolve_alert(state: &AppState, name: &str) {
     }
 }
 
-async fn start_import(
+async fn import_from_inbox(
     State(state): State<AppState>,
     _owner: Owner,
     Path(name): Path<String>,
     headers: HeaderMap,
     Json(request): Json<ImportRequest>,
 ) -> ApiResult<StatusCode> {
+    start_import(state, ImportOrigin::Inbox, name, headers, request).await
+}
+
+async fn import_finished(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<ImportRequest>,
+) -> ApiResult<StatusCode> {
+    start_import(state, ImportOrigin::Finished, name, headers, request).await
+}
+
+async fn start_import(
+    state: AppState,
+    origin: ImportOrigin,
+    name: String,
+    headers: HeaderMap,
+    request: ImportRequest,
+) -> ApiResult<StatusCode> {
     let config = import_config(&state)?;
     imports::validate_request(&request)?;
     {
         let config = config.clone();
         let name = name.clone();
-        tokio::task::spawn_blocking(move || imports::inbox_entry(&config.dir, &name).map(|_| ()))
-            .await??;
+        tokio::task::spawn_blocking(move || {
+            imports::waiting_entry(&config, origin, &name).map(|_| ())
+        })
+        .await??;
     }
     // A restart waits for this import, and refuses it from then on.
     let importing = state
         .run
         .begin_import()
         .map_err(|refused| refused.worded_in(super::settings::locale(&headers)))?;
-    if !state.import_activity.start(&name) {
+    if !state
+        .import_activity
+        .start(&imports::activity_key(origin, &name))
+    {
         return Err(ApiError::Conflict(
             "This item is being imported.".to_owned(),
         ));
@@ -405,7 +509,7 @@ async fn start_import(
     let work = state.clone();
     state.run.spawn_until_done(async move {
         let _importing = importing;
-        let _ = run_import(&work, config, name, request).await;
+        let _ = run_import(&work, config, origin, name, request).await;
     });
     Ok(StatusCode::ACCEPTED)
 }
@@ -416,14 +520,33 @@ async fn start_import(
 pub async fn run_import(
     state: &AppState,
     config: ImportConfig,
+    origin: ImportOrigin,
     name: String,
     request: ImportRequest,
 ) -> Option<std::path::PathBuf> {
-    let job_name = name.clone();
-    let outcome = tokio::task::spawn_blocking(move || {
-        imports::import(&config.dir, &job_name, &request, config.max_bytes)
-    })
-    .await;
+    let job_name = name;
+    let name = imports::activity_key(origin, &job_name);
+    // qBittorrent lets go of a finished download before its files move.
+    if origin == ImportOrigin::Finished
+        && let (Some(acquisition), Some(finished)) = (&state.acquisition, &config.finished)
+        && let Err(error) = acquisition
+            .forget_torrents_at(&finished.join(&job_name))
+            .await
+    {
+        tracing::warn!(%error, "an import waits for qBittorrent");
+        let reason = "qBittorrent is not answering, so its torrent could not be stopped.";
+        state.import_activity.set(
+            &name,
+            Some(ImportState::Failed {
+                reason: reason.to_owned(),
+            }),
+        );
+        raise_alert(state, &name).await;
+        return None;
+    }
+    let outcome =
+        tokio::task::spawn_blocking(move || imports::import(&config, origin, &job_name, &request))
+            .await;
     match outcome {
         Ok(Ok(folder)) => {
             tracing::info!(name, "imported");

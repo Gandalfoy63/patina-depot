@@ -459,8 +459,9 @@ async fn attempt(
         problems.push(StartProblem::PublicNeedsCertificate);
     }
     if let Some(import) = &config.import {
-        let dir = import.dir.clone();
-        let prepared = tokio::task::spawn_blocking(move || crate::imports::prepare(&dir)).await?;
+        let import = import.clone();
+        let prepared =
+            tokio::task::spawn_blocking(move || crate::imports::prepare(&import)).await?;
         if let Err(error) = prepared {
             tracing::error!(%error, "the import folder cannot be used: imports are off");
             config.import = None;
@@ -548,6 +549,8 @@ fn spawn_workers(state: &AppState) {
     run.spawn_until_done(crate::health::run_backup_schedule(state.clone()));
     run.spawn(crate::live::watch_alerts(state.clone()));
     run.spawn(crate::acquire::pipeline::run(state.clone()));
+    // An import it started ends before a restart does.
+    run.spawn_until_done(crate::intake::run(state.clone()));
     run.spawn(routes::social::sweep_stale_presence(state.clone()));
     run.spawn(routes::feed::watch_new_games(state.clone()));
     run.spawn(routes::group_events::send_reminders(state.clone()));

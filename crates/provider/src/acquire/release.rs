@@ -164,7 +164,7 @@ fn tokenize(name: &str) -> Vec<Token> {
     tokens
 }
 
-fn words(name: &str) -> Vec<String> {
+pub fn words(name: &str) -> Vec<String> {
     let mut words: Vec<String> = tokenize(name).into_iter().map(|token| token.text).collect();
     if words.first().is_some_and(|word| word == "the") {
         words.remove(0);

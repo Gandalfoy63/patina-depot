@@ -262,7 +262,7 @@ async fn storage(state: &AppState) -> Result<Vec<Finding>, sqlx::Error> {
         .config
         .import
         .as_ref()
-        .map(|import| import.dir.join(crate::imports::LIBRARY_DIR));
+        .map(|import| import.released.clone());
     let read = tokio::task::spawn_blocking(move || {
         paths
             .into_iter()

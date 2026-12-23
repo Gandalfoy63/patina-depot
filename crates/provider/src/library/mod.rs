@@ -98,6 +98,9 @@ pub fn load_dats(data_dir: &Path) -> (DatIndex, Vec<String>) {
 /// The `kind` of a row that is a game; other rows hold system files.
 pub const GAME_KIND: &str = "game";
 
+/// The `kind` of a row that is a tool.
+pub const TOOL_KIND: &str = "tool";
+
 /// Scans every storage path, then hashes new or changed files. Only one scan
 /// runs at a time; a second call while one runs returns `false`.
 pub async fn scan(state: &AppState) -> bool {
@@ -130,7 +133,10 @@ pub async fn scan(state: &AppState) -> bool {
 async fn scan_inner(state: &AppState) -> Result<(), sqlx::Error> {
     let data_dir = state.config.data_dir.clone();
     let roots = state.config.storage_paths.clone();
-    mark_removed_folders(&state.pool, &roots).await?;
+    let tools = state.config.import.as_ref();
+    let tools = tools.and_then(|import| import.tools.clone());
+    let known: Vec<_> = roots.iter().chain(&tools).cloned().collect();
+    mark_removed_folders(&state.pool, &known).await?;
     let results = tokio::task::spawn_blocking(move || {
         let (dats, mut failures) = load_dats(&data_dir);
         let mut found = Vec::new();
@@ -142,6 +148,14 @@ async fn scan_inner(state: &AppState) -> Result<(), sqlx::Error> {
             let discovery = discover::discover(&root, &dats);
             failures.extend(discovery.failures);
             found.push((root, discovery.games));
+        }
+        if let Some(root) = tools {
+            let discovery = discover::discover_tools(&root);
+            failures.extend(discovery.failures);
+            // A share that is away must not make its tools look deleted.
+            if root.is_dir() {
+                found.push((root, discovery.games));
+            }
         }
         (found, failures)
     })
@@ -275,7 +289,7 @@ async fn find_family(
     transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     game: &FoundGame,
 ) -> Result<Option<Option<Family>>, sqlx::Error> {
-    if game.system_kind.is_some() {
+    if game.system_kind.is_some() || game.is_tool {
         return Ok(Some(None));
     }
     let known_family = match &game.manifest_id {
@@ -407,9 +421,11 @@ async fn insert_game(
     };
     let status = status_text(status);
     let match_kind = match_text(game.match_kind);
-    let kind = game
-        .system_kind
-        .map_or(GAME_KIND, patina_core::system::SystemFileKind::as_text);
+    let kind = match game.system_kind {
+        Some(kind) => kind.as_text(),
+        None if game.is_tool => TOOL_KIND,
+        None => GAME_KIND,
+    };
     let platform = game.platform.info().folder;
     let inserted = sqlx::query!(
         "INSERT INTO games (id, family_id, build_key, title, platform, format, storage_path, folder, source_key,

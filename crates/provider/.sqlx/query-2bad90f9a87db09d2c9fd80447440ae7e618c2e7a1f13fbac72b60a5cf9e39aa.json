@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.family_id, a.cover, a.hero, a.logo FROM game_art a\n         JOIN games g ON g.family_id = a.family_id WHERE g.id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "family_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_art",
+            "name": "family_id"
+          }
+        }
+      },
+      {
+        "name": "cover",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_art",
+            "name": "cover"
+          }
+        }
+      },
+      {
+        "name": "hero",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_art",
+            "name": "hero"
+          }
+        }
+      },
+      {
+        "name": "logo",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_art",
+            "name": "logo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "2bad90f9a87db09d2c9fd80447440ae7e618c2e7a1f13fbac72b60a5cf9e39aa"
+}

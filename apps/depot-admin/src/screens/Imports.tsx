@@ -20,6 +20,7 @@ import {
   Archive,
   BadgeCheck,
   CircleAlert,
+  Download,
   FileBox,
   Folder,
   FolderInput,
@@ -37,6 +38,8 @@ import { keys, useErrorMessage } from "../lib/queries";
 
 const SKELETON_ROWS = 3;
 const IMPORTING_REFRESH_MS = 2_000;
+/** The Depot looks in its folders by itself: the page follows. */
+const WAITING_REFRESH_MS = 20_000;
 
 type UploadRow = {
   id: number;
@@ -56,7 +59,7 @@ export function Imports() {
     refetchInterval: (query) =>
       query.state.data?.items.some((item) => item.state.kind === "importing")
         ? IMPORTING_REFRESH_MS
-        : false,
+        : WAITING_REFRESH_MS,
   });
   const [choosing, setChoosing] = useState<ImportItem | null>(null);
   const inboxHeading = useRef<HTMLHeadingElement>(null);
@@ -109,11 +112,17 @@ export function Imports() {
             >
               {t("imports-inbox")}
             </h2>
-            <p className="text-fg-muted">{t("imports-inbox-help")}</p>
+            <p className="text-fg-muted">
+              {t(
+                inbox.data.has_finished_folder
+                  ? "imports-inbox-help-finished"
+                  : "imports-inbox-help",
+              )}
+            </p>
             <MotionList
               as="ul"
               items={inbox.data.items}
-              itemKey={(item) => item.name}
+              itemKey={(item) => `${item.origin}/${item.name}`}
               className="flex flex-col gap-2"
               empty={<EmptyState icon={FileBox} title={t("imports-empty")} />}
             >
@@ -127,6 +136,7 @@ export function Imports() {
               item={choosing}
               platforms={inbox.data.platforms}
               systemKinds={inbox.data.system_kinds}
+              hasTools={inbox.data.has_tools_folder}
               onClose={() => setChoosing(null)}
               onImported={() => {
                 setChoosing(null);
@@ -321,14 +331,18 @@ function InboxRow({
                 {t("imports-failed-badge")}
               </Badge>
             )}
-            <Button
-              variant="ghost"
-              icon={Trash2}
-              isLoading={remove.isPending}
-              onClick={() => remove.mutate()}
-            >
-              {t("action-delete")}
-            </Button>
+            {item.origin === "finished" ? (
+              <Badge icon={Download}>{t("imports-finished-badge")}</Badge>
+            ) : (
+              <Button
+                variant="ghost"
+                icon={Trash2}
+                isLoading={remove.isPending}
+                onClick={() => remove.mutate()}
+              >
+                {t("action-delete")}
+              </Button>
+            )}
             <Button icon={FolderInput} disabled={remove.isPending} onClick={onImport}>
               {t("action-import")}
             </Button>
@@ -351,26 +365,32 @@ function InboxRow({
 
 /** The "What is it" value for an ordinary game. */
 const GAME = "game";
+const TOOL = "tool";
 
 function ImportDialog({
   item,
   platforms,
   systemKinds,
+  hasTools,
   onClose,
   onImported,
 }: {
   item: ImportItem;
   platforms: ImportInbox["platforms"];
   systemKinds: ImportInbox["system_kinds"];
+  hasTools: boolean;
   onClose: () => void;
   onImported: () => void;
 }) {
   const { t } = useI18n();
   const errorMessage = useErrorMessage();
   const client = useQueryClient();
-  const [what, setWhat] = useState<SystemFileKind | typeof GAME>(item.guess.system_kind ?? GAME);
+  const [what, setWhat] = useState<SystemFileKind | typeof GAME | typeof TOOL>(
+    item.guess.system_kind ?? GAME,
+  );
+  const isTool = what === TOOL;
   const systemKind = systemKinds.find((choice) => choice.kind === what);
-  const [title, setTitle] = useState(item.guess.title);
+  const [title, setTitle] = useState(item.matches[0]?.title ?? item.guess.title);
   const [version, setVersion] = useState(item.guess.version ?? "");
   const [platform, setPlatform] = useState<Platform | "">(item.guess.platform ?? "");
   const formats = platforms.find((choice) => choice.platform === platform)?.formats ?? [];
@@ -381,13 +401,15 @@ function ImportDialog({
   const start = useMutation({
     mutationFn: () =>
       api.startImport(
+        item.origin,
         item.name,
-        systemKind
+        systemKind || isTool
           ? {
               title: "",
-              platform: systemKind.platform,
+              platform: systemKind?.platform ?? "pc",
               format: "",
-              system_kind: systemKind.kind,
+              system_kind: systemKind?.kind ?? null,
+              is_tool: isTool,
               version: null,
             }
           : {
@@ -395,6 +417,7 @@ function ImportDialog({
               platform: platform as Platform,
               format: chosenFormat,
               system_kind: null,
+              is_tool: false,
               version: version.trim() || null,
             },
       ),
@@ -404,9 +427,12 @@ function ImportDialog({
     },
   });
   const canImport =
-    systemKind !== undefined || (title.trim() !== "" && platform !== "" && chosenFormat !== "");
+    isTool ||
+    systemKind !== undefined ||
+    (title.trim() !== "" && platform !== "" && chosenFormat !== "");
   const whatOptions = [
     { value: GAME, label: t("imports-what-game") },
+    ...(hasTools ? [{ value: TOOL, label: t("imports-what-tool") }] : []),
     ...systemKinds.map((choice) => ({
       value: choice.kind,
       label: t(`system-kind-${choice.kind}`),
@@ -428,7 +454,13 @@ function ImportDialog({
   return (
     <Dialog
       isOpen
-      title={t(systemKind ? "imports-dialog-title-system" : "imports-dialog-title")}
+      title={t(
+        isTool
+          ? "imports-dialog-title-tool"
+          : systemKind
+            ? "imports-dialog-title-system"
+            : "imports-dialog-title",
+      )}
       closeLabel={t("action-close")}
       onClose={onClose}
       footer={
@@ -449,7 +481,7 @@ function ImportDialog({
     >
       <div className="flex flex-col gap-4">
         <p className="text-fg-muted">
-          {t(systemKind ? "imports-dialog-help-system" : "imports-dialog-help", {
+          {t(systemKind || isTool ? "imports-dialog-help-system" : "imports-dialog-help", {
             name: item.name,
           })}
         </p>
@@ -460,12 +492,14 @@ function ImportDialog({
               data-autofocus={systemKind !== undefined || undefined}
               options={whatOptions}
               value={what}
-              onChange={(value) => setWhat(value as SystemFileKind | typeof GAME)}
+              onChange={(value) => setWhat(value as SystemFileKind | typeof GAME | typeof TOOL)}
             />
           )}
         </Field>
-        {systemKind ? (
-          <p className="reveal-in text-fg-muted">{t("imports-system-help")}</p>
+        {systemKind || isTool ? (
+          <p className="reveal-in text-fg-muted">
+            {t(isTool ? "imports-tool-help" : "imports-system-help")}
+          </p>
         ) : (
           <>
             <Field label={t("field-title")}>
@@ -478,6 +512,26 @@ function ImportDialog({
                 />
               )}
             </Field>
+            {item.matches.length > 0 ? (
+              <fieldset className="flex flex-wrap items-center gap-2">
+                <legend className="mb-2 text-fg-muted text-sm">{t("imports-matches")}</legend>
+                {item.matches.map((match) => (
+                  <Button
+                    key={match.title}
+                    size="sm"
+                    variant={match.title === title ? "accent" : "secondary"}
+                    aria-pressed={match.title === title}
+                    onClick={() => setTitle(match.title)}
+                  >
+                    {match.title}
+                  </Button>
+                ))}
+              </fieldset>
+            ) : (
+              !item.guess.is_verified && (
+                <p className="text-fg-muted text-sm">{t("imports-not-recognised")}</p>
+              )
+            )}
             <Field label={t("field-platform")}>
               {(id) => (
                 <Select

@@ -1,9 +1,11 @@
 import type { AdminRequest } from "@patina/bindings/AdminRequest";
+import type { Platform } from "@patina/bindings/Platform";
 import type { ReleaseCandidate } from "@patina/bindings/ReleaseCandidate";
 import type { RequestStatus } from "@patina/bindings/RequestStatus";
 import {
   Badge,
   Button,
+  Checkbox,
   Dialog,
   EmptyState,
   ErrorState,
@@ -22,11 +24,13 @@ import {
   Download,
   Inbox,
   ListFilter,
+  Magnet,
   PackageCheck,
   Search,
   X,
 } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import { useI18n } from "../i18n/I18n";
 import { api } from "../lib/api";
 import { formatBytes, formatDate } from "../lib/format";
@@ -55,6 +59,7 @@ export function Requests() {
   });
   const acquisition = useQuery({ queryKey: keys.acquisition, queryFn: api.acquisition });
   const canSearch = acquisition.data?.is_enabled === true;
+  const [isAddingMagnet, setIsAddingMagnet] = useState(false);
   const [browsing, setBrowsing] = useState<AdminRequest | null>(null);
   // Loaded with the page, so the Mark ready dialog opens with its game list
   // in place and focused.
@@ -62,11 +67,22 @@ export function Requests() {
   const [fulfilling, setFulfilling] = useState<AdminRequest | null>(null);
   const [declining, setDeclining] = useState<AdminRequest | null>(null);
 
-  const toAnswer = requests.data?.filter((request) => request.status === "requested") ?? [];
-  const inProgress =
-    requests.data?.filter((request) => isOpen(request.status) && request.status !== "requested") ??
-    [];
-  const closed = requests.data?.filter((request) => !isOpen(request.status)) ?? [];
+  const [query, setQuery] = useState("");
+  const [platform, setPlatform] = useState("");
+  const platforms = [...new Set((requests.data ?? []).map((request) => request.platform))]
+    .map((value) => ({ value: value as string, label: t(`platform-${value}`) }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = (requests.data ?? []).filter(
+    (request) =>
+      (platform === "" || request.platform === platform) &&
+      requestTitle(request, t).toLocaleLowerCase().includes(needle),
+  );
+  const toAnswer = shown.filter((request) => request.status === "requested");
+  const inProgress = shown.filter(
+    (request) => isOpen(request.status) && request.status !== "requested",
+  );
+  const closed = shown.filter((request) => !isOpen(request.status));
   const sections = [
     { title: t("requests-to-answer"), items: toAnswer },
     { title: t("requests-in-progress"), items: inProgress },
@@ -75,10 +91,36 @@ export function Requests() {
 
   return (
     <>
-      <header>
-        <h1 className="text-2xl font-semibold">{t("nav-requests")}</h1>
-        <p className="text-fg-muted">{t("requests-description")}</p>
+      <header className="flex flex-wrap items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-semibold">{t("nav-requests")}</h1>
+          <p className="text-fg-muted">{t("requests-description")}</p>
+        </div>
+        <Button icon={Magnet} onClick={() => setIsAddingMagnet(true)}>
+          {t("action-add-magnet")}
+        </Button>
       </header>
+      {requests.data && requests.data.length > 0 && (
+        <div className="flex flex-wrap items-center gap-4">
+          <Input
+            type="search"
+            className="max-w-72"
+            aria-label={t("requests-search")}
+            placeholder={t("requests-search")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <Select
+            aria-label={t("field-platform")}
+            options={[{ value: "", label: t("games-all-platforms") }, ...platforms]}
+            value={platform}
+            onChange={setPlatform}
+          />
+        </div>
+      )}
+      {requests.data && requests.data.length > 0 && shown.length === 0 && (
+        <EmptyState icon={Search} title={t("requests-no-match")} />
+      )}
       {requests.isPending && (
         <div className="flex flex-col gap-4">
           {Array.from({ length: SKELETON_ROWS }, (_, index) => (
@@ -132,9 +174,21 @@ export function Requests() {
       )}
       {fulfilling && <FulfilDialog request={fulfilling} onClose={() => setFulfilling(null)} />}
       {declining && <DeclineDialog request={declining} onClose={() => setDeclining(null)} />}
+      {isAddingMagnet && (
+        <MagnetDialog
+          isReady={acquisition.data?.has_download_client}
+          onClose={() => setIsAddingMagnet(false)}
+        />
+      )}
       {browsing && <ReleasesDialog request={browsing} onClose={() => setBrowsing(null)} />}
     </>
   );
+}
+
+/** The name in a magnet link, made readable; empty without one. */
+function magnetName(link: string): string {
+  const query = link.trim().replace(/^magnet:\?/i, "");
+  return (new URLSearchParams(query).get("dn") ?? "").replace(/[._]+/g, " ").trim();
 }
 
 function useRefreshRequests() {
@@ -509,6 +563,119 @@ function ReleaseRow({
   );
 }
 
+/** Downloads a magnet link the owner has, without a search. */
+function MagnetDialog({ isReady, onClose }: { isReady: boolean | undefined; onClose: () => void }) {
+  const { t } = useI18n();
+  const errorMessage = useErrorMessage();
+  const refresh = useRefreshRequests();
+  const imports = useQuery({ queryKey: keys.imports, queryFn: api.imports });
+  const [magnet, setMagnet] = useState("");
+  const [title, setTitle] = useState("");
+  const [platform, setPlatform] = useState<Platform>("pc");
+  const add = useMutation({
+    mutationFn: () => api.addMagnet({ magnet: magnet.trim(), title: title.trim(), platform }),
+    onSuccess: () => {
+      void refresh();
+      onClose();
+    },
+  });
+  const changeMagnet = (value: string) => {
+    setMagnet(value);
+    // Most links carry the torrent's name.
+    if (title === "") setTitle(magnetName(value));
+  };
+  return (
+    <Dialog
+      isOpen
+      title={t("magnet-title")}
+      closeLabel={t("action-close")}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t("action-cancel")}
+          </Button>
+          <Button
+            icon={Download}
+            disabled={!isReady || !magnet.trim().startsWith("magnet:?") || title.trim() === ""}
+            isLoading={add.isPending}
+            onClick={() => add.mutate()}
+          >
+            {t("action-download-release")}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-fg-muted">{t("magnet-help")}</p>
+        {isReady === false && (
+          <p className="text-danger">
+            {t("magnet-needs-client")}{" "}
+            <Link to="/settings/downloads" className="text-accent hover:underline">
+              {t("magnet-open-settings")}
+            </Link>
+          </p>
+        )}
+        <Field label={t("field-magnet")}>
+          {(id) => (
+            <Input
+              id={id}
+              data-autofocus
+              value={magnet}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="magnet:?xt="
+              onChange={(event) => changeMagnet(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label={t("field-title")}>
+          {(id) => (
+            <Input id={id} value={title} onChange={(event) => setTitle(event.target.value)} />
+          )}
+        </Field>
+        {imports.isPending && <Skeleton className="h-10" />}
+        {imports.isError && <p className="text-danger">{errorMessage(imports.error)}</p>}
+        {imports.isSuccess && (
+          <Field label={t("field-platform")}>
+            {(id) => (
+              <Select
+                id={id}
+                options={imports.data.platforms.map((choice) => ({
+                  value: choice.platform,
+                  label: t(`platform-${choice.platform}`),
+                }))}
+                value={platform}
+                onChange={(value) => setPlatform(value as Platform)}
+              />
+            )}
+          </Field>
+        )}
+        {add.isError && (
+          <p role="alert" className="reveal-in text-danger">
+            {errorMessage(add.error)}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+type ReleaseSort = "best" | "seeders" | "newest" | "smallest";
+const RELEASE_SORTS: ReleaseSort[] = ["best", "seeders", "newest", "smallest"];
+const COMPARE_RELEASES: Record<
+  ReleaseSort,
+  (left: ReleaseCandidate, right: ReleaseCandidate) => number
+> = {
+  best: (left, right) =>
+    Number(left.rejections.length > 0) - Number(right.rejections.length > 0) ||
+    right.score - left.score,
+  seeders: (left, right) => (right.seeders ?? -1) - (left.seeders ?? -1),
+  newest: (left, right) => (right.published_at ?? 0) - (left.published_at ?? 0),
+  smallest: (left, right) =>
+    (left.size_bytes ?? Number.MAX_SAFE_INTEGER) - (right.size_bytes ?? Number.MAX_SAFE_INTEGER),
+};
+
 /** Every release the last search found, with why each was turned down. */
 function ReleasesDialog({ request, onClose }: { request: AdminRequest; onClose: () => void }) {
   const { t } = useI18n();
@@ -519,6 +686,21 @@ function ReleasesDialog({ request, onClose }: { request: AdminRequest; onClose: 
     queryFn: () => api.requestReleases(request.id),
   });
   const canGrab = request.status === "searching";
+  const [text, setText] = useState("");
+  const [source, setSource] = useState("");
+  const [sort, setSort] = useState<ReleaseSort>("best");
+  const [isOnlyAccepted, setIsOnlyAccepted] = useState(false);
+  const sources = [...new Set((releases.data ?? []).map((release) => release.source))].sort();
+  // Every word typed must be in the name: "gog 1.6" finds both.
+  const words = text.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const shown = (releases.data ?? [])
+    .filter(
+      (release) =>
+        words.every((word) => release.title.toLocaleLowerCase().includes(word)) &&
+        (source === "" || release.source === source) &&
+        (!isOnlyAccepted || release.rejections.length === 0),
+    )
+    .sort(COMPARE_RELEASES[sort]);
   return (
     <Dialog
       isOpen
@@ -549,8 +731,45 @@ function ReleasesDialog({ request, onClose }: { request: AdminRequest; onClose: 
         />
       )}
       {releases.data && releases.data.length > 0 && (
+        <div className="my-4 flex flex-wrap items-center gap-3">
+          <Input
+            type="search"
+            className="max-w-60"
+            aria-label={t("releases-filter")}
+            placeholder={t("releases-filter")}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          {sources.length > 1 && (
+            <Select
+              aria-label={t("releases-source")}
+              options={[
+                { value: "", label: t("releases-all-sources") },
+                ...sources.map((value) => ({ value, label: value })),
+              ]}
+              value={source}
+              onChange={setSource}
+            />
+          )}
+          <Select
+            aria-label={t("games-sort")}
+            options={RELEASE_SORTS.map((value) => ({ value, label: t(`releases-sort-${value}`) }))}
+            value={sort}
+            onChange={(value) => setSort(value as ReleaseSort)}
+          />
+          <Checkbox
+            label={t("releases-only-accepted")}
+            checked={isOnlyAccepted}
+            onChange={setIsOnlyAccepted}
+          />
+        </div>
+      )}
+      {releases.data && releases.data.length > 0 && shown.length === 0 && (
+        <EmptyState icon={Search} title={t("releases-no-match")} />
+      )}
+      {shown.length > 0 && (
         <ul className="fade-in flex max-h-[60vh] flex-col divide-y divide-border overflow-y-auto rounded-md border border-border">
-          {releases.data.map((release) => (
+          {shown.map((release) => (
             <ReleaseRow
               key={release.id}
               release={release}

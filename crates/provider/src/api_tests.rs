@@ -1070,6 +1070,9 @@ async fn imports() -> Imports {
     let mut config = depot.state.config.clone();
     config.import = Some(crate::config::ImportConfig {
         dir: dir.path().to_owned(),
+        released: dir.path().join(crate::imports::LIBRARY_DIR),
+        tools: None,
+        finished: None,
         max_bytes: IMPORT_LIMIT_BYTES,
     });
     depot.state = AppState::new(

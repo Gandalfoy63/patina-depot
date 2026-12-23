@@ -40,6 +40,9 @@ pub struct TorrentInfo {
     /// The file or folder, as qBittorrent sees the disk.
     #[serde(default)]
     pub content_path: String,
+    /// Separated by commas.
+    #[serde(default)]
+    pub tags: String,
 }
 
 impl TorrentInfo {
@@ -56,6 +59,13 @@ impl TorrentInfo {
                     | "forcedUP"
                     | "checkingUP"
             )
+    }
+
+    /// Whether the Depot added it for a request.
+    pub fn is_for_request(&self) -> bool {
+        self.tags
+            .split(',')
+            .any(|tag| tag.trim().starts_with(TAG_PREFIX))
     }
 
     pub fn has_failed(&self) -> bool {
@@ -237,13 +247,33 @@ impl Qbittorrent {
     /// The torrents tagged for a request; normally one.
     pub async fn for_request(&self, request_id: i64) -> Result<Vec<TorrentInfo>, QbittorrentError> {
         let tag = tag_for(request_id);
-        let category = self.config.category.clone();
+        self.list(&[("category", &self.config.category), ("tag", &tag)])
+            .await
+    }
+
+    /// Every torrent, whoever added it.
+    pub async fn all(&self) -> Result<Vec<TorrentInfo>, QbittorrentError> {
+        self.list(&[]).await
+    }
+
+    /// Takes a torrent off the list. Its files stay where they are.
+    pub async fn forget(&self, hash: &str) -> Result<(), QbittorrentError> {
         let response = self
             .send(|| {
                 self.http
-                    .get(self.url("torrents/info"))
-                    .query(&[("category", category.as_str()), ("tag", tag.as_str())])
+                    .post(self.url("torrents/delete"))
+                    .form(&[("hashes", hash), ("deleteFiles", "false")])
             })
+            .await?;
+        match response.status() {
+            status if status.is_success() => Ok(()),
+            status => Err(QbittorrentError::Unreachable(format!("status {status}"))),
+        }
+    }
+
+    async fn list(&self, filter: &[(&str, &str)]) -> Result<Vec<TorrentInfo>, QbittorrentError> {
+        let response = self
+            .send(|| self.http.get(self.url("torrents/info")).query(filter))
             .await?;
         if !response.status().is_success() {
             return Err(QbittorrentError::Unreachable(format!(

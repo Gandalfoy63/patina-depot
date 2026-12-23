@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.id AS \"id!\", g.kind, g.storage_path, g.folder, g.is_missing AS \"is_missing: bool\",\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\",\n                  COUNT(f.path) AS \"file_count!: i64\",\n                  COUNT(f.blake3) AS \"hashed_count!: i64\"\n           FROM games g LEFT JOIN game_files f ON f.game_id = g.id\n           WHERE g.kind != 'game'\n           GROUP BY g.id\n           ORDER BY g.kind, g.storage_path",
+  "query": "SELECT g.id AS \"id!\", g.kind, g.storage_path, g.folder, g.is_missing AS \"is_missing: bool\",\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\",\n                  COUNT(f.path) AS \"file_count!: i64\",\n                  COUNT(f.blake3) AS \"hashed_count!: i64\"\n           FROM games g LEFT JOIN game_files f ON f.game_id = g.id\n           WHERE g.kind NOT IN ('game', 'tool')\n           GROUP BY g.id\n           ORDER BY g.kind, g.storage_path",
   "describe": {
     "columns": [
       {
@@ -61,19 +61,19 @@
       {
         "name": "size_bytes!: i64",
         "ordinal": 5,
-        "type_info": "Integer",
+        "type_info": "Null",
         "origin": "Expression"
       },
       {
         "name": "file_count!: i64",
         "ordinal": 6,
-        "type_info": "Integer",
+        "type_info": "Null",
         "origin": "Expression"
       },
       {
         "name": "hashed_count!: i64",
         "ordinal": 7,
-        "type_info": "Integer",
+        "type_info": "Null",
         "origin": "Expression"
       }
     ],
@@ -86,10 +86,10 @@
       false,
       false,
       false,
-      false,
-      false,
-      false
+      null,
+      null,
+      null
     ]
   },
-  "hash": "d8ea51d0ad5f781e00d62954b0e7c4213f5ac69637bb9e7014ea3420e407fec7"
+  "hash": "4b03ac8e7f8f3da52a82f1ba7835b6f4710fae2ab0aff67c8f886c37898ab939"
 }

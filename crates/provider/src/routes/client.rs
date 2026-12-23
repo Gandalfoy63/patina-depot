@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use futures_util::StreamExt;
 use patina_core::api::{
     DepotBuild, DepotGame, DepotGameDetail, DepotGameFile, DepotSystemFile, DepotSystemFileDetail,
-    MeResponse, SetupReportRequest,
+    DepotTool, DepotToolDetail, MeResponse, SetupReportRequest,
 };
 use patina_core::manifest::{LaunchManifest, SetupManifest};
 use patina_core::soundtrack::{self, DepotSoundtrack, DepotTrack};
@@ -39,6 +39,9 @@ pub fn router() -> Router<AppState> {
         .route("/games/{game_id}/chunks", get(file_chunks))
         .route("/games/{game_id}/soundtrack", get(soundtrack))
         .route("/games/{game_id}/setup-reports", post(submit_setup_report))
+        .route("/tools", get(list_tools))
+        .route("/tools/{tool_id}", get(tool_detail))
+        .route("/tools/{tool_id}/file", get(download_tool))
         .route("/system-files", get(list_system_files))
         .route("/system-files/{system_file_id}", get(system_file_detail))
         .route(
@@ -494,6 +497,47 @@ async fn find_system_file(
         .map(|(file, _)| file)
         .find(|file| file.id == system_file_id)
         .ok_or(ApiError::NotFound)
+}
+
+/// The owner's tools, for everyone with a key.
+async fn list_tools(
+    State(state): State<AppState>,
+    _client: Client,
+) -> ApiResult<Json<Vec<DepotTool>>> {
+    Ok(Json(super::library::load_tools(&state.pool, true).await?))
+}
+
+async fn find_tool(state: &AppState, tool_id: &str) -> ApiResult<DepotTool> {
+    super::library::load_tools(&state.pool, true)
+        .await?
+        .into_iter()
+        .find(|tool| tool.id == tool_id)
+        .ok_or(ApiError::NotFound)
+}
+
+async fn tool_detail(
+    State(state): State<AppState>,
+    _client: Client,
+    Path(tool_id): Path<String>,
+) -> ApiResult<Json<DepotToolDetail>> {
+    let tool = find_tool(&state, &tool_id).await?;
+    let files = recorded_files(&state.pool, &tool_id).await?;
+    Ok(Json(DepotToolDetail { tool, files }))
+}
+
+async fn download_tool(
+    State(state): State<AppState>,
+    client: Client,
+    Path(tool_id): Path<String>,
+    Query(query): Query<FileQuery>,
+    request: Request,
+) -> ApiResult<Response> {
+    state
+        .downloads
+        .take(client.key_id, Instant::now())
+        .map_err(ApiError::RateLimited)?;
+    find_tool(&state, &tool_id).await?;
+    serve_recorded_file(&state, &client, tool_id, query.path, request).await
 }
 
 async fn list_system_files(

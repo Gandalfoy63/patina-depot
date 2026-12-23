@@ -17,6 +17,11 @@ format: string,
  */
 system_kind: SystemFileKind | null, 
 /**
+ * Keeps the item as it is in the tools folder. The other fields are
+ * then ignored.
+ */
+is_tool: boolean, 
+/**
  * The build's version. A game already on the Depot with another
  * version gets this as a new build.
  */

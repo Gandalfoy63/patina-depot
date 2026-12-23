@@ -5,12 +5,14 @@ use std::path::Path as FsPath;
 use std::sync::atomic::Ordering;
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use patina_core::api::{
-    AdminGame, AdminSystemFile, Dashboard, ExecutableCandidate, GameStatus, LibraryStatus,
-    MatchKind, PendingWork, PopularGame, SetupReport, UpdateGameRequest, UserActivity,
+    AdminGame, AdminSystemFile, Dashboard, DepotTool, ExecutableCandidate, GameStatus,
+    LibraryStatus, MatchKind, PendingWork, PopularGame, SetupReport, UpdateGameRequest,
+    UserActivity,
 };
 use patina_core::manifest::SetupManifest;
 use patina_core::platform::Platform;
@@ -43,6 +45,81 @@ pub fn router() -> Router<AppState> {
         )
         .route("/dashboard", get(dashboard))
         .route("/system-files", get(list_system_files))
+        .route("/tools", get(list_tools))
+        .route("/games/{game_id}/art/{kind}", get(game_art))
+}
+
+/// A picture the Depot found for a game.
+async fn game_art(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Path((game_id, kind)): Path<(String, String)>,
+) -> ApiResult<Response> {
+    let row = sqlx::query!(
+        "SELECT a.family_id, a.cover, a.hero, a.logo FROM game_art a
+         JOIN games g ON g.family_id = a.family_id WHERE g.id = ?",
+        game_id
+    )
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let file = match kind.as_str() {
+        "cover" => row.cover,
+        "hero" => row.hero,
+        "logo" => row.logo,
+        _ => None,
+    }
+    .ok_or(ApiError::NotFound)?;
+    let folder = crate::recognise::art_folder(&state.config.data_dir, &row.family_id)
+        .ok_or(ApiError::NotFound)?;
+    let bytes = tokio::fs::read(folder.join(&file))
+        .await
+        .map_err(|_| ApiError::NotFound)?;
+    // The type comes from the bytes, never from the service's answer.
+    let content_type = match crate::recognise::image_extension(&bytes) {
+        Some("jpg") => "image/jpeg",
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        _ => return Err(ApiError::NotFound),
+    };
+    let headers = [
+        (header::CONTENT_TYPE, content_type),
+        (header::CACHE_CONTROL, "private, max-age=86400"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ];
+    Ok((headers, bytes).into_response())
+}
+
+async fn list_tools(
+    State(state): State<AppState>,
+    _owner: Owner,
+) -> ApiResult<Json<Vec<DepotTool>>> {
+    Ok(Json(load_tools(&state.pool, false).await?))
+}
+
+/// What the tools folder holds, by name. Only what can be downloaded now
+/// when `is_ready`.
+pub async fn load_tools(pool: &sqlx::SqlitePool, is_ready: bool) -> ApiResult<Vec<DepotTool>> {
+    Ok(sqlx::query!(
+        r#"SELECT g.id AS "id!", g.title, g.updated_at,
+                  COALESCE(SUM(f.size_bytes), 0) AS "size_bytes!: i64",
+                  COUNT(f.path) AS "file_count!: i64", COUNT(f.blake3) AS "hashed_count!: i64"
+           FROM games g JOIN game_files f ON f.game_id = g.id
+           WHERE g.kind = 'tool' AND g.is_missing = 0
+           GROUP BY g.id ORDER BY g.title COLLATE NOCASE"#
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .filter(|row| !is_ready || row.hashed_count == row.file_count)
+    .map(|row| DepotTool {
+        id: row.id,
+        name: row.title,
+        size_bytes: row.size_bytes,
+        file_count: count(row.file_count),
+        updated_at: row.updated_at,
+    })
+    .collect())
 }
 
 async fn load_status(state: &AppState) -> ApiResult<LibraryStatus> {
@@ -130,8 +207,13 @@ async fn load_games(pool: &sqlx::SqlitePool, only: Option<&str>) -> ApiResult<Ve
             family_id: row.family_id,
             build_count: 0,
             is_current_build: false,
+            art: Default::default(),
         })
         .collect();
+    let art = crate::art::all(pool).await?;
+    for game in &mut games {
+        game.art = art.get(&game.family_id).copied().unwrap_or_default();
+    }
     mark_current_builds(&mut games);
     if let Some(only) = only {
         games.retain(|game| game.id == only);
@@ -489,7 +571,7 @@ async fn list_system_files(
                   COUNT(f.path) AS "file_count!: i64",
                   COUNT(f.blake3) AS "hashed_count!: i64"
            FROM games g LEFT JOIN game_files f ON f.game_id = g.id
-           WHERE g.kind != 'game'
+           WHERE g.kind NOT IN ('game', 'tool')
            GROUP BY g.id
            ORDER BY g.kind, g.storage_path"#
     )

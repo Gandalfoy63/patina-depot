@@ -27,7 +27,7 @@ Open `https://<address>:8787/` and sign in. The certificate is self-signed: laun
 The dashboard then lists what is left to do:
 
 1. **Public address**: in Settings, type the address other devices use, such as `https://192.168.1.20:8787`. It goes into every invite link.
-2. **Games**: put them in the platform and format folders the launcher uses (`pc/native/<game>`, `ps2/iso/<game>`), or upload them on the Imports screen, which unpacks zip and 7z archives into the `depot-import` volume.
+2. **Games**: put them in the platform and format folders the launcher uses (`pc/native/<game>`, `ps2/iso/<game>`), or upload them on the Imports screen, which unpacks zip, 7z and RAR archives. Settings, Imports and downloads can also name a folder for released games, one for tools, and the folder where qBittorrent puts finished downloads: games the Depot recognises there go into the library by themselves.
 3. **Backups**: mount another disk in `compose.yaml`, then choose the folder in Settings.
 4. **People**: add each person and send them their key link.
 5. **Services**, all optional: metadata, artwork, achievements, mods, prices, downloads and Discord.

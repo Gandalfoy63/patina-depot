@@ -289,6 +289,36 @@ pub async fn create(pool: &SqlitePool, user_id: i64, request: &CreateRequest) ->
     Ok(id)
 }
 
+/// A download the owner starts without anyone asking: a request that is
+/// searching already, followed by nobody.
+pub async fn create_for_owner(
+    pool: &SqlitePool,
+    title: &str,
+    platform: patina_core::platform::Platform,
+) -> ApiResult<i64> {
+    let title = crate::validate::name(title, "title")?;
+    let platform = platform.info().folder;
+    let match_key = title.to_lowercase();
+    let now = now_seconds();
+    let mut transaction = pool.begin().await?;
+    // `searched_at` keeps the worker from searching while the download starts.
+    let id = sqlx::query_scalar!(
+        r#"INSERT INTO requests (kind, title, platform, match_key, status, searched_at, created_at, updated_at)
+           VALUES ('game', ?, ?, ?, 'approved', ?, ?, ?) RETURNING id AS "id!""#,
+        title,
+        platform,
+        match_key,
+        now,
+        now,
+        now
+    )
+    .fetch_one(&mut *transaction)
+    .await?;
+    set_status(&mut transaction, id, RequestStatus::Searching, now).await?;
+    transaction.commit().await?;
+    Ok(id)
+}
+
 /// Stops following a request. A request nobody follows any more, and that
 /// the owner has not fulfilled, is cancelled.
 pub async fn withdraw(pool: &SqlitePool, user_id: i64, request_id: i64) -> ApiResult<()> {

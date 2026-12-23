@@ -1,0 +1,59 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT family_id, cover IS NOT NULL AS \"has_cover!: bool\", hero IS NOT NULL AS \"has_hero!: bool\",\n                  logo IS NOT NULL AS \"has_logo!: bool\", looked_up_at FROM game_art",
+  "describe": {
+    "columns": [
+      {
+        "name": "family_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_art",
+            "name": "family_id"
+          }
+        }
+      },
+      {
+        "name": "has_cover!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "has_hero!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "has_logo!: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "looked_up_at",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_art",
+            "name": "looked_up_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "95f5ca1b68272a005ad32be28d9237ca35605d374a924a090c5f8437e8261b12"
+}

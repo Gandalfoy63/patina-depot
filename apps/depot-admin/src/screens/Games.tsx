@@ -10,7 +10,6 @@ import {
   ErrorState,
   Field,
   Input,
-  MotionList,
   Select,
   Skeleton,
   Tabs,
@@ -23,21 +22,30 @@ import {
   History,
   Layers,
   LoaderCircle,
-  Pencil,
   Search,
   Trash2,
   TriangleAlert,
+  Wrench,
 } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useI18n } from "../i18n/I18n";
-import { api } from "../lib/api";
+import { api, gameArtUrl } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { keys, useErrorMessage } from "../lib/queries";
 
 type Filter = "all" | "review" | "ready" | "missing";
 const FILTERS: Filter[] = ["all", "review", "ready", "missing"];
-const SKELETON_ROWS = 6;
+const SKELETON_CARDS = 12;
+const GRID = "grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-6";
+
+type Sort = "title" | "added" | "size";
+const SORTS: Sort[] = ["title", "added", "size"];
+const COMPARE: Record<Sort, (left: AdminGame, right: AdminGame) => number> = {
+  title: (left, right) => left.title.localeCompare(right.title),
+  added: (left, right) => right.added_at - left.added_at,
+  size: (left, right) => right.size_bytes - left.size_bytes,
+};
 
 function matchesFilter(game: AdminGame, filter: Filter): boolean {
   if (filter === "missing") return game.is_missing;
@@ -56,12 +64,32 @@ export function Games() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const games = useQuery({ queryKey: keys.games, queryFn: api.games });
 
-  const setFilter = (next: Filter) =>
-    setParams(next === "all" ? {} : { status: next }, { replace: true });
+  // Kept in the address, so a reload or a shared link shows the same games.
+  const setParam = (name: string, value: string) =>
+    setParams(
+      (current) => {
+        if (value) current.set(name, value);
+        else current.delete(name);
+        return current;
+      },
+      { replace: true },
+    );
+  const setFilter = (next: Filter) => setParam("status", next === "all" ? "" : next);
+  const platform = params.get("platform") ?? "";
+  const sortParam = params.get("sort");
+  const sort: Sort = SORTS.includes(sortParam as Sort) ? (sortParam as Sort) : "title";
+  const platforms = [...new Set((games.data ?? []).map((game) => game.platform))]
+    .map((value) => ({ value: value as string, label: t(`platform-${value}`) }))
+    .sort((left, right) => left.label.localeCompare(right.label));
   const needle = query.trim().toLocaleLowerCase();
-  const visible = (games.data ?? []).filter(
-    (game) => matchesFilter(game, filter) && game.title.toLocaleLowerCase().includes(needle),
-  );
+  const visible = (games.data ?? [])
+    .filter(
+      (game) =>
+        matchesFilter(game, filter) &&
+        (platform === "" || game.platform === platform) &&
+        game.title.toLocaleLowerCase().includes(needle),
+    )
+    .sort(COMPARE[sort]);
   const editing = games.data?.find((game) => game.id === editingId) ?? null;
   const deleting = games.data?.find((game) => game.id === deletingId) ?? null;
 
@@ -69,7 +97,7 @@ export function Games() {
     <>
       <header className="flex flex-col gap-4">
         <h1 className="text-2xl font-semibold">{t("nav-games")}</h1>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <Tabs
             label={t("games-filter-label")}
             selected={filter}
@@ -78,6 +106,18 @@ export function Games() {
               id: value,
               label: t(`games-filter-${value}`),
             }))}
+          />
+          <Select
+            aria-label={t("field-platform")}
+            options={[{ value: "", label: t("games-all-platforms") }, ...platforms]}
+            value={platforms.some((choice) => choice.value === platform) ? platform : ""}
+            onChange={(value) => setParam("platform", value)}
+          />
+          <Select
+            aria-label={t("games-sort")}
+            options={SORTS.map((value) => ({ value, label: t(`games-sort-${value}`) }))}
+            value={sort}
+            onChange={(value) => setParam("sort", value === "title" ? "" : value)}
           />
           <div className="relative ml-auto w-72">
             <Search
@@ -98,10 +138,10 @@ export function Games() {
       </header>
 
       {games.isPending && (
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+        <div className={GRID}>
+          {Array.from({ length: SKELETON_CARDS }, (_, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholders
-            <Skeleton key={index} className="h-14" />
+            <Skeleton key={index} className="aspect-2/3" />
           ))}
         </div>
       )}
@@ -119,28 +159,69 @@ export function Games() {
         <EmptyState icon={Search} title={t("games-no-match")} />
       )}
       {visible.length > 0 && (
-        // A new list per filter, which rises in; typing only narrows it, in place.
-        <MotionList
-          key={filter}
-          as="ul"
-          items={visible}
-          itemKey={(game) => game.id}
-          scope={needle}
-          className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface"
-        >
-          {(game) => (
-            <GameRow
-              game={game}
-              onEdit={() => setEditingId(game.id)}
-              onDelete={() => setDeletingId(game.id)}
-            />
-          )}
-        </MotionList>
+        // A new grid per filter, which fades in; typing only narrows it, in place.
+        <ul key={`${filter} ${platform} ${sort}`} className={`fade-in ${GRID}`}>
+          {visible.map((game) => (
+            <GameCard key={game.id} game={game} onEdit={() => setEditingId(game.id)} />
+          ))}
+        </ul>
       )}
-      {editing && <GameEditor key={editing.id} game={editing} onClose={() => setEditingId(null)} />}
+      {editing && (
+        <GameEditor
+          key={editing.id}
+          game={editing}
+          onClose={() => setEditingId(null)}
+          onDelete={() => {
+            setEditingId(null);
+            setDeletingId(editing.id);
+          }}
+        />
+      )}
       {deleting && <DeleteBuildDialog game={deleting} onClose={() => setDeletingId(null)} />}
+      <Tools />
       <SystemFiles />
     </>
+  );
+}
+
+/** What the tools folder holds, besides system files. */
+function Tools() {
+  const { t, locale } = useI18n();
+  const errorMessage = useErrorMessage();
+  const tools = useQuery({ queryKey: keys.tools, queryFn: api.tools });
+  return (
+    <section aria-labelledby="tools-heading" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 id="tools-heading" className="text-lg font-semibold">
+          {t("tools-title")}
+        </h2>
+        <p className="text-fg-muted">{t("tools-help")}</p>
+      </div>
+      {tools.isPending && <Skeleton className="h-14" />}
+      {tools.isError && (
+        <ErrorState
+          title={t("tools-error")}
+          message={errorMessage(tools.error)}
+          action={<Button onClick={() => void tools.refetch()}>{t("action-retry")}</Button>}
+        />
+      )}
+      {tools.isSuccess && tools.data.length === 0 && (
+        <EmptyState icon={Wrench} title={t("tools-empty")} />
+      )}
+      {tools.isSuccess && tools.data.length > 0 && (
+        <ul className="fade-in flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+          {tools.data.map((tool) => (
+            <li key={tool.id} className="flex items-center gap-4 px-4 py-3">
+              <Wrench size={20} aria-hidden className="shrink-0 text-fg-muted" />
+              <span className="min-w-0 flex-1 truncate font-semibold">{tool.name}</span>
+              <span className="text-fg-muted tabular-nums">
+                {formatBytes(tool.size_bytes, locale)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -209,44 +290,74 @@ function SystemFileRow({ file }: { file: AdminSystemFile }) {
   );
 }
 
-function GameRow({
-  game,
-  onEdit,
-  onDelete,
-}: {
-  game: AdminGame;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
+/** One build: its cover, or its name in place of one. Opens the editor. */
+function GameCard({ game, onEdit }: { game: AdminGame; onEdit: () => void }) {
   const { t, locale } = useI18n();
+  const [isBroken, setIsBroken] = useState(false);
   const isHashing = game.hashed_count < game.file_count;
-  const isPreviousBuild = game.build_count > 1 && !game.is_current_build;
+  const hasCover = game.art.has_cover && !isBroken;
   return (
-    <li className="flex items-center gap-4 px-4 py-3">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-semibold">{game.title}</span>
-        <span className="truncate text-fg-muted">
-          {t(`platform-${game.platform}`)}
-          {game.version ? ` · ${game.version}` : ""} · {formatBytes(game.size_bytes, locale)}
-          {isHashing
-            ? ` · ${t("game-hashing", { done: game.hashed_count, total: game.file_count })}`
-            : ""}
+    <li>
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={t("game-edit-label", { title: game.title })}
+        className="group flex w-full flex-col gap-2 rounded-lg text-left"
+      >
+        <span className="relative flex aspect-2/3 w-full items-center justify-center overflow-hidden rounded-lg border border-border bg-surface transition-colors group-hover:border-accent">
+          {hasCover ? (
+            <img
+              src={gameArtUrl(game, "cover")}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onError={() => setIsBroken(true)}
+              className={`size-full object-cover ${game.is_missing ? "opacity-40" : ""}`}
+            />
+          ) : (
+            <span className="flex flex-col items-center gap-3 p-4 text-center text-fg-muted">
+              <Gamepad2 size={32} aria-hidden />
+              <span className="line-clamp-4 break-words font-semibold">{game.title}</span>
+            </span>
+          )}
+          <span className="absolute inset-x-2 bottom-2 flex flex-wrap gap-1 [&>*]:bg-surface">
+            <CardBadges game={game} />
+          </span>
         </span>
-      </div>
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-semibold">{game.title}</span>
+          <span className="truncate text-fg-muted text-sm">
+            {t(`platform-${game.platform}`)}
+            {game.version ? ` · ${game.version}` : ""}
+          </span>
+          <span className="truncate text-fg-subtle text-sm tabular-nums">
+            {isHashing
+              ? t("game-hashing", { done: game.hashed_count, total: game.file_count })
+              : formatBytes(game.size_bytes, locale)}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** Only what needs attention: an available game has no badge. */
+function CardBadges({ game }: { game: AdminGame }) {
+  const { t } = useI18n();
+  return (
+    <>
       {game.is_missing ? (
         <Badge tone="danger" icon={TriangleAlert}>
           {t("game-missing")}
         </Badge>
-      ) : game.status === "review" ? (
-        <Badge tone="warning" icon={TriangleAlert}>
-          {game.platform === "pc" && !game.executable
-            ? t("game-needs-executable")
-            : t("game-review")}
-        </Badge>
       ) : (
-        <Badge tone="success" icon={CircleCheck}>
-          {t("game-ready")}
-        </Badge>
+        game.status === "review" && (
+          <Badge tone="warning" icon={TriangleAlert}>
+            {game.platform === "pc" && !game.executable
+              ? t("game-needs-executable")
+              : t("game-review")}
+          </Badge>
+        )
       )}
       {game.build_count > 1 &&
         (game.is_current_build ? (
@@ -256,15 +367,7 @@ function GameRow({
         ) : (
           <Badge icon={History}>{t("build-previous")}</Badge>
         ))}
-      {isPreviousBuild && (
-        <Button size="sm" variant="ghost" icon={Trash2} onClick={onDelete}>
-          {t("action-delete")}
-        </Button>
-      )}
-      <Button size="sm" icon={Pencil} onClick={onEdit}>
-        {t("action-edit")}
-      </Button>
-    </li>
+    </>
   );
 }
 
@@ -323,7 +426,15 @@ function joinArguments(values: string[]): string {
   return values.map((value) => (/\s/.test(value) ? `"${value}"` : value)).join(" ");
 }
 
-function GameEditor({ game, onClose }: { game: AdminGame; onClose: () => void }) {
+function GameEditor({
+  game,
+  onClose,
+  onDelete,
+}: {
+  game: AdminGame;
+  onClose: () => void;
+  onDelete: () => void;
+}) {
   const { t, locale } = useI18n();
   const errorMessage = useErrorMessage();
   const client = useQueryClient();
@@ -366,6 +477,11 @@ function GameEditor({ game, onClose }: { game: AdminGame; onClose: () => void })
       onClose={onClose}
       footer={
         <>
+          {game.build_count > 1 && !game.is_current_build && (
+            <Button variant="danger" icon={Trash2} className="mr-auto" onClick={onDelete}>
+              {t("action-delete")}
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             {t("action-cancel")}
           </Button>
@@ -387,6 +503,13 @@ function GameEditor({ game, onClose }: { game: AdminGame; onClose: () => void })
       }
     >
       <div className="flex flex-col gap-4">
+        {game.art.has_hero && (
+          <img
+            src={gameArtUrl(game, "hero")}
+            alt=""
+            className="fade-in aspect-3/1 w-full rounded-md object-cover"
+          />
+        )}
         <p className="font-mono text-xs text-fg-muted">{game.location}</p>
         <Field label={t("field-title")}>
           {(id) => (

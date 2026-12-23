@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use patina_core::acquisition::{AcquisitionStatus, GrabRelease, ReleaseCandidate};
+use patina_core::acquisition::{AcquisitionStatus, AddMagnet, GrabRelease, ReleaseCandidate};
 use patina_core::requests::{
     AdminRequest, CreateRequest, DeclineRequest, DepotRequest, FulfilRequest, OpenRequest,
 };
@@ -26,6 +26,7 @@ pub fn client_router() -> Router<AppState> {
 pub fn admin_router() -> Router<AppState> {
     Router::new()
         .route("/requests", get(list_all))
+        .route("/requests/magnet", post(add_magnet))
         .route("/requests/{request_id}/approve", post(approve))
         .route("/requests/{request_id}/decline", post(decline))
         .route("/requests/{request_id}/fulfil", post(fulfil))
@@ -84,6 +85,20 @@ async fn list_all(
     _owner: Owner,
 ) -> ApiResult<Json<Vec<AdminRequest>>> {
     Ok(Json(requests::for_owner(&state.pool).await?))
+}
+
+async fn add_magnet(
+    State(state): State<AppState>,
+    _owner: Owner,
+    headers: HeaderMap,
+    Json(body): Json<AddMagnet>,
+) -> ApiResult<StatusCode> {
+    let _grabbing = state
+        .run
+        .begin_grab()
+        .map_err(|refused| refused.worded_in(super::settings::locale(&headers)))?;
+    crate::acquire::pipeline::add_magnet(&state, &body).await?;
+    Ok(StatusCode::CREATED)
 }
 
 async fn approve(

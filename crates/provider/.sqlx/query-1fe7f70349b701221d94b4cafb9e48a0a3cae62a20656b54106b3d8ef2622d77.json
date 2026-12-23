@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO game_art (family_id, title, cover, hero, logo, looked_up_at)\n             VALUES (?, ?, ?, ?, ?, ?)\n             ON CONFLICT (family_id) DO UPDATE SET title = excluded.title, cover = excluded.cover,\n                 hero = excluded.hero, logo = excluded.logo, looked_up_at = excluded.looked_up_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "1fe7f70349b701221d94b4cafb9e48a0a3cae62a20656b54106b3d8ef2622d77"
+}

@@ -1,4 +1,5 @@
 import type { AcquisitionStatus } from "@patina/bindings/AcquisitionStatus";
+import type { AddMagnet } from "@patina/bindings/AddMagnet";
 import type { AdminGame } from "@patina/bindings/AdminGame";
 import type { AdminRequest } from "@patina/bindings/AdminRequest";
 import type { AdminSession } from "@patina/bindings/AdminSession";
@@ -12,6 +13,7 @@ import type { Dashboard } from "@patina/bindings/Dashboard";
 import type { DepotChallenge } from "@patina/bindings/DepotChallenge";
 import type { DepotRun } from "@patina/bindings/DepotRun";
 import type { DepotSettings } from "@patina/bindings/DepotSettings";
+import type { DepotTool } from "@patina/bindings/DepotTool";
 import type { DepotUser } from "@patina/bindings/DepotUser";
 import type { DiagnosticsReport } from "@patina/bindings/DiagnosticsReport";
 import type { DiagnosticsText } from "@patina/bindings/DiagnosticsText";
@@ -20,6 +22,7 @@ import type { DiscordBotSettings } from "@patina/bindings/DiscordBotSettings";
 import type { DiscordBotStatus } from "@patina/bindings/DiscordBotStatus";
 import type { ExecutableCandidate } from "@patina/bindings/ExecutableCandidate";
 import type { ImportInbox } from "@patina/bindings/ImportInbox";
+import type { ImportOrigin } from "@patina/bindings/ImportOrigin";
 import type { ImportRequest } from "@patina/bindings/ImportRequest";
 import type { KeyQuota } from "@patina/bindings/KeyQuota";
 import type { LibraryStatus } from "@patina/bindings/LibraryStatus";
@@ -199,6 +202,11 @@ async function request<T>(
   return payload as T;
 }
 
+/** A picture the Depot found for a game. */
+export function gameArtUrl(game: AdminGame, kind: "cover" | "hero" | "logo"): string {
+  return `${BASE}/games/${encodeURIComponent(game.id)}/art/${kind}?v=${game.art.changed_at}`;
+}
+
 export const api = {
   session: () => request<AdminSession>("GET", "/session"),
   signIn: (username: string, password: string) =>
@@ -209,6 +217,7 @@ export const api = {
   scan: () => request<void>("POST", "/library/scan"),
   games: () => request<AdminGame[]>("GET", "/games"),
   systemFiles: () => request<AdminSystemFile[]>("GET", "/system-files"),
+  tools: () => request<DepotTool[]>("GET", "/tools"),
   deleteBuild: (gameId: string) => request<void>("DELETE", `/games/${gameId}`),
   updateGame: (gameId: string, change: Partial<UpdateGameRequest>) =>
     request<AdminGame>("PATCH", `/games/${encodeURIComponent(gameId)}`, {
@@ -297,6 +306,7 @@ export const api = {
     request<SetupChecklist>("PUT", "/setup", { is_hidden: isHidden } satisfies UpdateSetup),
   setupReports: () => request<SetupReport[]>("GET", "/setup-reports"),
   requests: () => request<AdminRequest[]>("GET", "/requests"),
+  addMagnet: (magnet: AddMagnet) => request<void>("POST", "/requests/magnet", magnet),
   approveRequest: (requestId: number) => request<void>("POST", `/requests/${requestId}/approve`),
   declineRequest: (requestId: number, reason: string | null) =>
     request<void>("POST", `/requests/${requestId}/decline`, { reason }),
@@ -311,8 +321,12 @@ export const api = {
   acceptSetupReport: (reportId: number) => request<void>("POST", `/setup-reports/${reportId}`),
   dismissSetupReport: (reportId: number) => request<void>("DELETE", `/setup-reports/${reportId}`),
   imports: () => request<ImportInbox>("GET", "/imports"),
-  startImport: (name: string, choice: ImportRequest) =>
-    request<void>("POST", `/imports/files/${encodeURIComponent(name)}/import`, choice),
+  startImport: (origin: ImportOrigin, name: string, choice: ImportRequest) =>
+    request<void>(
+      "POST",
+      `/imports/${origin === "finished" ? "finished" : "files"}/${encodeURIComponent(name)}/import`,
+      choice,
+    ),
   deleteImport: (name: string) =>
     request<void>("DELETE", `/imports/files/${encodeURIComponent(name)}`),
 };

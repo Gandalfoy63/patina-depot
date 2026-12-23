@@ -26,6 +26,9 @@ pub(crate) const TLS_KEY_FILE: &str = "PATINA_DEPOT_TLS_KEY_FILE";
 pub(crate) const TRUSTED_PROXY: &str = "PATINA_DEPOT_TRUSTED_PROXY";
 pub(crate) const ADMIN_DIR: &str = "PATINA_DEPOT_ADMIN_DIR";
 pub(crate) const IMPORT_DIR: &str = "PATINA_DEPOT_IMPORT_DIR";
+pub(crate) const RELEASED_DIR: &str = "PATINA_DEPOT_RELEASED_DIR";
+pub(crate) const TOOLS_DIR: &str = "PATINA_DEPOT_TOOLS_DIR";
+pub(crate) const FINISHED_DIR: &str = "PATINA_DEPOT_FINISHED_DIR";
 pub(crate) const MAX_IMPORT_GB: &str = "PATINA_DEPOT_MAX_IMPORT_GB";
 pub(crate) const DEFAULT_MAX_IMPORT_GB: u64 = 256;
 pub(crate) const MAX_MAX_IMPORT_GB: u64 = 16 * 1024;
@@ -303,8 +306,14 @@ pub struct PathMap {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportConfig {
-    /// The only folder the Depot writes games to.
+    /// Where uploads arrive and archives unpack.
     pub dir: PathBuf,
+    /// Where imported games go: a `library` folder in `dir` by default.
+    pub released: PathBuf,
+    /// Where tools and system files go; with the games when not set.
+    pub tools: Option<PathBuf>,
+    /// Another program's finished downloads. Only games are taken from it.
+    pub finished: Option<PathBuf>,
     /// Largest upload, and largest unpacked archive.
     pub max_bytes: u64,
 }
@@ -595,7 +604,8 @@ fn read_qbittorrent<F: Fn(&str) -> Result<String, VarError>>(
     (qbittorrent, is_given)
 }
 
-/// Searching and downloading: every part or none. Returns the settings and
+/// Searching and downloading. qBittorrent is enough on its own, for magnet
+/// links the owner adds; a search source needs it. Returns the settings and
 /// whether what was given is valid.
 fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
     reader: &mut Reader<F>,
@@ -605,7 +615,7 @@ fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
     let invalid_before = reader.invalid.len();
     let missing_before = reader.missing.len();
 
-    let (prowlarr, is_prowlarr_given) = read_prowlarr(reader);
+    let (prowlarr, _) = read_prowlarr(reader);
     let torznab_feeds = read_torznab_feeds(reader);
     let flaresolverr_url = read_flaresolverr(reader);
     let (qbittorrent, is_qbittorrent_given) = read_qbittorrent(reader);
@@ -614,9 +624,6 @@ fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
 
     let has_search = prowlarr.is_some() || !torznab_feeds.is_empty();
     if has_search || is_qbittorrent_given {
-        if !has_search && reader.invalid.len() == invalid_before && !is_prowlarr_given {
-            reader.missing.push(PROWLARR_URL);
-        }
         if !is_qbittorrent_given {
             reader.missing.push(QBITTORRENT_URL);
         }
@@ -626,7 +633,7 @@ fn read_acquisition<F: Fn(&str) -> Result<String, VarError>>(
     }
     let is_ok = reader.invalid.len() == invalid_before && reader.missing.len() == missing_before;
     let acquisition = match qbittorrent {
-        Some(qbittorrent) if has_search && has_import && is_ok => Some(AcquisitionConfig {
+        Some(qbittorrent) if has_import && is_ok => Some(AcquisitionConfig {
             prowlarr,
             torznab_feeds,
             flaresolverr_url,
@@ -1016,14 +1023,31 @@ impl Config {
         };
         let is_import_ok =
             (import_value.is_none() || import_dir.is_some()) && max_import_gb.is_some();
+        let mut is_folders_ok = true;
+        let [released, tools, finished] = [RELEASED_DIR, TOOLS_DIR, FINISHED_DIR].map(|name| {
+            let value = reader.optional(name);
+            let folder = reader.parsed(name, value.clone(), absolute_path);
+            is_folders_ok &= value.is_none() || folder.is_some();
+            if value.is_some() && import_value.is_none() && !reader.missing.contains(&IMPORT_DIR) {
+                reader.missing.push(IMPORT_DIR);
+                is_folders_ok = false;
+            }
+            folder
+        });
+        let is_import_ok = is_import_ok && is_folders_ok;
         let import = import_dir.map(|dir| ImportConfig {
+            released: released.unwrap_or_else(|| dir.join(crate::imports::LIBRARY_DIR)),
+            tools,
+            finished,
             dir,
             max_bytes: max_import_gb.unwrap_or(DEFAULT_MAX_IMPORT_GB) * BYTES_PER_GB,
         });
         // Imported games are scanned like any storage path.
         let storage_paths = storage_paths.map(|mut paths| {
-            if let Some(import) = &import {
-                paths.push(import.dir.join(crate::imports::LIBRARY_DIR));
+            if let Some(import) = &import
+                && !paths.contains(&import.released)
+            {
+                paths.push(import.released.clone());
             }
             paths
         });
@@ -1455,9 +1479,30 @@ mod tests {
             config.import,
             Some(ImportConfig {
                 dir: PathBuf::from("/import"),
+                released: PathBuf::from("/import/library"),
+                tools: None,
+                finished: None,
                 max_bytes: 10 * BYTES_PER_GB
             })
         );
+    }
+
+    #[test]
+    fn games_tools_and_downloads_can_have_their_own_folders() {
+        let config = Config::from_lookup(lookup_from(&with(&[
+            (IMPORT_DIR, "/nas/import"),
+            (RELEASED_DIR, "/nas/Released"),
+            (TOOLS_DIR, "/nas/Tools"),
+            (FINISHED_DIR, "/torrents/Done"),
+        ])))
+        .unwrap();
+        let import = config.import.unwrap();
+        assert_eq!(import.tools, Some(PathBuf::from("/nas/Tools")));
+        assert_eq!(import.finished, Some(PathBuf::from("/torrents/Done")));
+        assert!(config.storage_paths.contains(&import.released));
+        let error = Config::from_lookup(lookup_from(&with(&[(RELEASED_DIR, "/nas/Released")])))
+            .unwrap_err();
+        assert_eq!(error.missing, vec![IMPORT_DIR]);
     }
 
     #[test]
@@ -1511,10 +1556,7 @@ mod tests {
             "http://qbittorrent:8080",
         )])))
         .unwrap_err();
-        assert_eq!(
-            error.missing,
-            vec![QBITTORRENT_API_KEY, PROWLARR_URL, IMPORT_DIR]
-        );
+        assert_eq!(error.missing, vec![QBITTORRENT_API_KEY, IMPORT_DIR]);
 
         let error = Config::from_lookup(lookup_from(&with(&[
             (IMPORT_DIR, "/srv/imports"),
