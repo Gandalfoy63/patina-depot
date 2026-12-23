@@ -8,8 +8,6 @@ pub mod diagnostics;
 pub mod discord;
 pub mod emulator_data;
 pub mod feed;
-pub mod group_events;
-pub mod groups;
 pub mod imports;
 pub mod invites;
 pub mod lan;

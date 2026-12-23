@@ -1,10 +1,10 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT user_id, status_message, bio, profile_visibility, stats_visibility,\n                  activity_visibility, played_together_visibility,\n                  is_invisible AS \"is_invisible: bool\"\n           FROM profiles",
+  "query": "SELECT p.user_id AS \"user_id!\", status_message, bio, retro_user,\n                  a.changed_at AS \"avatar_changed_at?\", profile_visibility, stats_visibility,\n                  activity_visibility, played_together_visibility,\n                  is_invisible AS \"is_invisible: bool\"\n           FROM profiles p LEFT JOIN avatars a ON a.user_id = p.user_id",
   "describe": {
     "columns": [
       {
-        "name": "user_id",
+        "name": "user_id!",
         "ordinal": 0,
         "type_info": "Integer",
         "origin": {
@@ -37,8 +37,30 @@
         }
       },
       {
-        "name": "profile_visibility",
+        "name": "retro_user",
         "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "profiles",
+            "name": "retro_user"
+          }
+        }
+      },
+      {
+        "name": "avatar_changed_at?",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "avatars",
+            "name": "changed_at"
+          }
+        }
+      },
+      {
+        "name": "profile_visibility",
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +71,7 @@
       },
       {
         "name": "stats_visibility",
-        "ordinal": 4,
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +82,7 @@
       },
       {
         "name": "activity_visibility",
-        "ordinal": 5,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +93,7 @@
       },
       {
         "name": "played_together_visibility",
-        "ordinal": 6,
+        "ordinal": 8,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +104,7 @@
       },
       {
         "name": "is_invisible: bool",
-        "ordinal": 7,
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -99,6 +121,8 @@
       false,
       false,
       false,
+      true,
+      true,
       false,
       false,
       false,
@@ -106,5 +130,5 @@
       false
     ]
   },
-  "hash": "5afdd42e81bdb4041188aa16a981cc2f8e4b10ce00def6fe2ddefdff96613754"
+  "hash": "6c0d17cc4284bb3a6ebfaea368d352c797b49a8bdad4d3639b787a68b6d4735e"
 }

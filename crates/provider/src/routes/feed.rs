@@ -357,6 +357,8 @@ async fn add_reactions_and_comments(
 
 #[derive(Debug, Deserialize)]
 struct FeedQuery {
+    /// Only one kind of entry, such as `new_game`.
+    kind: Option<String>,
     before_time: Option<i64>,
     before_id: Option<i64>,
 }
@@ -380,11 +382,13 @@ async fn feed(
             "SELECT id, kind, user_id, game_key, game_title, game_platform, depot_game_id, body,
                     visibility, minutes, together_id, created_at
              FROM activity
-             WHERE ?1 IS NULL OR created_at < ?1 OR (created_at = ?1 AND id < ?2)
+             WHERE (?1 IS NULL OR created_at < ?1 OR (created_at = ?1 AND id < ?2))
+               AND (?4 IS NULL OR kind = ?4)
              ORDER BY created_at DESC, id DESC LIMIT ?3",
             before_time,
             before_id,
-            BATCH_SIZE
+            BATCH_SIZE,
+            query.kind
         )
         .fetch_all(&state.pool)
         .await?;

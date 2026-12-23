@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO avatars (user_id, image, changed_at) VALUES (?, ?, ?)\n         ON CONFLICT (user_id) DO UPDATE SET image = excluded.image,\n             changed_at = MAX(excluded.changed_at, avatars.changed_at + 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "cc95275e52677d0846bf3ba62006f623dcedcc07e4d04a0d156f1fa7e433b46a"
+}

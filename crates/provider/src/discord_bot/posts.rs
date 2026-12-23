@@ -141,7 +141,7 @@ async fn pending_feed(
     .await?;
     let now = now_seconds();
     let directory = Directory::load(pool, STRANGER).await?;
-    let names = crate::routes::groups::names(pool).await?;
+    let names = crate::routes::social::names(pool).await?;
     let mut messages = Vec::new();
     let mut last = cursor;
     for entry in rows {

@@ -45,7 +45,9 @@ fn kept_for(request: &SourceRequest) -> i64 {
         SourceRequest::ModioGames { .. } | SourceRequest::ModioGame { .. } => DAY,
         SourceRequest::ModioMods { .. } => HOUR,
         SourceRequest::SteamPlayer { .. } | SourceRequest::RetroUser { .. } => HOUR,
-        SourceRequest::SteamOwned { .. } | SourceRequest::RetroProgress { .. } => 5 * MINUTE,
+        SourceRequest::SteamOwned { .. }
+        | SourceRequest::RetroProgress { .. }
+        | SourceRequest::RetroRecent { .. } => 5 * MINUTE,
         // Launchers watch for a new unlock every 15 seconds while playing,
         // and mod.io's download addresses end.
         SourceRequest::SteamUnlocks { .. }

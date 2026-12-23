@@ -67,8 +67,6 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::prices::router())
         .merge(routes::sources::router())
         .merge(routes::remote::router())
-        .merge(routes::groups::router())
-        .merge(routes::group_events::router())
         .merge(routes::progress::router())
         .merge(routes::challenges::client_router())
         .merge(routes::public_profile::client_router())
@@ -99,6 +97,7 @@ pub fn router(state: AppState) -> Router {
     let api = limited
         .merge(routes::saves::router())
         .merge(routes::screenshots::router())
+        .merge(routes::social::upload_router())
         .merge(routes::emulator_data::upload_router())
         .merge(routes::save_states::upload_router())
         .nest("/admin", routes::imports::router(MAX_JSON_BODY_BYTES))
@@ -553,7 +552,6 @@ fn spawn_workers(state: &AppState) {
     run.spawn_until_done(crate::intake::run(state.clone()));
     run.spawn(routes::social::sweep_stale_presence(state.clone()));
     run.spawn(routes::feed::watch_new_games(state.clone()));
-    run.spawn(routes::group_events::send_reminders(state.clone()));
     crate::discord_bot::start(state);
 }
 

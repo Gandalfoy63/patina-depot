@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "DELETE FROM groups WHERE id = ?",
+  "query": "DELETE FROM avatars WHERE user_id = ?",
   "describe": {
     "columns": [],
     "parameters": {
@@ -8,5 +8,5 @@
     },
     "nullable": []
   },
-  "hash": "de799a42490ad33da10ccfa5d2dda13d9b4b3b2b5ebaa62129230f5ce680d211"
+  "hash": "0b5c8fddefcd1b2f4bf44c1a8459b9720527a4c40e1bf88735124be62eb4bba3"
 }

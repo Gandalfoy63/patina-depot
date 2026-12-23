@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, kind, user_id, game_key, game_title, game_platform, depot_game_id, body,\n                    visibility, minutes, together_id, created_at\n             FROM activity\n             WHERE ?1 IS NULL OR created_at < ?1 OR (created_at = ?1 AND id < ?2)\n             ORDER BY created_at DESC, id DESC LIMIT ?3",
+  "query": "SELECT id, kind, user_id, game_key, game_title, game_platform, depot_game_id, body,\n                    visibility, minutes, together_id, created_at\n             FROM activity\n             WHERE (?1 IS NULL OR created_at < ?1 OR (created_at = ?1 AND id < ?2))\n               AND (?4 IS NULL OR kind = ?4)\n             ORDER BY created_at DESC, id DESC LIMIT ?3",
   "describe": {
     "columns": [
       {
@@ -137,7 +137,7 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 4
     },
     "nullable": [
       false,
@@ -154,5 +154,5 @@
       false
     ]
   },
-  "hash": "a757667f3a67a684cbdfac6f66c2eceb38c03931990b782fdfc0c445fa46c1e6"
+  "hash": "c5dde796ee9ef0abbfa37a97bc09c0389a663a970c42d22360c4a80108a8a85c"
 }

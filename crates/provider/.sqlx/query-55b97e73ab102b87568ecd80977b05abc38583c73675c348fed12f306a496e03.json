@@ -1,10 +1,10 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT COALESCE(MAX(id), 0) AS \"newest!: i64\" FROM group_messages WHERE group_id = ?",
+  "query": "SELECT COUNT(*) AS \"count!: i64\" FROM challenges WHERE group_id IS NULL AND ends_at > ?",
   "describe": {
     "columns": [
       {
-        "name": "newest!: i64",
+        "name": "count!: i64",
         "ordinal": 0,
         "type_info": "Integer",
         "origin": "Expression"
@@ -17,5 +17,5 @@
       false
     ]
   },
-  "hash": "138811403b78c69afd73257bc2aeeaa2e97e5db81ca2d8502f2e698307ad148c"
+  "hash": "55b97e73ab102b87568ecd80977b05abc38583c73675c348fed12f306a496e03"
 }

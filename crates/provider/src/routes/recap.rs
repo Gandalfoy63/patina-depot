@@ -15,8 +15,7 @@ use patina_core::social::{PresenceGame, Visibility};
 use serde::Deserialize;
 use sqlx::SqlitePool;
 
-use super::groups::{names, person};
-use super::social::{Directory, active_users, invalid};
+use super::social::{Directory, active_users, invalid, names, person};
 use crate::auth::Client;
 use crate::db::now_seconds;
 use crate::error::ApiResult;

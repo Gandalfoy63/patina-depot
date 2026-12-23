@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get};
 use axum::{Json, Router};
 use patina_core::challenges::{
     Challenge, ChallengeGoal, DepotChallenge, ENDED_CHALLENGE_DAYS, MAX_OPEN_CHALLENGES,
@@ -20,8 +20,7 @@ use patina_core::progress::{LeaderboardEntry, rank};
 use patina_core::social::PresenceGame;
 use sqlx::SqlitePool;
 
-use super::groups::{member_role, names, person};
-use super::social::{Directory, active_users, invalid};
+use super::social::{Directory, active_users, invalid, names, person};
 use crate::auth::{Client, Owner};
 use crate::db::now_seconds;
 use crate::error::{ApiError, ApiResult};
@@ -32,16 +31,7 @@ const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 const SECONDS_PER_MINUTE: i64 = 60;
 
 pub fn client_router() -> Router<AppState> {
-    Router::new()
-        .route("/social/challenges", get(visible_challenges))
-        .route(
-            "/social/groups/{group_id}/challenges",
-            post(create_group_challenge),
-        )
-        .route(
-            "/social/challenges/{challenge_id}",
-            delete(delete_group_challenge),
-        )
+    Router::new().route("/social/challenges", get(visible_challenges))
 }
 
 /// Under `/admin`.
@@ -57,9 +47,6 @@ pub fn admin_router() -> Router<AppState> {
 
 struct ChallengeRow {
     id: i64,
-    group_id: Option<i64>,
-    group_name: Option<String>,
-    created_by: Option<i64>,
     title: String,
     goal: String,
     starts_at: i64,
@@ -174,15 +161,9 @@ async fn visible_challenges(
     let listed_after = now_seconds() - ENDED_CHALLENGE_DAYS * SECONDS_PER_DAY;
     let rows = sqlx::query_as!(
         ChallengeRow,
-        r#"SELECT c.id AS "id!", c.group_id, g.name AS "group_name?", c.created_by, c.title, c.goal,
-                  c.starts_at, c.ends_at
-           FROM challenges c LEFT JOIN groups g ON g.id = c.group_id
-           WHERE c.ends_at > ?1
-             AND (c.group_id IS NULL OR EXISTS (
-                 SELECT 1 FROM group_members m WHERE m.group_id = c.group_id AND m.user_id = ?2))
-           ORDER BY c.ends_at"#,
-        listed_after,
-        client.user_id
+        r#"SELECT id AS "id!", title, goal, starts_at, ends_at FROM challenges
+           WHERE group_id IS NULL AND ends_at > ? ORDER BY ends_at"#,
+        listed_after
     )
     .fetch_all(pool)
     .await?;
@@ -193,45 +174,23 @@ async fn visible_challenges(
         .into_iter()
         .map(|user| user.id)
         .collect();
-    let mut members: HashMap<i64, (Vec<i64>, bool)> = HashMap::new();
     let mut challenges = Vec::with_capacity(rows.len());
     for row in rows {
         let Some(goal) = parse_goal(&row.goal) else {
             continue;
         };
-        let (people, can_moderate) = match row.group_id {
-            Some(group_id) => match members.entry(group_id) {
-                std::collections::hash_map::Entry::Occupied(entry) => entry.get().clone(),
-                std::collections::hash_map::Entry::Vacant(entry) => {
-                    let ids = sqlx::query_scalar!(
-                        "SELECT user_id FROM group_members WHERE group_id = ?",
-                        group_id
-                    )
-                    .fetch_all(pool)
-                    .await?;
-                    let role = member_role(pool, group_id, client.user_id).await?;
-                    entry.insert((ids, role.can_moderate())).clone()
-                }
-            },
-            None => (everyone.clone(), false),
-        };
         challenges.push(Challenge {
             id: row.id,
-            group_id: row.group_id,
-            group_name: row.group_name,
             results: results(
                 pool,
                 &directory,
                 &names,
-                &people,
+                &everyone,
                 &goal,
                 row.starts_at,
                 row.ends_at,
             )
             .await?,
-            can_delete: row.group_id.is_some()
-                && (can_moderate || row.created_by == Some(client.user_id)),
-            created_by: row.created_by.and_then(|id| person(&names, id)),
             title: row.title,
             goal,
             starts_at: row.starts_at,
@@ -241,12 +200,8 @@ async fn visible_challenges(
     Ok(Json(challenges))
 }
 
-/// Checks a new challenge and the open-challenge cap of its group or the Depot.
-async fn checked(
-    pool: &SqlitePool,
-    group_id: Option<i64>,
-    challenge: &NewChallenge,
-) -> ApiResult<String> {
+/// Checks a new challenge and the cap on open challenges.
+async fn checked(pool: &SqlitePool, challenge: &NewChallenge) -> ApiResult<String> {
     let now = now_seconds();
     if !is_valid_challenge(challenge, now) {
         return Err(invalid(
@@ -254,8 +209,7 @@ async fn checked(
         ));
     }
     let open = sqlx::query_scalar!(
-        r#"SELECT COUNT(*) AS "count!: i64" FROM challenges WHERE group_id IS ? AND ends_at > ?"#,
-        group_id,
+        r#"SELECT COUNT(*) AS "count!: i64" FROM challenges WHERE group_id IS NULL AND ends_at > ?"#,
         now
     )
     .fetch_one(pool)
@@ -271,20 +225,12 @@ async fn checked(
     })
 }
 
-async fn insert(
-    pool: &SqlitePool,
-    group_id: Option<i64>,
-    created_by: Option<i64>,
-    challenge: &NewChallenge,
-    goal: &str,
-) -> ApiResult<i64> {
+async fn insert(pool: &SqlitePool, challenge: &NewChallenge, goal: &str) -> ApiResult<i64> {
     let title = challenge.title.trim();
     let now = now_seconds();
     Ok(sqlx::query_scalar!(
-        r#"INSERT INTO challenges (group_id, created_by, title, goal, starts_at, ends_at, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!""#,
-        group_id,
-        created_by,
+        r#"INSERT INTO challenges (title, goal, starts_at, ends_at, created_at)
+           VALUES (?, ?, ?, ?, ?) RETURNING id AS "id!""#,
         title,
         goal,
         challenge.starts_at,
@@ -295,73 +241,10 @@ async fn insert(
     .await?)
 }
 
-async fn announce(state: &AppState, group_id: Option<i64>) -> ApiResult<()> {
-    let audience = match group_id {
-        Some(group_id) => Audience::Users(
-            sqlx::query_scalar!(
-                "SELECT user_id FROM group_members WHERE group_id = ?",
-                group_id
-            )
-            .fetch_all(&state.pool)
-            .await?,
-        ),
-        None => Audience::Everyone,
-    };
-    state.live.publish(audience, LiveEvent::ChallengesChanged);
-    Ok(())
-}
-
-async fn create_group_challenge(
-    State(state): State<AppState>,
-    client: Client,
-    Path(group_id): Path<i64>,
-    Json(challenge): Json<NewChallenge>,
-) -> ApiResult<StatusCode> {
-    if !member_role(&state.pool, group_id, client.user_id)
-        .await?
-        .can_moderate()
-    {
-        return Err(ApiError::NotYours);
-    }
-    let goal = checked(&state.pool, Some(group_id), &challenge).await?;
-    insert(
-        &state.pool,
-        Some(group_id),
-        Some(client.user_id),
-        &challenge,
-        &goal,
-    )
-    .await?;
-    announce(&state, Some(group_id)).await?;
-    Ok(StatusCode::CREATED)
-}
-
-/// A group challenge goes with its creator or a moderator; the owner's
-/// Depot-wide ones only from the admin UI.
-async fn delete_group_challenge(
-    State(state): State<AppState>,
-    client: Client,
-    Path(challenge_id): Path<i64>,
-) -> ApiResult<StatusCode> {
-    let row = sqlx::query!(
-        "SELECT group_id, created_by FROM challenges WHERE id = ?",
-        challenge_id
-    )
-    .fetch_optional(&state.pool)
-    .await?
-    .ok_or(ApiError::NotFound)?;
-    let Some(group_id) = row.group_id else {
-        return Err(ApiError::NotYours);
-    };
-    let role = member_role(&state.pool, group_id, client.user_id).await?;
-    if !role.can_moderate() && row.created_by != Some(client.user_id) {
-        return Err(ApiError::NotYours);
-    }
-    sqlx::query!("DELETE FROM challenges WHERE id = ?", challenge_id)
-        .execute(&state.pool)
-        .await?;
-    announce(&state, Some(group_id)).await?;
-    Ok(StatusCode::NO_CONTENT)
+fn announce(state: &AppState) {
+    state
+        .live
+        .publish(Audience::Everyone, LiveEvent::ChallengesChanged);
 }
 
 /// The Depot's games, keyed as launchers name them, for the owner's goals.
@@ -422,9 +305,9 @@ async fn create_depot_challenge(
     _owner: Owner,
     Json(challenge): Json<NewChallenge>,
 ) -> ApiResult<StatusCode> {
-    let goal = checked(&state.pool, None, &challenge).await?;
-    insert(&state.pool, None, None, &challenge, &goal).await?;
-    announce(&state, None).await?;
+    let goal = checked(&state.pool, &challenge).await?;
+    insert(&state.pool, &challenge, &goal).await?;
+    announce(&state);
     Ok(StatusCode::CREATED)
 }
 
@@ -442,6 +325,6 @@ async fn delete_depot_challenge(
     if removed.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
-    announce(&state, None).await?;
+    announce(&state);
     Ok(StatusCode::NO_CONTENT)
 }

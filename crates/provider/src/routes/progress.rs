@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Json, Router};
@@ -15,8 +15,7 @@ use patina_core::saves::is_valid_game_key;
 use serde::Deserialize;
 use sqlx::SqlitePool;
 
-use super::groups::{member_role, names, person};
-use super::social::{Directory, active_users, invalid};
+use super::social::{Directory, active_users, invalid, names, person};
 use crate::auth::Client;
 use crate::db::now_seconds;
 use crate::error::ApiResult;
@@ -28,10 +27,6 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/social/progress", put(report))
         .route("/social/leaderboard", get(game_leaderboard))
-        .route(
-            "/social/groups/{group_id}/leaderboard",
-            get(group_leaderboard),
-        )
 }
 
 async fn report(
@@ -179,38 +174,6 @@ async fn board(
         period,
         entries: rank(values),
     })
-}
-
-#[derive(Debug, Deserialize)]
-struct BoardQuery {
-    metric: LeaderboardMetric,
-    period: LeaderboardPeriod,
-}
-
-async fn group_leaderboard(
-    State(state): State<AppState>,
-    client: Client,
-    Path(group_id): Path<i64>,
-    Query(query): Query<BoardQuery>,
-) -> ApiResult<Json<Leaderboard>> {
-    member_role(&state.pool, group_id, client.user_id).await?;
-    let members = sqlx::query_scalar!(
-        "SELECT user_id FROM group_members WHERE group_id = ?",
-        group_id
-    )
-    .fetch_all(&state.pool)
-    .await?;
-    Ok(Json(
-        board(
-            &state.pool,
-            client.user_id,
-            &members,
-            query.metric,
-            query.period,
-            None,
-        )
-        .await?,
-    ))
 }
 
 #[derive(Debug, Deserialize)]

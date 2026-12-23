@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO challenges (group_id, created_by, title, goal, starts_at, ends_at, created_at)\n           VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
+  "query": "INSERT INTO challenges (title, goal, starts_at, ends_at, created_at)\n           VALUES (?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 7
+      "Right": 5
     },
     "nullable": [
       false
     ]
   },
-  "hash": "c38a1dd08c5115445dd5ffccdfc86a20465cb000b302cacb3b415f47a4cdf915"
+  "hash": "1811d7914cc65e99f6a3856e5e18b99cd682113af1c98154d9ba1159c9666f80"
 }

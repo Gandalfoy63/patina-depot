@@ -321,7 +321,7 @@ async fn whoplays(
     .fetch_all(pool)
     .await?;
     let directory = Directory::load(pool, viewer).await?;
-    let names = crate::routes::groups::names(pool).await?;
+    let names = crate::routes::social::names(pool).await?;
     let lines: Vec<String> = rows
         .iter()
         .filter(|row| {

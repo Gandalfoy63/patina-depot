@@ -5,19 +5,25 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use patina_core::events::LiveEvent;
+use patina_core::feed::PersonRef;
 use patina_core::saves::is_valid_game_key;
 use patina_core::social::{
-    Friendship, HiddenGameUpdate, MAX_BIO_CHARACTERS, MAX_HIDDEN_GAMES, MAX_STATUS_CHARACTERS,
-    MyProfile, PRESENCE_STALE_SECONDS, People, Person, PersonProfile, Presence, PresenceGame,
-    PresenceReport, PresenceState, PrivacySettings, ProfileStats, ProfileUpdate, RecentGame,
-    Visibility, is_valid_presence, is_valid_text,
+    Friendship, HiddenGameUpdate, MAX_AVATAR_BYTES, MAX_BIO_CHARACTERS, MAX_HIDDEN_GAMES,
+    MAX_STATUS_CHARACTERS, MyProfile, PRESENCE_STALE_SECONDS, People, Person, PersonProfile,
+    Presence, PresenceGame, PresenceReport, PresenceState, PrivacySettings, ProfileStats,
+    ProfileUpdate, RecentGame, RetroProfile, RetroUnlock, RetroUserUpdate, Visibility,
+    is_valid_presence, is_valid_text,
 };
+use patina_core::sources::{SourceAnswer, SourceRequest, is_retro_user};
 use sqlx::SqlitePool;
+use tower_http::limit::RequestBodyLimitLayer;
 
 use crate::auth::Client;
 use crate::db::now_seconds;
@@ -30,6 +36,7 @@ const MAX_OUTGOING_REQUESTS: i64 = 100;
 /// Shorter play is not worth a session.
 const MIN_SESSION_SECONDS: i64 = 60;
 const RECENT_GAMES: i64 = 10;
+const MAX_RETRO_UNLOCKS: usize = 20;
 pub(crate) const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 
 pub fn router() -> Router<AppState> {
@@ -38,12 +45,22 @@ pub fn router() -> Router<AppState> {
         .route("/social/privacy", put(update_privacy))
         .route("/social/hidden-games", put(update_hidden_game))
         .route("/social/presence", put(report_presence))
+        .route("/social/me/retroachievements", put(set_retro_user))
+        .route("/social/people/{user_id}/avatar", get(avatar))
+        .route("/social/people/{user_id}/retroachievements", get(retro))
         .route("/social/people", get(people))
         .route("/social/people/{user_id}", get(profile))
         .route(
             "/social/friends/{user_id}",
             post(add_friend).delete(remove_friend),
         )
+}
+
+/// The picture upload, under its own cap.
+pub fn upload_router() -> Router<AppState> {
+    Router::new()
+        .route("/social/me/avatar", put(set_avatar).delete(remove_avatar))
+        .layer(RequestBodyLimitLayer::new(MAX_AVATAR_BYTES))
 }
 
 pub(crate) fn invalid(message: &str) -> ApiError {
@@ -59,15 +76,18 @@ pub(crate) fn visibility(value: &str) -> Visibility {
 pub(crate) struct ProfileRow {
     pub(crate) status_message: String,
     pub(crate) bio: String,
+    retro_user: Option<String>,
+    avatar_changed_at: Option<i64>,
     pub(crate) privacy: PrivacySettings,
 }
 
 async fn profile_rows(pool: &SqlitePool) -> ApiResult<HashMap<i64, ProfileRow>> {
     let rows = sqlx::query!(
-        r#"SELECT user_id, status_message, bio, profile_visibility, stats_visibility,
+        r#"SELECT p.user_id AS "user_id!", status_message, bio, retro_user,
+                  a.changed_at AS "avatar_changed_at?", profile_visibility, stats_visibility,
                   activity_visibility, played_together_visibility,
                   is_invisible AS "is_invisible: bool"
-           FROM profiles"#
+           FROM profiles p LEFT JOIN avatars a ON a.user_id = p.user_id"#
     )
     .fetch_all(pool)
     .await?;
@@ -77,6 +97,8 @@ async fn profile_rows(pool: &SqlitePool) -> ApiResult<HashMap<i64, ProfileRow>> 
             let profile = ProfileRow {
                 status_message: row.status_message,
                 bio: row.bio,
+                retro_user: row.retro_user,
+                avatar_changed_at: row.avatar_changed_at,
                 privacy: PrivacySettings {
                     profile: visibility(&row.profile_visibility),
                     stats: visibility(&row.stats_visibility),
@@ -285,6 +307,9 @@ impl Directory {
             id,
             username,
             display_name,
+            avatar_changed_at: profile
+                .avatar_changed_at
+                .filter(|_| self.allows(id, profile.privacy.profile)),
             friendship: self.relations.of(self.viewer, id),
             presence,
             status_message: if self.allows(id, profile.privacy.profile) {
@@ -321,6 +346,192 @@ pub(crate) async fn active_user(pool: &SqlitePool, user_id: i64) -> ApiResult<Us
     .fetch_optional(pool)
     .await?
     .ok_or(ApiError::NotFound)
+}
+
+pub(crate) async fn names(pool: &SqlitePool) -> ApiResult<HashMap<i64, String>> {
+    Ok(active_users(pool)
+        .await?
+        .into_iter()
+        .map(|user| (user.id, user.display_name))
+        .collect())
+}
+
+pub(super) fn person(names: &HashMap<i64, String>, id: i64) -> Option<PersonRef> {
+    names.get(&id).map(|display_name| PersonRef {
+        id,
+        display_name: display_name.clone(),
+    })
+}
+
+fn social_changed(state: &AppState) {
+    state
+        .live
+        .publish(Audience::Everyone, LiveEvent::SocialChanged);
+}
+
+/// Replaces the viewer's picture with the body.
+async fn set_avatar(
+    State(state): State<AppState>,
+    client: Client,
+    body: Bytes,
+) -> ApiResult<StatusCode> {
+    if body.len() > MAX_AVATAR_BYTES || crate::recognise::image_extension(&body).is_none() {
+        return Err(invalid(
+            "The picture is a JPEG, PNG or WebP file of up to 256 KB.",
+        ));
+    }
+    ensure_profile(&state.pool, client.user_id).await?;
+    let image = body.as_ref();
+    let now = now_seconds();
+    // Two changes in one second still give two addresses.
+    sqlx::query!(
+        "INSERT INTO avatars (user_id, image, changed_at) VALUES (?, ?, ?)
+         ON CONFLICT (user_id) DO UPDATE SET image = excluded.image,
+             changed_at = MAX(excluded.changed_at, avatars.changed_at + 1)",
+        client.user_id,
+        image,
+        now
+    )
+    .execute(&state.pool)
+    .await?;
+    social_changed(&state);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_avatar(State(state): State<AppState>, client: Client) -> ApiResult<StatusCode> {
+    sqlx::query!("DELETE FROM avatars WHERE user_id = ?", client.user_id)
+        .execute(&state.pool)
+        .await?;
+    social_changed(&state);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Someone's picture, for those who may see their profile.
+async fn avatar(
+    State(state): State<AppState>,
+    client: Client,
+    Path(user_id): Path<i64>,
+) -> ApiResult<Response> {
+    active_user(&state.pool, user_id).await?;
+    let directory = Directory::load(&state.pool, client.user_id).await?;
+    if !directory.allows(user_id, directory.profile(user_id).privacy.profile) {
+        return Err(ApiError::NotFound);
+    }
+    let image = sqlx::query_scalar!("SELECT image FROM avatars WHERE user_id = ?", user_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let content_type = match crate::recognise::image_extension(&image) {
+        Some("jpg") => "image/jpeg",
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        _ => return Err(ApiError::NotFound),
+    };
+    let headers = [
+        (header::CONTENT_TYPE, content_type),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ];
+    Ok((headers, image).into_response())
+}
+
+/// Saves the viewer's RetroAchievements username once the service knows it.
+/// When it cannot be asked, the name is saved as typed.
+async fn set_retro_user(
+    State(state): State<AppState>,
+    client: Client,
+    Json(update): Json<RetroUserUpdate>,
+) -> ApiResult<StatusCode> {
+    let user = update.user.as_deref().map(str::trim);
+    let user = user.filter(|user| !user.is_empty());
+    if let Some(user) = user {
+        if !is_retro_user(user) {
+            return Err(invalid("That is not a RetroAchievements username."));
+        }
+        let request = SourceRequest::RetroUser {
+            user: user.to_owned(),
+        };
+        let answer = state.sources.lookup(&state.config.sources, &request).await;
+        if matches!(answer, SourceAnswer::NotFound) {
+            return Err(invalid("RetroAchievements does not know this username."));
+        }
+    }
+    ensure_profile(&state.pool, client.user_id).await?;
+    sqlx::query!(
+        "UPDATE profiles SET retro_user = ? WHERE user_id = ?",
+        user,
+        client.user_id
+    )
+    .execute(&state.pool)
+    .await?;
+    social_changed(&state);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// RetroAchievements writes some numbers as text.
+fn number(value: &serde_json::Value) -> i64 {
+    value
+        .as_i64()
+        .or_else(|| value.as_str()?.parse().ok())
+        .unwrap_or(0)
+}
+
+fn parse_retro(user: &str, profile: &str, recent: &str) -> Option<RetroProfile> {
+    let profile: serde_json::Value = serde_json::from_str(profile).ok()?;
+    let recent: Vec<serde_json::Value> = serde_json::from_str(recent).ok()?;
+    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
+    let mut recent: Vec<RetroUnlock> = recent
+        .iter()
+        .map(|unlock| RetroUnlock {
+            title: text(&unlock["Title"]),
+            description: text(&unlock["Description"]),
+            game_title: text(&unlock["GameTitle"]),
+            console: text(&unlock["ConsoleName"]),
+            points: u32::try_from(number(&unlock["Points"])).unwrap_or(0),
+            is_hardcore: number(&unlock["HardcoreMode"]) == 1,
+            unlocked_at: text(&unlock["Date"]),
+        })
+        .collect();
+    // The dates sort as text.
+    recent.sort_by(|left, right| right.unlocked_at.cmp(&left.unlocked_at));
+    recent.truncate(MAX_RETRO_UNLOCKS);
+    Some(RetroProfile {
+        user: user.to_owned(),
+        points: number(&profile["TotalPoints"]),
+        softcore_points: number(&profile["TotalSoftcorePoints"]),
+        recent,
+    })
+}
+
+/// Someone's RetroAchievements, read with the Depot's key. Empty when they
+/// share none, or the service cannot be asked.
+async fn retro(
+    State(state): State<AppState>,
+    client: Client,
+    Path(user_id): Path<i64>,
+) -> ApiResult<Json<Option<RetroProfile>>> {
+    active_user(&state.pool, user_id).await?;
+    let directory = Directory::load(&state.pool, client.user_id).await?;
+    let row = directory.profile(user_id);
+    if !directory.allows(user_id, row.privacy.stats) {
+        return Ok(Json(None));
+    }
+    let Some(user) = row.retro_user else {
+        return Ok(Json(None));
+    };
+    let ask = async |request: SourceRequest| match state
+        .sources
+        .lookup(&state.config.sources, &request)
+        .await
+    {
+        SourceAnswer::Found { body } => Some(body),
+        _ => None,
+    };
+    let profile = ask(SourceRequest::RetroUser { user: user.clone() }).await;
+    let recent = ask(SourceRequest::RetroRecent { user: user.clone() }).await;
+    let (Some(profile), Some(recent)) = (profile, recent) else {
+        return Ok(Json(None));
+    };
+    Ok(Json(parse_retro(&user, &profile, &recent)))
 }
 
 async fn people(State(state): State<AppState>, client: Client) -> ApiResult<Json<People>> {
@@ -432,7 +643,7 @@ async fn profile(
 
 async fn my_profile(State(state): State<AppState>, client: Client) -> ApiResult<Json<MyProfile>> {
     let user = active_user(&state.pool, client.user_id).await?;
-    let privacy = profile_row(&state.pool, client.user_id).await?.privacy;
+    let row = profile_row(&state.pool, client.user_id).await?;
     let hidden_games = sqlx::query_scalar!(
         "SELECT game_key FROM hidden_games WHERE user_id = ? ORDER BY game_key",
         client.user_id
@@ -441,7 +652,8 @@ async fn my_profile(State(state): State<AppState>, client: Client) -> ApiResult<
     .await?;
     Ok(Json(MyProfile {
         profile: build_profile(&state, client.user_id, user).await?,
-        privacy,
+        privacy: row.privacy,
+        retro_user: row.retro_user,
         hidden_games,
     }))
 }
@@ -813,6 +1025,21 @@ async fn remove_friend(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_retroachievements_answers() {
+        let profile = r#"{"User":"Sam_64","TotalPoints":1200,"TotalSoftcorePoints":"30"}"#;
+        let recent = r#"[
+            {"Date":"2026-12-01 10:00:00","HardcoreMode":0,"Title":"First","Description":"d",
+             "Points":5,"GameTitle":"Super Metroid","ConsoleName":"SNES"},
+            {"Date":"2026-12-02 10:00:00","HardcoreMode":1,"Title":"Second","Points":"10"}]"#;
+        let read = parse_retro("Sam_64", profile, recent).unwrap();
+        assert_eq!((read.points, read.softcore_points), (1200, 30));
+        assert_eq!(read.recent[0].title, "Second");
+        assert!(read.recent[0].is_hardcore && !read.recent[1].is_hardcore);
+        assert_eq!(read.recent[0].points, 10);
+        assert!(parse_retro("Sam_64", "{}", "{}").is_none());
+    }
 
     fn row(state: &str, reported_at: i64) -> PresenceRow {
         PresenceRow {
