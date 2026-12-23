@@ -28,6 +28,7 @@ import type { LogLine } from "@patina/bindings/LogLine";
 import type { NewChallenge } from "@patina/bindings/NewChallenge";
 import type { OwnerStatus } from "@patina/bindings/OwnerStatus";
 import type { PresenceGame } from "@patina/bindings/PresenceGame";
+import type { ProxiesView } from "@patina/bindings/ProxiesView";
 import type { ReleaseCandidate } from "@patina/bindings/ReleaseCandidate";
 import type { RestartRequest } from "@patina/bindings/RestartRequest";
 import type { ServiceTestResult } from "@patina/bindings/ServiceTestResult";
@@ -268,6 +269,7 @@ export const api = {
   settingValues: () => request<SettingsView>("GET", "/settings/values"),
   updateSettingValues: (changes: SettingChange[]) =>
     request<SettingsView>("PUT", "/settings/values", { changes } satisfies UpdateSettingValues),
+  proxies: () => request<ProxiesView>("GET", "/settings/proxies"),
   testService: (service: SettingService, values: SettingChange[]) =>
     request<ServiceTestResult>(
       "POST",

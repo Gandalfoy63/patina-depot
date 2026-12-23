@@ -4788,6 +4788,29 @@ mod discord {
     }
 
     #[tokio::test]
+    async fn the_redirect_address_opened_by_hand_explains_itself() {
+        let depot = depot().await;
+        for (language, title) in [
+            ("en", "This address is for Discord"),
+            ("fr", "Cette adresse est pour Discord"),
+        ] {
+            let request = Request::get("/api/v1/auth/discord/callback")
+                .header(header::ACCEPT_LANGUAGE, language)
+                .body(Body::empty())
+                .unwrap();
+            let response = depot.send(request).await;
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+            let page = String::from_utf8(bytes.to_vec()).unwrap();
+            assert!(page.contains(title), "{page}");
+            assert!(!page.contains("discord-page-"), "a text is missing: {page}");
+        }
+        // An answer from Discord that is not valid still ends in Patina.
+        let odd = get_request("/api/v1/auth/discord/callback?code=from-discord");
+        assert!(location(&depot.send(odd).await).contains("status=expired"));
+    }
+
+    #[tokio::test]
     async fn the_owner_picks_the_bot_channels() {
         use patina_core::discord::DiscordBotStatus;
         let depot = depot().await;

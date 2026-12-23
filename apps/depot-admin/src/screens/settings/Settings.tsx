@@ -53,6 +53,7 @@ import {
 import { Row, Rows } from "./Row";
 import { HowTo, ServiceBody, ServiceList, ServiceState } from "./ServiceSettings";
 import { SettingRow } from "./SettingRow";
+import { ProxyHelp, TRUSTED_PROXY } from "./TrustedProxy";
 
 const SECTIONS: { id: SettingGroup; icon: LucideIcon }[] = [
   { id: "general", icon: House },
@@ -228,7 +229,13 @@ function SectionFields({ id, view, depot }: SectionProps) {
       return (
         <Card>
           <AccessModeRow depot={depot} />
-          <SettingRows fields={own} />
+          {own.map((field) => (
+            <SettingRow
+              key={field.name}
+              field={field}
+              extra={field.name === TRUSTED_PROXY && <ProxyHelp field={field} />}
+            />
+          ))}
         </Card>
       );
     case "imports":
@@ -431,6 +438,7 @@ function DiscordSignInHelp({ view }: { view: SettingsView }) {
         )}
       </li>
       <li>{t("discord-sign-in-step-3")}</li>
+      {redirect && <li>{t("discord-sign-in-step-4")}</li>}
     </HowTo>
   );
 }

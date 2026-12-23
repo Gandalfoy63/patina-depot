@@ -13,6 +13,7 @@ export const keys = {
   owner: ["owner"] as const,
   settings: ["settings"] as const,
   settingValues: ["settings", "values"] as const,
+  proxies: ["proxies"] as const,
   run: ["run"] as const,
   diagnostics: ["diagnostics"] as const,
   log: (level: string, search: string) => ["log", level, search] as const,

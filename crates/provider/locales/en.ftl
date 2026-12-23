@@ -370,3 +370,13 @@ report-log-none = None.
 report-ok = OK
 report-warning = Warning
 report-problem = Problem
+
+# The Discord redirect address, opened by hand
+discord-page-title = This address is for Discord
+discord-page-purpose = Discord sends people back here after they sign in. Opening it yourself does nothing.
+discord-page-link = Link Patina to this Depot
+discord-page-link-1 = Ask the Depot's owner for a link. The owner creates it in the admin page, under People.
+discord-page-link-2 = In the Patina app on your PC, open Settings, then Depot.
+discord-page-link-3 = Paste the link and choose Link Depot, or sign in with Discord there if the owner turned it on.
+discord-page-owner = If you are the owner
+discord-page-owner-help = Copy this page's address into the Discord developer portal, in your application, under OAuth2, Redirects. It has to match exactly.

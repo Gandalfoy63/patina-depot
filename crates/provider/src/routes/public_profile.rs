@@ -274,7 +274,7 @@ async fn stats_section(state: &AppState, locale: Locale, user_id: i64) -> ApiRes
 }
 
 /// Escapes text for HTML content and quoted attributes.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
         match character {

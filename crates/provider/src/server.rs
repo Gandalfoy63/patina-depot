@@ -12,7 +12,7 @@ use axum::http::{HeaderValue, header};
 use axum::middleware::{self, Next};
 use axum::response::{Redirect, Response};
 use axum::routing::get;
-use axum_server::tls_rustls::RustlsConfig;
+use axum_server::tls_rustls::{RustlsAcceptor, RustlsConfig};
 use patina_core::api::AccessMode;
 use sqlx::SqlitePool;
 use tokio::signal;
@@ -25,6 +25,7 @@ use tower_http::trace::TraceLayer;
 use crate::config::{self, Config, TlsSource};
 use crate::error::ApiError;
 use crate::logs::Logs;
+use crate::proxies::{ProxyWatch, SeenProxies};
 use crate::runtime::{ACCESS_MODE, Run, StartProblem, StartedWith};
 use crate::settings::vault::Vault;
 use crate::settings::{self, Environment, Resolved, Values, catalogue, store};
@@ -196,8 +197,18 @@ pub async fn run(options: Options) -> anyhow::Result<()> {
     let mut number = 1;
     let mut undone = Vec::new();
     let mut last_tls = None;
+    let proxies = Arc::new(SeenProxies::default());
     loop {
-        let started = start(&options, &pool, &data_dir, number, undone, &mut last_tls).await?;
+        let started = start(
+            &options,
+            &pool,
+            &data_dir,
+            number,
+            undone,
+            &mut last_tls,
+            proxies.clone(),
+        )
+        .await?;
         match serve(started, &options).await? {
             Ended::Shutdown => {
                 pool.close().await;
@@ -249,6 +260,7 @@ async fn start(
     number: u32,
     undone: Vec<&'static str>,
     last_tls: &mut Option<RustlsConfig>,
+    proxies: Arc<SeenProxies>,
 ) -> anyhow::Result<Started> {
     let environment = &options.environment;
     let vault = {
@@ -372,6 +384,7 @@ async fn start(
                 access_mode: settings.access_mode,
                 problems,
             },
+            proxies,
         );
         return Ok(Started {
             state: AppState::for_run(
@@ -658,8 +671,12 @@ async fn serve(started: Started, options: &Options) -> anyhow::Result<Ended> {
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
     let served = match tls {
         Some(tls) => {
-            axum_server::from_tcp_rustls(listener, tls)
+            axum_server::from_tcp(listener)
                 .context("could not use the listening port")?
+                .acceptor(ProxyWatch::new(
+                    RustlsAcceptor::new(tls),
+                    state.run.proxies.clone(),
+                ))
                 .handle(handle)
                 .serve(app)
                 .await

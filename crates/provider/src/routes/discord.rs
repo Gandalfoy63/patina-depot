@@ -6,8 +6,8 @@
 use std::time::{Duration, Instant};
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
-use axum::response::Redirect;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use patina_core::discord::{
@@ -23,6 +23,9 @@ use crate::auth::secrets::{is_equal_constant_time, new_session_token, sha256_hex
 use crate::config::DiscordConfig;
 use crate::db::now_seconds;
 use crate::error::{ApiError, ApiResult};
+use crate::i18n::{Locale, translate};
+use crate::routes::public_profile::escape;
+use crate::routes::settings::locale;
 use crate::state::AppState;
 use crate::validate;
 
@@ -205,10 +208,61 @@ fn shown_name(user: &DiscordUser) -> String {
         .collect()
 }
 
+/// For someone who opened the redirect address by hand: what it is for, and
+/// how to link a launcher instead.
+fn explanation(locale: Locale) -> Response {
+    let text = |id: &str| escape(&translate(locale, id, &[]));
+    let list = |ids: &[&str]| -> String {
+        ids.iter()
+            .map(|id| format!("<li>{}</li>", text(id)))
+            .collect()
+    };
+    let title = text("discord-page-title");
+    let html = format!(
+        "<!DOCTYPE html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
+         <meta name=\"robots\" content=\"noindex, nofollow\">\
+         <title>{title}</title><link rel=\"stylesheet\" href=\"/p/style.css\"></head>\
+         <body><main><header><h1>{title}</h1><p class=\"muted\">{purpose}</p></header>\
+         <section><h2>{link}</h2><ol>{link_steps}</ol></section>\
+         <section><h2>{owner}</h2><p>{owner_help}</p></section></main></body></html>",
+        lang = locale.tag(),
+        purpose = text("discord-page-purpose"),
+        link = text("discord-page-link"),
+        link_steps = list(&[
+            "discord-page-link-1",
+            "discord-page-link-2",
+            "discord-page-link-3",
+        ]),
+        owner = text("discord-page-owner"),
+        owner_help = text("discord-page-owner-help"),
+    );
+    let mut response = Html(html).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
 async fn callback(
     State(state): State<AppState>,
     Extension(ClientIp(address)): Extension<ClientIp>,
+    headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
+) -> ApiResult<Response> {
+    // Discord always sends one of these.
+    if query.state.is_none() && query.code.is_none() && query.error.is_none() {
+        return Ok(explanation(locale(&headers)));
+    }
+    signed_in(state, address, query)
+        .await
+        .map(IntoResponse::into_response)
+}
+
+async fn signed_in(
+    state: AppState,
+    address: std::net::IpAddr,
+    query: CallbackQuery,
 ) -> ApiResult<Redirect> {
     let config = discord(&state)?;
     limit(&state, address)?;

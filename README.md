@@ -52,6 +52,8 @@ docker compose exec depot patina-depot settings reset                 # every sa
 docker compose restart depot
 ```
 
+Behind a reverse proxy, Settings, Access shows the address your proxy really uses, once it has sent the Depot a request. Pick that one.
+
 A changed access mode or trusted proxy also goes back by itself when you do not open the admin page within 10 minutes of the restart.
 
 ### Environment variables

@@ -28,6 +28,8 @@ pub enum ApiError {
     Csrf,
     #[error("the request comes from outside the access mode")]
     OutsideAccessMode,
+    #[error("the request does not come through the trusted proxy")]
+    NotThroughProxy,
     #[error("the object belongs to someone else")]
     NotYours,
     #[error("invalid input: {0}")]
@@ -61,7 +63,9 @@ impl ApiError {
             Self::InvalidKey | Self::NotSignedIn | Self::WrongPassword | Self::NoOwner => {
                 ApiErrorCode::Unauthorized
             }
-            Self::Csrf | Self::OutsideAccessMode | Self::NotYours => ApiErrorCode::Forbidden,
+            Self::Csrf | Self::OutsideAccessMode | Self::NotThroughProxy | Self::NotYours => {
+                ApiErrorCode::Forbidden
+            }
             Self::InvalidInput(_) => ApiErrorCode::InvalidInput,
             Self::Conflict(_) => ApiErrorCode::Conflict,
             Self::RateLimited(_) => ApiErrorCode::RateLimited,
@@ -105,6 +109,9 @@ impl ApiError {
             Self::Csrf => "Reload the page and try again.".to_owned(),
             Self::OutsideAccessMode => {
                 "This Depot does not accept connections from your network.".to_owned()
+            }
+            Self::NotThroughProxy => {
+                "This Depot only answers through its proxy. Open its public address instead. If you are the owner and that address does not work either, the trusted proxy in the settings may be wrong: a change made in the admin page is undone after 10 minutes.".to_owned()
             }
             Self::NotYours => "Only the person who wrote this can change it.".to_owned(),
             Self::InvalidInput(message) | Self::Conflict(message) => message.clone(),

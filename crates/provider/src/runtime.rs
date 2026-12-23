@@ -18,6 +18,7 @@ use crate::db::now_seconds;
 use crate::error::ApiError;
 use crate::i18n::{Locale, translate};
 use crate::logs::Logs;
+use crate::proxies::SeenProxies;
 use crate::settings::vault::Vault;
 use crate::settings::{self, Environment, Values, store};
 
@@ -93,6 +94,7 @@ pub struct Run {
     pub vault: Arc<Vault>,
     pub logs: Arc<Logs>,
     pub started_with: StartedWith,
+    pub proxies: Arc<SeenProxies>,
     /// Held while settings are checked and saved.
     pub saving: tokio::sync::Mutex<()>,
     pub tests: DownloadBudget,
@@ -117,6 +119,7 @@ impl Run {
         vault: Arc<Vault>,
         logs: Arc<Logs>,
         started_with: StartedWith,
+        proxies: Arc<SeenProxies>,
     ) -> Self {
         Self {
             number,
@@ -125,6 +128,7 @@ impl Run {
             vault,
             logs,
             started_with,
+            proxies,
             saving: tokio::sync::Mutex::default(),
             tests: DownloadBudget::new(limiter::SERVICE_TESTS),
             diagnostics: DownloadBudget::new(limiter::DIAGNOSTICS),
@@ -334,6 +338,7 @@ impl Run {
                 access_mode,
                 problems: Vec::new(),
             },
+            Arc::default(),
         )
     }
 }

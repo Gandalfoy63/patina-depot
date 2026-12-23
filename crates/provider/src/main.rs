@@ -24,6 +24,7 @@ mod itad;
 mod library;
 mod live;
 mod logs;
+mod proxies;
 mod quota;
 mod redact;
 mod redirects;

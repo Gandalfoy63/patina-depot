@@ -12,8 +12,8 @@ use axum::routing::{get, post};
 use patina_core::api::{AccessMode, AdminSession, ApiErrorCode, DepotSettings};
 use patina_core::depot_settings::{
     CheckState, ChecklistStep, DepotRun, DiagnosticsReport, DiagnosticsText, LogLine, OwnerStatus,
-    ServiceTestResult, SettingField, SettingProblemReason, SettingSource, SettingsErrorBody,
-    SettingsView, SetupChecklist, TestOutcome,
+    ProxiesView, ServiceTestResult, SettingField, SettingProblemReason, SettingSource,
+    SettingsErrorBody, SettingsView, SetupChecklist, TestOutcome,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -101,6 +101,7 @@ async fn every_endpoint_needs_the_owner_and_the_csrf_token() {
         (Method::GET, VALUES),
         (Method::PUT, VALUES),
         (Method::DELETE, "/api/v1/admin/settings/values/public_url"),
+        (Method::GET, "/api/v1/admin/settings/proxies"),
         (Method::POST, "/api/v1/admin/settings/services/steam/test"),
         (Method::GET, "/api/v1/admin/run"),
         (Method::POST, "/api/v1/admin/restart"),
@@ -1224,6 +1225,63 @@ async fn an_access_change_the_owner_confirms_stays() {
         .unwrap();
     assert_eq!(run.confirm_before, None, "asking was enough");
     assert_eq!(remembered(&second).await, AccessMode::Tailscale);
+    live.stop().await;
+}
+
+/// The way a proxy is set up: it already sends plain http, which the Depot
+/// cannot answer before it trusts that address.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_proxy_is_seen_before_and_after_a_wrong_address_shuts_it_out() {
+    let (mut live, first) = Live::new(Duration::from_secs(4), &[]).await;
+    remembered(&first).await;
+    let view = async |live: &Live| -> ProxiesView {
+        live.ask(Method::GET, "settings/proxies", None)
+            .await
+            .json()
+            .await
+            .unwrap()
+    };
+    assert_eq!(view(&live).await, ProxiesView::default());
+
+    let plain = reqwest::Client::new();
+    let url = format!("{}/api/v1/health", live.url.replace("https", "http"));
+    let unmarked = plain.get(&url).send().await;
+    assert!(unmarked.is_err());
+    assert!(
+        view(&live).await.seen.is_empty(),
+        "a mistyped address is no proxy"
+    );
+    let passed_on = || {
+        plain
+            .get(&url)
+            .header("x-forwarded-for", "203.0.113.7")
+            .send()
+    };
+    assert!(passed_on().await.is_err());
+    let seen = view(&live).await;
+    assert_eq!(seen.seen.len(), 1);
+    assert_eq!(seen.seen[0].address, "127.0.0.1");
+    assert_eq!(seen.this_page, None);
+
+    // A wrong address: the proxy is refused, and told why.
+    let wrong = changes(&[("trusted_proxy", "172.18.0.2")]);
+    let saved = live.ask(Method::PUT, "settings/values", Some(wrong)).await;
+    assert_eq!(saved.status(), StatusCode::OK);
+    live.ask(Method::POST, "restart", Some(json!({}))).await;
+    next(&mut live.started).await;
+    let refused = passed_on().await.unwrap();
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    let refused: patina_core::api::ApiErrorBody = refused.json().await.unwrap();
+    assert_eq!(refused.code, ApiErrorCode::Forbidden);
+    assert!(refused.message.contains("through its proxy"));
+
+    // Nobody can come, so it goes back, and still knows the right address.
+    let third = next(&mut live.started).await;
+    assert_eq!(
+        third.run.started_with.problems,
+        vec![StartProblem::Undone(vec!["trusted_proxy"])]
+    );
+    assert_eq!(view(&live).await.seen[0].address, "127.0.0.1");
     live.stop().await;
 }
 

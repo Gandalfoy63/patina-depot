@@ -10,6 +10,7 @@ use patina_core::api::AccessMode;
 
 use crate::config::TlsSource;
 use crate::error::ApiError;
+use crate::proxies;
 use crate::state::AppState;
 
 /// The address of the person making the request, after a trusted proxy.
@@ -17,7 +18,7 @@ use crate::state::AppState;
 pub struct ClientIp(pub IpAddr);
 
 /// Plain IPv4 for IPv4-mapped IPv6 addresses, as dual-stack sockets report them.
-fn canonical(address: IpAddr) -> IpAddr {
+pub(crate) fn canonical(address: IpAddr) -> IpAddr {
     match address {
         IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(v6), IpAddr::V4),
         v4 => v4,
@@ -75,7 +76,7 @@ pub fn client_ip(tls: &TlsSource, peer: IpAddr, headers: &HeaderMap) -> Option<I
         return None;
     }
     headers
-        .get_all("x-forwarded-for")
+        .get_all(proxies::FORWARDED_FOR)
         .iter()
         .next_back()
         .and_then(|value| value.to_str().ok())
@@ -91,9 +92,13 @@ pub async fn enforce(
     mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
+    // Also the ones refused below: that is when the owner needs to know.
+    if proxies::is_forwarded(request.headers()) {
+        state.run.proxies.record(peer.ip());
+    }
     let Some(address) = client_ip(&state.config.tls, peer.ip(), request.headers()) else {
         tracing::warn!(peer = %peer.ip(), "request bypassed the trusted proxy");
-        return Err(ApiError::OutsideAccessMode);
+        return Err(ApiError::NotThroughProxy);
     };
     if !is_allowed(state.access_mode, address) {
         tracing::info!(%address, "request from outside the access mode");

@@ -18,14 +18,15 @@ import { ApiError, api } from "../lib/api";
 import { keys, useErrorMessage } from "../lib/queries";
 import { Command } from "./Command";
 import { ACCESS_MODE, isGroupEdited, useDrafts } from "./settings/drafts";
+import { ProxyWarning, TRUSTED_PROXY } from "./settings/TrustedProxy";
 
 const POLL_MS = 1_000;
 /** Longer than the Depot takes to close connections, stop its work and bind its port. */
 const PATIENCE_MS = 90_000;
 const IDLE_REFRESH_MS = 60_000;
 const OPEN_REFRESH_MS = 2_000;
-/** Changing these can put the page out of reach; the Depot then undoes them by itself. */
-const RISKY = "trusted_proxy";
+/** Changing it or the access mode can put the page out of reach; the Depot then undoes it by itself. */
+const RISKY = TRUSTED_PROXY;
 const CONFIRM_MINUTES = 10;
 
 /** The restart did not end as hoped: no answer in time, or answers that keep this page out. */
@@ -164,6 +165,7 @@ function useWaiting() {
       ...(isModeWaiting ? [t("field-access-mode")] : []),
       ...fields.map((field) => field.label),
     ],
+    proxy: fields.find((field) => field.name === TRUSTED_PROXY),
     isRisky: isModeWaiting || fields.some((field) => field.name === RISKY),
   };
 }
@@ -251,7 +253,7 @@ type RestartDialogProps = {
 function RestartDialog({ run, restart, waitingImports, onClose }: RestartDialogProps) {
   const { t } = useI18n();
   const errorMessage = useErrorMessage();
-  const { isRisky, names } = useWaiting();
+  const { isRisky, names, proxy } = useWaiting();
   const unsaved = useUnsavedSections();
   const failure = restart.error instanceof RestartFailure ? restart.error : null;
   const isBusy = run.active_downloads + run.active_uploads + run.active_imports > 0;
@@ -307,6 +309,7 @@ function RestartDialog({ run, restart, waitingImports, onClose }: RestartDialogP
             <p>{t("restart-description")}</p>
             {isBusy && <Interrupted run={run} />}
             {unsaved.length > 0 && <Unsaved sections={unsaved} onNavigate={onClose} />}
+            {proxy && <ProxyWarning field={proxy} />}
             {isRisky && (
               <p className="flex items-start gap-2 text-fg-muted">
                 <Info size={16} className="mt-0.5 shrink-0 text-info" aria-hidden />

@@ -1,24 +1,27 @@
 //! `/api/v1/admin`: settings saved in the page, service tests and restart.
 //! Owner only, and no answer ever holds a secret.
 
+use std::net::SocketAddr;
 use std::time::Instant;
 
-use axum::extract::{FromRequest, Path, Request, State};
+use axum::extract::{ConnectInfo, FromRequest, Path, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use patina_core::api::ApiErrorCode;
 use patina_core::depot_settings::{
-    DepotRun, OwnerStatus, RestartRequest, ServiceTestResult, SettingChange, SettingService,
-    SettingsErrorBody, SettingsView, TestServiceRequest, UpdateSettingValues,
+    DepotRun, OwnerStatus, ProxiesView, RestartRequest, ServiceTestResult, SettingChange,
+    SettingService, SettingsErrorBody, SettingsView, TestServiceRequest, UpdateSettingValues,
 };
 use serde::de::DeserializeOwned;
 
+use crate::access;
 use crate::auth::Owner;
 use crate::config;
 use crate::error::{ApiError, ApiResult};
 use crate::i18n::{Argument, Locale, translate};
+use crate::proxies;
 use crate::service_tests;
 use crate::settings::store::{self, SaveError, Stage};
 use crate::settings::{self, ChangeError, Problem, catalogue, merged, view};
@@ -31,6 +34,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/owner", get(owner_status))
         .route("/settings/values", get(read).put(update))
+        .route("/settings/proxies", get(seen_proxies))
         .route("/settings/values/{name}", delete(clear))
         .route("/settings/services/{service}/test", post(test_service))
         .route("/run", get(current_run))
@@ -152,6 +156,20 @@ async fn read(
     headers: HeaderMap,
 ) -> ApiResult<Json<SettingsView>> {
     Ok(Json(load_view(&state, locale(&headers)).await?))
+}
+
+/// Read before the owner chooses which proxy to trust.
+async fn seen_proxies(
+    State(state): State<AppState>,
+    _owner: Owner,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Json<ProxiesView> {
+    Json(ProxiesView {
+        seen: state.run.proxies.list(),
+        this_page: proxies::is_forwarded(&headers)
+            .then(|| access::canonical(peer.ip()).to_string()),
+    })
 }
 
 async fn update(
