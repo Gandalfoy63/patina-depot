@@ -55,6 +55,15 @@ async fn game_art(
     _owner: Owner,
     Path((game_id, kind)): Path<(String, String)>,
 ) -> ApiResult<Response> {
+    art_response(&state, &game_id, &kind).await
+}
+
+/// The picture of the game build `game_id` belongs to.
+pub(crate) async fn art_response(
+    state: &AppState,
+    game_id: &str,
+    kind: &str,
+) -> ApiResult<Response> {
     let row = sqlx::query!(
         "SELECT a.family_id, a.cover, a.hero, a.logo FROM game_art a
          JOIN games g ON g.family_id = a.family_id WHERE g.id = ?",
@@ -63,7 +72,7 @@ async fn game_art(
     .fetch_optional(&state.pool)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let file = match kind.as_str() {
+    let file = match kind {
         "cover" => row.cover,
         "hero" => row.hero,
         "logo" => row.logo,

@@ -890,7 +890,11 @@ fn link_or_copy(source: &Path, target: &Path) -> std::io::Result<()> {
     if std::fs::hard_link(source, target).is_ok() {
         return Ok(());
     }
-    std::fs::copy(source, target).map(|_| ())
+    // Contents only: a network share may refuse a change of permissions.
+    let mut reader = std::fs::File::open(source)?;
+    let mut writer = std::fs::File::create(target)?;
+    std::io::copy(&mut reader, &mut writer)?;
+    Ok(())
 }
 
 /// A free inbox name from the download's own name.

@@ -3366,6 +3366,25 @@ mod social {
                 ActivityKind::NewGame { depot_game_id, .. } if depot_game_id == "family-1"
             ));
             assert!(feed(&depot, &alex.secret).await.items.is_empty());
+
+            // The cover follows the same access.
+            sqlx::query("INSERT INTO game_art (family_id, title, cover, looked_up_at) VALUES ('family-1', 'Celeste', 'cover.png', 1)")
+                .execute(pool)
+                .await
+                .unwrap();
+            let folder =
+                crate::recognise::art_folder(&depot.state.config.data_dir, "family-1").unwrap();
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("cover.png"), b"\x89PNG\r\n\x1a\nrest").unwrap();
+            for (key, kind, expected) in [
+                (&sam.secret, "cover", StatusCode::OK),
+                (&sam.secret, "hero", StatusCode::NOT_FOUND),
+                (&alex.secret, "cover", StatusCode::NOT_FOUND),
+            ] {
+                let uri = format!("/api/v1/games/family-1/art/{kind}");
+                let answer = depot.send(send_json(Method::GET, &uri, key, None)).await;
+                assert_eq!(answer.status(), expected, "{kind}");
+            }
         }
 
         #[tokio::test]

@@ -38,6 +38,7 @@ pub fn router() -> Router<AppState> {
         .route("/games/{game_id}/file", get(download_file))
         .route("/games/{game_id}/chunks", get(file_chunks))
         .route("/games/{game_id}/soundtrack", get(soundtrack))
+        .route("/games/{game_id}/art/{kind}", get(game_art))
         .route("/games/{game_id}/setup-reports", post(submit_setup_report))
         .route("/tools", get(list_tools))
         .route("/tools/{tool_id}", get(tool_detail))
@@ -295,6 +296,16 @@ async fn soundtrack(
         build_id: build.id,
         tracks,
     }))
+}
+
+/// A game's cover, hero or logo, for the people who can see the game.
+async fn game_art(
+    State(state): State<AppState>,
+    client: Client,
+    Path((game_id, kind)): Path<(String, String)>,
+) -> ApiResult<Response> {
+    let (build, _) = resolve_build(&state.pool, client.user_id, &game_id, None).await?;
+    super::library::art_response(&state, &build.id, &kind).await
 }
 
 #[derive(Debug, Deserialize)]
