@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO disk_moves (disk, disk_path, item_path, title, kind, title_id, version, destination, plan,\n               size_bytes, was_copied, state, started_at)\n           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'staging', ?) RETURNING id AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "disk_moves",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 12
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ae7ef7383f7cac9e02c59cb75c34d3da5dbb9e74663be184e8b64a5fd434b9ad"
+}

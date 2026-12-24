@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE import_disks SET mode = ?, is_automatic = ?, skipped_folders = ? WHERE name = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "e1ed6ef70842b752605c02327d80258b9829757b2fc2e227418ddc009c7aa503"
+}

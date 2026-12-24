@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM disk_lookups WHERE looked_up_at <= ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "62bfe47c3de1d7ae630080489e5c4185f9b302803a127e183f75c278fc2437d0"
+}

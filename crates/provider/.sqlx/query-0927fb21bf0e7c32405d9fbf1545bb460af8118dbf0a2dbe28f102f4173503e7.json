@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT CASE instr(path, '/') WHEN 0 THEN '' ELSE substr(path, 1, instr(path, '/') - 1) END\n                      AS \"folder!: String\",\n                  COUNT(*) AS \"count!: i64\"\n           FROM disk_items\n           WHERE disk = ? AND status = ?\n             AND (? = '' OR instr(lower(title), lower(?)) > 0 OR instr(lower(path), lower(?)) > 0)\n           GROUP BY 1 ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "folder!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "count!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "0927fb21bf0e7c32405d9fbf1545bb460af8118dbf0a2dbe28f102f4173503e7"
+}

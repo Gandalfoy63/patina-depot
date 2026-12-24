@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_items SET form = ?, kind = ?, size_bytes = ?, files = ?, shape = ?,\n                     shape_since = ?, read_shape = ?, status = ?,\n                     matches = CASE WHEN ? THEN matches END,\n                     matched_by = CASE WHEN ? THEN matched_by END, answer = CASE WHEN ? THEN answer END,\n                     reason = CASE WHEN ? THEN reason END\n                 WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 13
+    },
+    "nullable": []
+  },
+  "hash": "12855da9bb1d14f5d7dccad72e9c64ddcc6c6256e5892e3d123f67e2c78e268a"
+}

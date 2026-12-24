@@ -1,20 +1,5 @@
-import type { ImportInbox } from "@patina/bindings/ImportInbox";
 import type { ImportItem } from "@patina/bindings/ImportItem";
-import type { Platform } from "@patina/bindings/Platform";
-import type { SystemFileKind } from "@patina/bindings/SystemFileKind";
-import {
-  Badge,
-  Button,
-  Dialog,
-  EmptyState,
-  ErrorState,
-  Field,
-  Input,
-  MotionList,
-  Progress,
-  Select,
-  Skeleton,
-} from "@patina/ui";
+import { Badge, Button, EmptyState, ErrorState, MotionList, Progress, Skeleton } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
@@ -35,6 +20,7 @@ import { useI18n } from "../i18n/I18n";
 import { ApiError, api, type Upload, uploadFile } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { keys, useErrorMessage } from "../lib/queries";
+import { ImportDialog } from "./ImportDialog";
 
 const SKELETON_ROWS = 3;
 const IMPORTING_REFRESH_MS = 2_000;
@@ -53,6 +39,7 @@ type UploadRow = {
 export function Imports() {
   const { t } = useI18n();
   const errorMessage = useErrorMessage();
+  const client = useQueryClient();
   const inbox = useQuery({
     queryKey: keys.imports,
     queryFn: api.imports,
@@ -133,12 +120,16 @@ export function Imports() {
           </section>
           {choosing && (
             <ImportDialog
-              item={choosing}
+              name={choosing.name}
+              guess={choosing.guess}
+              matches={choosing.matches}
               platforms={inbox.data.platforms}
               systemKinds={inbox.data.system_kinds}
               hasTools={inbox.data.has_tools_folder}
+              submit={(request) => api.startImport(choosing.origin, choosing.name, request)}
               onClose={() => setChoosing(null)}
-              onImported={() => {
+              onDone={() => {
+                void client.invalidateQueries({ queryKey: keys.imports });
                 setChoosing(null);
                 focusInbox();
               }}
@@ -360,220 +351,5 @@ function InboxRow({
         </p>
       )}
     </li>
-  );
-}
-
-/** The "What is it" value for an ordinary game. */
-const GAME = "game";
-const TOOL = "tool";
-
-function ImportDialog({
-  item,
-  platforms,
-  systemKinds,
-  hasTools,
-  onClose,
-  onImported,
-}: {
-  item: ImportItem;
-  platforms: ImportInbox["platforms"];
-  systemKinds: ImportInbox["system_kinds"];
-  hasTools: boolean;
-  onClose: () => void;
-  onImported: () => void;
-}) {
-  const { t } = useI18n();
-  const errorMessage = useErrorMessage();
-  const client = useQueryClient();
-  const [what, setWhat] = useState<SystemFileKind | typeof GAME | typeof TOOL>(
-    item.guess.system_kind ?? GAME,
-  );
-  const isTool = what === TOOL;
-  const systemKind = systemKinds.find((choice) => choice.kind === what);
-  const [title, setTitle] = useState(item.matches[0]?.title ?? item.guess.title);
-  const [version, setVersion] = useState(item.guess.version ?? "");
-  const [platform, setPlatform] = useState<Platform | "">(item.guess.platform ?? "");
-  const formats = platforms.find((choice) => choice.platform === platform)?.formats ?? [];
-  const guessedFormat = item.guess.format ?? "";
-  const [format, setFormat] = useState(formats.includes(guessedFormat) ? guessedFormat : "");
-  const chosenFormat = formats.length === 1 ? (formats[0] ?? "") : format;
-
-  const start = useMutation({
-    mutationFn: () =>
-      api.startImport(
-        item.origin,
-        item.name,
-        systemKind || isTool
-          ? {
-              title: "",
-              platform: systemKind?.platform ?? "pc",
-              format: "",
-              system_kind: systemKind?.kind ?? null,
-              is_tool: isTool,
-              version: null,
-            }
-          : {
-              title: title.trim(),
-              platform: platform as Platform,
-              format: chosenFormat,
-              system_kind: null,
-              is_tool: false,
-              version: version.trim() || null,
-            },
-      ),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: keys.imports });
-      onImported();
-    },
-  });
-  const canImport =
-    isTool ||
-    systemKind !== undefined ||
-    (title.trim() !== "" && platform !== "" && chosenFormat !== "");
-  const whatOptions = [
-    { value: GAME, label: t("imports-what-game") },
-    ...(hasTools ? [{ value: TOOL, label: t("imports-what-tool") }] : []),
-    ...systemKinds.map((choice) => ({
-      value: choice.kind,
-      label: t(`system-kind-${choice.kind}`),
-    })),
-  ];
-
-  const platformOptions = [
-    { value: "", label: t("imports-choose-platform") },
-    ...platforms.map((choice) => ({
-      value: choice.platform,
-      label: t(`platform-${choice.platform}`),
-    })),
-  ];
-  const formatOptions = [
-    { value: "", label: t("imports-choose-format") },
-    ...formats.map((value) => ({ value, label: `.${value}` })),
-  ];
-
-  return (
-    <Dialog
-      isOpen
-      title={t(
-        isTool
-          ? "imports-dialog-title-tool"
-          : systemKind
-            ? "imports-dialog-title-system"
-            : "imports-dialog-title",
-      )}
-      closeLabel={t("action-close")}
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            {t("action-cancel")}
-          </Button>
-          <Button
-            icon={FolderInput}
-            disabled={!canImport}
-            isLoading={start.isPending}
-            onClick={() => start.mutate()}
-          >
-            {t("action-import")}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <p className="text-fg-muted">
-          {t(systemKind || isTool ? "imports-dialog-help-system" : "imports-dialog-help", {
-            name: item.name,
-          })}
-        </p>
-        <Field label={t("field-import-what")}>
-          {(id) => (
-            <Select
-              id={id}
-              data-autofocus={systemKind !== undefined || undefined}
-              options={whatOptions}
-              value={what}
-              onChange={(value) => setWhat(value as SystemFileKind | typeof GAME | typeof TOOL)}
-            />
-          )}
-        </Field>
-        {systemKind || isTool ? (
-          <p className="reveal-in text-fg-muted">
-            {t(isTool ? "imports-tool-help" : "imports-system-help")}
-          </p>
-        ) : (
-          <>
-            <Field label={t("field-title")}>
-              {(id) => (
-                <Input
-                  id={id}
-                  data-autofocus
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                />
-              )}
-            </Field>
-            {item.matches.length > 0 ? (
-              <fieldset className="flex flex-wrap items-center gap-2">
-                <legend className="mb-2 text-fg-muted text-sm">{t("imports-matches")}</legend>
-                {item.matches.map((match) => (
-                  <Button
-                    key={match.title}
-                    size="sm"
-                    variant={match.title === title ? "accent" : "secondary"}
-                    aria-pressed={match.title === title}
-                    onClick={() => setTitle(match.title)}
-                  >
-                    {match.title}
-                  </Button>
-                ))}
-              </fieldset>
-            ) : (
-              !item.guess.is_verified && (
-                <p className="text-fg-muted text-sm">{t("imports-not-recognised")}</p>
-              )
-            )}
-            <Field label={t("field-platform")}>
-              {(id) => (
-                <Select
-                  id={id}
-                  options={platformOptions}
-                  value={platform}
-                  onChange={(value) => {
-                    setPlatform(value as Platform | "");
-                    setFormat("");
-                  }}
-                />
-              )}
-            </Field>
-            {formats.length > 1 && (
-              <Field
-                className="reveal-in"
-                label={t("field-format")}
-                description={t("field-format-help")}
-              >
-                {(id) => (
-                  <Select id={id} options={formatOptions} value={format} onChange={setFormat} />
-                )}
-              </Field>
-            )}
-            <Field label={t("field-version")} description={t("imports-version-help")}>
-              {(id) => (
-                <Input
-                  id={id}
-                  value={version}
-                  maxLength={64}
-                  onChange={(event) => setVersion(event.target.value)}
-                />
-              )}
-            </Field>
-          </>
-        )}
-        {start.error && (
-          <p role="alert" className="reveal-in text-danger">
-            {errorMessage(start.error)}
-          </p>
-        )}
-      </div>
-    </Dialog>
   );
 }

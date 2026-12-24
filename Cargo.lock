@@ -2123,7 +2123,7 @@ dependencies = [
 
 [[package]]
 name = "patina-provider"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2143,6 +2143,7 @@ dependencies = [
  "quick-xml",
  "rcgen",
  "reqwest",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

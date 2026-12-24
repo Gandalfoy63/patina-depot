@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.family_id AS \"family_id!: String\", MAX(g.title) AS \"title!: String\",\n                  MAX(g.platform) AS \"platform!: String\"\n           FROM games g LEFT JOIN game_metadata m ON m.family_id = g.family_id\n           WHERE g.kind = 'game' AND g.is_missing = 0\n           GROUP BY g.family_id\n           HAVING m.family_id IS NULL\n               OR m.next_try_at <= ?1\n               OR (m.is_chosen = 0 AND (m.title != MAX(g.title) OR m.platform != MAX(g.platform)\n                                        OR (m.state IN ('unrecognised', 'failed') AND m.services != '' AND m.services != ?2)))\n           ORDER BY m.family_id IS NOT NULL, m.next_try_at LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "family_id!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "family_id"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "platform!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "1aef92208e22797bc52e79672cc013768aaeb6ec950c1e0c48b5c61124ed76de"
+}

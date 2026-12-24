@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE game_metadata SET title = ?, platform = ?, state = 'unrecognised', found = NULL, matches = ?,\n             services = ?, attempts = 0, looked_up_at = ?, next_try_at = ?\n         WHERE family_id = ? AND revision = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "5ddc7b0ac49a17548bfe2ed6c4189a06d053de85a36d0da17318cfda5e1fc2b8"
+}

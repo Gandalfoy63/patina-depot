@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE game_metadata SET next_try_at = NULL WHERE family_id = ? AND revision = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "4296466071cb1e22076c3b0a695022fb32bf10cf35be6912fcf58473eb17fa05"
+}

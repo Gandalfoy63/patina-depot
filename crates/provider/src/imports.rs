@@ -15,7 +15,9 @@ use std::path::{Path, PathBuf};
 
 use patina_core::api::{ImportGuess, ImportOrigin, ImportPlatform, ImportRequest};
 use patina_core::game::Store;
-use patina_core::manifest::{CURRENT_SCHEMA_VERSION, GameManifest, MANIFEST_DIR, MANIFEST_FILE};
+use patina_core::manifest::{
+    CURRENT_SCHEMA_VERSION, GameManifest, LaunchManifest, MANIFEST_DIR, MANIFEST_FILE,
+};
 use patina_core::platform::{PLATFORMS, Platform};
 use patina_core::system::{SYSTEM_FOLDER, SystemFileKind};
 use patina_importers::archive::{self, ArchiveError, ArchiveKind};
@@ -370,7 +372,7 @@ pub fn guess(path: &Path, name: &str, is_folder: bool) -> ImportGuess {
 
 /// The version a PC game's own files give: a version file, else the one
 /// stamped in the program Patina would start. Blocking.
-fn version_in(folder: &Path, title: &str) -> Option<String> {
+pub fn version_in(folder: &Path, title: &str) -> Option<String> {
     if let Some(version) = versions::version_from_file(folder) {
         return Some(version);
     }
@@ -563,7 +565,7 @@ pub enum ImportTarget {
 
 impl ImportTarget {
     /// Where it goes: the released folder, or the tools folder.
-    fn folder(
+    pub fn folder(
         &self,
         config: &ImportConfig,
         platform: Platform,
@@ -606,7 +608,7 @@ impl ImportTarget {
 
 /// A folder holding exactly one folder is that folder: archives often wrap
 /// the game in one.
-fn content_root(content: &Path) -> std::io::Result<PathBuf> {
+pub fn content_root(content: &Path) -> std::io::Result<PathBuf> {
     let entries: Vec<_> = std::fs::read_dir(content)?.collect::<Result<_, _>>()?;
     match entries.as_slice() {
         [only] if only.file_type()?.is_dir() => Ok(only.path()),
@@ -786,7 +788,20 @@ fn write_manifest(
     if path.exists() {
         return Ok(());
     }
-    let manifest = GameManifest {
+    let manifest = new_manifest(title, platform, format, version, None);
+    std::fs::create_dir_all(&folder)?;
+    std::fs::write(path, manifest.to_json())
+}
+
+/// The manifest of a game the Depot puts in its library.
+pub fn new_manifest(
+    title: &str,
+    platform: Platform,
+    format: &str,
+    version: Option<&str>,
+    executable: Option<&str>,
+) -> GameManifest {
+    GameManifest {
         schema_version: CURRENT_SCHEMA_VERSION,
         build: None,
         id: uuid::Uuid::new_v4().to_string(),
@@ -795,13 +810,14 @@ fn write_manifest(
         format: format.to_owned(),
         store: Some(Store::Manual),
         version: version.map(str::to_owned),
-        launch: Default::default(),
+        launch: LaunchManifest {
+            executable: executable.map(str::to_owned),
+            ..LaunchManifest::default()
+        },
         checksums: Default::default(),
         metadata: Default::default(),
         setup: None,
-    };
-    std::fs::create_dir_all(&folder)?;
-    std::fs::write(path, manifest.to_json())
+    }
 }
 
 #[cfg(test)]

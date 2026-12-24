@@ -32,6 +32,8 @@ use crate::state::AppState;
 const POLL_INTERVAL: Duration = Duration::from_secs(20);
 /// A request with no acceptable release is searched again after this.
 const SEARCH_AGAIN_AFTER_SECONDS: i64 = 6 * 60 * 60;
+/// For the folders of all torrents, some on shares that sleep.
+const LOOK_TIMEOUT: Duration = Duration::from_secs(30);
 /// A grabbed torrent qBittorrent never listed has failed to add.
 const MISSING_TORRENT_SECONDS: i64 = 10 * 60;
 /// Candidates kept per request, best first.
@@ -86,6 +88,28 @@ impl Acquisition {
             local_path(&torrent.content_path, self).is_some_and(|content| content.starts_with(path))
         });
         Ok(torrents)
+    }
+
+    /// The torrents that have something to do with files on a disk. One whose
+    /// folder is not known here is told by its name.
+    pub async fn torrents_holding(&self, files: HeldFiles) -> Result<Vec<Held>, QbittorrentError> {
+        let torrents = self.qbittorrent.all().await?;
+        let torrents = torrents
+            .into_iter()
+            .map(|torrent| (local_path(&torrent.content_path, self), torrent))
+            .collect();
+        let looking = tokio::task::spawn_blocking(move || held_by(torrents, &files));
+        // Its folder can be on a share that sleeps.
+        match tokio::time::timeout(LOOK_TIMEOUT, looking).await {
+            Ok(Ok(held)) => Ok(held),
+            _ => Err(QbittorrentError::Unreachable(
+                "its folders could not be looked at".to_owned(),
+            )),
+        }
+    }
+
+    pub async fn forget_torrent(&self, hash: &str) -> Result<(), QbittorrentError> {
+        self.qbittorrent.forget(hash).await
     }
 
     /// Stops the torrents at `path`, so moving the files does not make
@@ -839,6 +863,87 @@ async fn follow_download(
     Ok(())
 }
 
+/// Files on a disk, as the disk import knows them.
+#[derive(Debug, Clone)]
+pub struct HeldFiles {
+    /// The disk's folder, in full.
+    pub root: PathBuf,
+    /// The item's folder or main file, relative to it, like the files.
+    pub path: String,
+    pub files: Vec<String>,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Held {
+    pub torrent: crate::acquire::qbittorrent::TorrentInfo,
+    /// It has these very files. False: only the name says so.
+    pub is_sure: bool,
+}
+
+/// Blocking. qBittorrent often sees the same folder under another path or
+/// mount than the Depot, so paths alone prove nothing: folders are compared by
+/// what they are, and where that is not possible, by name.
+fn held_by(
+    torrents: Vec<(Option<PathBuf>, crate::acquire::qbittorrent::TorrentInfo)>,
+    files: &HeldFiles,
+) -> Vec<Held> {
+    use crate::disks::file_identity as identity;
+
+    let item = files.root.join(&files.path);
+    let mut places: std::collections::HashSet<PathBuf> = files
+        .files
+        .iter()
+        .flat_map(|file| {
+            let path = files.root.join(file);
+            [path.parent().map(Path::to_owned), Some(path)]
+        })
+        .flatten()
+        .collect();
+    let above = item.ancestors();
+    places.extend(
+        above
+            .take_while(|folder| folder.starts_with(&files.root))
+            .map(Path::to_owned),
+    );
+    let known: std::collections::HashSet<_> =
+        places.iter().filter_map(|path| identity(path)).collect();
+    // The item, the folders above it, and what lies directly in it.
+    let depth = files.path.split('/').count();
+    let names: std::collections::HashSet<&str> = std::iter::once(files.path.as_str())
+        .chain(files.files.iter().map(String::as_str))
+        .flat_map(|path| path.split('/').take(depth + 1))
+        .collect();
+    let plain = |name: &str| {
+        let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
+        name.strip_suffix(".!qB").unwrap_or(name).to_owned()
+    };
+    torrents
+        .into_iter()
+        .filter_map(|(content, torrent)| {
+            let found = content.as_deref().and_then(identity);
+            let is_same_path = content
+                .as_deref()
+                .is_some_and(|content| content.starts_with(&item) || item.starts_with(content));
+            if is_same_path || found.is_some_and(|found| known.contains(&found)) {
+                return Some(Held {
+                    torrent,
+                    is_sure: true,
+                });
+            }
+            let content_name = plain(torrent.content_path.trim_end_matches(['/', '\\']));
+            let has_name = names.contains(content_name.as_str())
+                || names.contains(plain(&torrent.name).as_str());
+            if !has_name {
+                return None;
+            }
+            // Of the same name and size, and nowhere else: these files.
+            let is_sure = found.is_none() && torrent.size > 0 && torrent.size == files.size;
+            Some(Held { torrent, is_sure })
+        })
+        .collect()
+}
+
 /// The download's path on this machine.
 fn local_path(content_path: &str, acquisition: &Acquisition) -> Option<PathBuf> {
     let path = match &acquisition.config.path_map {
@@ -1162,6 +1267,52 @@ mod tests {
         ] {
             assert!(check_magnet(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_torrent_is_known_under_another_path() {
+        let disk = tempfile::tempdir().unwrap();
+        let root = disk.path().join("shares/downloads");
+        std::fs::create_dir_all(root.join("Quest/data")).unwrap();
+        std::fs::write(root.join("Quest/quest.exe"), b"MZ").unwrap();
+        // The same folder by another way, as a second mount gives it.
+        let other = disk.path().join("downloads");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&root, &other).unwrap();
+        let files = HeldFiles {
+            root: root.clone(),
+            path: "Quest".to_owned(),
+            files: vec!["Quest/quest.exe".to_owned()],
+            size: 2,
+        };
+        let torrent = |content: &str, size| crate::acquire::qbittorrent::TorrentInfo {
+            hash: "h".to_owned(),
+            name: "Some release".to_owned(),
+            progress: 0.5,
+            state: "stalledDL".to_owned(),
+            content_path: content.to_owned(),
+            size,
+            tags: String::new(),
+        };
+        let held = |local: Option<PathBuf>, content: &str, size| {
+            held_by(vec![(local, torrent(content, size))], &files)
+                .first()
+                .map(|held| held.is_sure)
+        };
+        assert_eq!(held(Some(root.join("Quest")), "/x/Quest", 0), Some(true));
+        #[cfg(unix)]
+        for inside in ["Quest", "Quest/quest.exe"] {
+            assert_eq!(held(Some(other.join(inside)), "/x/other", 0), Some(true));
+        }
+        // No path leads there: the name does, and the size settles it.
+        assert_eq!(held(None, "/downloads/Quest", 0), Some(false));
+        assert_eq!(held(None, "/downloads/Quest", 2), Some(true));
+        assert_eq!(held(None, "/downloads/Quest/quest.exe.!qB", 9), Some(false));
+        assert_eq!(held(None, "/downloads/Another", 2), None);
+        // A folder of that name elsewhere is not it for certain.
+        let elsewhere = disk.path().join("elsewhere/Quest");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        assert_eq!(held(Some(elsewhere), "/elsewhere/Quest", 2), Some(false));
     }
 
     #[test]

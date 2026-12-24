@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_items SET status = 'left_alone', reason = 'by_owner', is_left_by_owner = 1,\n             is_requested = 0, answer = NULL, destination = NULL WHERE disk = ? AND path = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "76b060e6c97c3ad4e25db9eaa38ed32818b3a017b69bfe5fe4705fc8d90fa1a0"
+}

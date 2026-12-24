@@ -360,6 +360,65 @@ fn join_folders(text: &str) -> String {
         .join("\n")
 }
 
+/// Where imported games go with these values.
+fn released_folder(values: &Values, environment: &Environment) -> Option<PathBuf> {
+    let resolved = effective_values(values, environment);
+    let import = PathBuf::from(resolved.get(catalogue::IMPORT_DIR)?);
+    Some(match resolved.get(catalogue::RELEASED_DIR) {
+        Some(released) => PathBuf::from(released),
+        None => import.join(crate::imports::LIBRARY_DIR),
+    })
+}
+
+/// The folder imported games went to, when `changes` choose another one and
+/// nothing would look in the old one any more.
+pub fn left_library(
+    before: &Values,
+    changes: &Changes,
+    environment: &Environment,
+) -> Option<PathBuf> {
+    let after = with_changes(before, changes);
+    let old = released_folder(before, environment)?;
+    let resolved = effective_values(&after, environment);
+    let stays = resolved
+        .get(catalogue::STORAGE_PATHS)
+        .is_some_and(|folders| config::split_folders(folders).contains(&old));
+    let is_same = released_folder(&after, environment).as_ref() == Some(&old);
+    (!is_same && !stays).then_some(old)
+}
+
+fn with_changes(before: &Values, changes: &Changes) -> Values {
+    let mut after = before.clone();
+    for (definition, value) in changes {
+        match value {
+            Some(value) => after.set(definition, value.clone()),
+            None => after.clear(definition),
+        }
+    }
+    after
+}
+
+/// Adds `folder` to the storage folders `changes` lead to.
+pub fn keep_folder(
+    before: &Values,
+    changes: &mut Changes,
+    environment: &Environment,
+    folder: &str,
+) {
+    let resolved = effective_values(&with_changes(before, changes), environment);
+    let mut folders: Vec<String> = resolved
+        .get(catalogue::STORAGE_PATHS)
+        .map(config::split_folders)
+        .unwrap_or_default()
+        .iter()
+        .map(|folder| folder.display().to_string())
+        .collect();
+    folders.push(folder.to_owned());
+    changes.retain(|(definition, _)| definition.name != catalogue::STORAGE_PATHS);
+    let definition = catalogue::find(catalogue::STORAGE_PATHS).expect("in the catalogue");
+    changes.push((definition, Some(folders.join("\n"))));
+}
+
 /// Reads typed values and applies them over `values`.
 pub fn apply(values: &Values, changes: &[SettingChange]) -> Result<(Values, Changes), ChangeError> {
     let mut after = values.clone();

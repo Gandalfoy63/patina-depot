@@ -4,6 +4,7 @@ import { Clock, Eye, EyeOff, Lock, RotateCcw, Server, TriangleAlert, X } from "l
 import { type ReactNode, useId, useState } from "react";
 import { useI18n } from "../../i18n/I18n";
 import { changeOf, isSecret, useDrafts } from "./drafts";
+import { FolderChoice } from "./FolderChoice";
 import { Row } from "./Row";
 
 /** What a value looks like. Addresses and paths, the same in every language. */
@@ -59,6 +60,7 @@ export function SettingRow({ field, extra }: { field: SettingField; extra?: Reac
   );
   const notes = (
     <>
+      <FolderChoice field={field} />
       {problem && (
         <p id={problemId} role="alert" className="reveal-in flex items-start gap-2 text-danger">
           <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />

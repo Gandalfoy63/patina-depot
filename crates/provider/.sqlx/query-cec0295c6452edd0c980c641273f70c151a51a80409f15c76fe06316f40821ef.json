@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_moves SET state = ?, reason = ?, finished_at = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "cec0295c6452edd0c980c641273f70c151a51a80409f15c76fe06316f40821ef"
+}

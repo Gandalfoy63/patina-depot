@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM disk_items WHERE id = ? AND status != 'importing'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "0dbb3ee30d128aba4f18e0e919efc408e3e6b800d327eae5de2b741d8bee8943"
+}

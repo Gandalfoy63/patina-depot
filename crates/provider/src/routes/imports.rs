@@ -434,7 +434,7 @@ async fn remove(
 
 /// Runs a scan so the imported game shows up now. A scan already running
 /// may have passed the new folder, so wait for it and run another.
-async fn scan_after_import(state: &AppState) {
+pub async fn scan_after_import(state: &AppState) {
     for _ in 0..SCAN_ATTEMPTS {
         if crate::library::scan(state).await {
             return;

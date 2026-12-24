@@ -197,6 +197,32 @@ async fn clear(
     Ok(Json(load_view(&state, locale).await?))
 }
 
+/// Games in the folder imports went to until now stay in the library: that
+/// folder becomes a storage folder.
+async fn keep_old_library(
+    state: &AppState,
+    before: &settings::Values,
+    changes: &mut settings::Changes,
+) -> Result<(), sqlx::Error> {
+    let environment = &state.run.environment;
+    let Some(old) = settings::left_library(before, changes, environment) else {
+        return Ok(());
+    };
+    let Some(old) = old.to_str() else {
+        return Ok(());
+    };
+    let games = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!: i64" FROM games WHERE storage_path = ? AND is_missing = 0"#,
+        old
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    if games > 0 {
+        settings::keep_folder(before, changes, environment, old);
+    }
+    Ok(())
+}
+
 /// Checks and saves every change, or none.
 async fn change(
     state: &AppState,
@@ -206,11 +232,13 @@ async fn change(
     let _saving = state.run.saving.lock().await;
     let saved = store::load(&state.pool, &state.run.vault, Stage::Saved).await?;
     let environment = state.run.environment.clone();
+    let before = saved.values.clone();
     let checked = tokio::task::spawn_blocking(move || {
         settings::check_change(&saved.values, &changes, &environment)
     })
     .await?;
-    let changes = checked.map_err(|error| change_error(error, locale))?;
+    let mut changes = checked.map_err(|error| change_error(error, locale))?;
+    keep_old_library(state, &before, &mut changes).await?;
     let secrets: Vec<String> = changes
         .iter()
         .filter(|(definition, _)| definition.is_secret())

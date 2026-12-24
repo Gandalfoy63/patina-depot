@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT MAX(title) AS \"title: String\", MAX(platform) AS \"platform: String\"\n           FROM games WHERE family_id = ? AND kind = 'game' AND is_missing = 0",
+  "describe": {
+    "columns": [
+      {
+        "name": "title: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "platform: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "d04855a24662b00b23ecdd00378da81620d185ab4cfd5be0bf7717e889c1ebf3"
+}

@@ -38,6 +38,8 @@ fn kept_for(request: &SourceRequest) -> i64 {
     match request {
         SourceRequest::IgdbGame { .. }
         | SourceRequest::IgdbSeries { .. }
+        | SourceRequest::IgdbDetails { .. }
+        | SourceRequest::IgdbById { .. }
         | SourceRequest::SteamGridSearch { .. }
         | SourceRequest::SteamGridImages { .. }
         | SourceRequest::SteamSchema { .. }

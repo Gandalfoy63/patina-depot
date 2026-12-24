@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_items SET reading = ?, read_shape = ?, kind = ?, title = ? WHERE id = ? AND shape = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "75d3a6977269993064e93a1837a45e59256b1b8fc07f0d9eafab58acf031bc96"
+}

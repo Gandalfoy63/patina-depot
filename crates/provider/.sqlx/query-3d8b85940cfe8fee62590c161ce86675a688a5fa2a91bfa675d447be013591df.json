@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO game_metadata (family_id, title, platform, state) VALUES (?, ?, ?, 'waiting')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "3d8b85940cfe8fee62590c161ce86675a688a5fa2a91bfa675d447be013591df"
+}

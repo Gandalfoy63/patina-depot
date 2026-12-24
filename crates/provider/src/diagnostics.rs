@@ -369,6 +369,7 @@ async fn folders(state: &AppState) -> Vec<Finding> {
             .detail("path", dir.display()),
         );
     }
+    findings.extend(shares(state).await);
     findings.push(match backup {
         None => Finding::new(CheckArea::Backup, CheckState::Warning, "backup_off"),
         Some((backup, is_ok)) => {
@@ -417,6 +418,48 @@ async fn folders(state: &AppState) -> Vec<Finding> {
             .about(seen.len(), disk.path)
             .with("free", Value::Number(free / BYTES_PER_GB))
             .with("total", Value::Number(total / BYTES_PER_GB)),
+        );
+    }
+    findings
+}
+
+/// The shares tree and every import disk. A share that is asleep or gone is
+/// not waited for.
+async fn shares(state: &AppState) -> Vec<Finding> {
+    let Some(tree) = state.config.shares_dir.clone() else {
+        return Vec::new();
+    };
+    let is_there = crate::disks::list_folder(state, String::new()).await;
+    let is_there = matches!(is_there, Ok(Ok(_)));
+    let mut findings = vec![
+        if is_there {
+            Finding::new(CheckArea::Import, CheckState::Ok, "shares_ok")
+        } else {
+            Finding::new(CheckArea::Import, CheckState::Problem, "shares_failed")
+        }
+        .about("shares", tree.display().to_string())
+        .detail("path", tree.display()),
+    ];
+    let disks = match crate::disks::store::disks(&state.pool).await {
+        Ok(disks) => disks,
+        Err(error) => {
+            tracing::error!(%error, "could not read the import disks");
+            return findings;
+        }
+    };
+    for (index, disk) in disks.iter().enumerate() {
+        let (check_state, code) = match crate::disks::look_at(state, disk).await {
+            Ok((_, true)) => (CheckState::Ok, "import_disk_ok"),
+            Ok((_, false)) if disk.mode == patina_core::api::DiskMode::Copy => {
+                (CheckState::Ok, "import_disk_ok")
+            }
+            Ok((_, false)) => (CheckState::Warning, "import_disk_read_only"),
+            Err(_) => (CheckState::Warning, "import_disk_away"),
+        };
+        findings.push(
+            Finding::new(CheckArea::Import, check_state, code)
+                .about(format!("disk_{}", index + 1), &disk.name)
+                .detail("path", &disk.path),
         );
     }
     findings

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE import_disks SET is_scan_requested = 1, stopped_until = NULL, failure = NULL WHERE name = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "c093801b7a0bb8e0f559d58cf8f5dc77706af1dda7363e23fc81d4d3f439bdb1"
+}

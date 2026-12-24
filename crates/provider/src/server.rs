@@ -56,6 +56,7 @@ pub fn router(state: AppState) -> Router {
     // stream to disk under the import size cap.
     let limited = Router::new()
         .merge(routes::client::router())
+        .merge(routes::metadata::client_router())
         .merge(routes::requests::client_router())
         .merge(routes::lan::router())
         .merge(routes::social::router())
@@ -82,11 +83,13 @@ pub fn router(state: AppState) -> Router {
             "/admin",
             routes::admin::router()
                 .merge(routes::library::router())
+                .merge(routes::metadata::admin_router())
                 .merge(routes::requests::admin_router())
                 .merge(routes::chat::admin_router())
                 .merge(routes::challenges::admin_router())
                 .merge(routes::discord::admin_router())
                 .merge(routes::storage::router())
+                .merge(routes::disks::router())
                 .merge(routes::settings::router())
                 .merge(routes::diagnostics::router())
                 .merge(routes::setup::router()),
@@ -547,9 +550,12 @@ fn spawn_workers(state: &AppState) {
     });
     run.spawn_until_done(crate::health::run_backup_schedule(state.clone()));
     run.spawn(crate::live::watch_alerts(state.clone()));
+    run.spawn(crate::metadata::run(state.clone()));
     run.spawn(crate::acquire::pipeline::run(state.clone()));
     // An import it started ends before a restart does.
     run.spawn_until_done(crate::intake::run(state.clone()));
+    // A move it started ends, or is taken back at the next start.
+    run.spawn_until_done(crate::disks::run(state.clone()));
     run.spawn(routes::social::sweep_stale_presence(state.clone()));
     run.spawn(routes::feed::watch_new_games(state.clone()));
     crate::discord_bot::start(state);

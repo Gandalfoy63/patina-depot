@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO games (id, title, platform, format, storage_path, folder, source_key, status,\n             match_kind, added_at, updated_at)\n         VALUES ('a', 'Patina Quest', 'pc', 'native', ?, 'pc/native/a', 'a', 'ready', 'manual', 1, 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "d6c4e773b7c9812f6ad88f271c3ee10d1bbbb1e8339677d9bb37d183da84d754"
+}

@@ -32,8 +32,11 @@ pub struct Inner {
     pub dat_matches: DatMatches,
     /// What waits to be imported, as last read.
     pub intake: crate::intake::Intake,
+    /// Folders of the shares tree the Depot looks through for games.
+    pub disks: crate::disks::Disks,
     pub recogniser: crate::recognise::Recogniser,
     pub live: crate::live::Hub,
+    pub metadata: crate::metadata::Activity,
     /// Searching and downloading, when configured.
     pub acquisition: Option<Arc<crate::acquire::pipeline::Acquisition>>,
     /// Whether the Discord bot is signed in now.
@@ -106,8 +109,10 @@ impl AppState {
             import_activity: ImportActivity::default(),
             dat_matches: DatMatches::default(),
             intake: crate::intake::Intake::default(),
+            disks: crate::disks::Disks::default(),
             recogniser: crate::recognise::Recogniser::default(),
             live: crate::live::Hub::default(),
+            metadata: crate::metadata::Activity::default(),
             discord_bot_connected: std::sync::atomic::AtomicBool::new(false),
             screenscraper: crate::screenscraper::Throttle::default(),
             itad: crate::itad::Throttle::default(),

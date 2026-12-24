@@ -1,0 +1,60 @@
+{
+ "1145360": {
+  "success": true,
+  "data": {
+   "type": "game",
+   "name": "Hades",
+   "steam_appid": 1145360,
+   "short_description": "Défiez le dieu des morts et frayez-vous un chemin hors des Enfers dans ce rogue-like en mode dungeon crawler développé par les créateurs de Bastion, Transistor et Pyre.",
+   "developers": [
+    "Supergiant Games"
+   ],
+   "publishers": [
+    "Supergiant Games"
+   ],
+   "genres": [
+    {
+     "id": "1",
+     "description": "Action"
+    },
+    {
+     "id": "23",
+     "description": "Indépendant"
+    },
+    {
+     "id": "3",
+     "description": "RPG"
+    }
+   ],
+   "metacritic": {
+    "score": 93,
+    "url": "https://www.metacritic.com/game/pc/hades?ftag=MCD-06-10aaa1f"
+   },
+   "release_date": {
+    "coming_soon": false,
+    "date": "17 sept. 2020"
+   },
+   "ratings": {
+    "dejus": {
+     "rating": "14",
+     "descriptors": "Violência",
+     "use_age_gate": "true",
+     "required_age": "10"
+    },
+    "esrb": {
+     "rating": "t",
+     "descriptors": "Alcohol Reference\r\nBlood\r\nMild Language\r\nSuggestive Themes\r\nViolence",
+     "display_online_notice": "true"
+    },
+    "steam_germany": {
+     "rating_generated": "1",
+     "rating": "12",
+     "required_age": "12",
+     "banned": "0",
+     "use_age_gate": "0",
+     "descriptors": "Sexuelle Andeutungen\nGewalt\nAlkohol / Tabak"
+    }
+   }
+  }
+ }
+}

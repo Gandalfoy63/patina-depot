@@ -1,0 +1,52 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.family_id AS \"family_id!: String\", MAX(g.title) AS \"title!: String\",\n                  MAX(g.platform) AS \"platform!: String\",\n                  (SELECT n.id FROM games n WHERE n.family_id = g.family_id AND n.kind = 'game' AND n.is_missing = 0\n                   ORDER BY n.added_at DESC, n.id LIMIT 1) AS \"id!: String\"\n           FROM games g JOIN game_metadata m ON m.family_id = g.family_id\n           WHERE g.kind = 'game' AND g.is_missing = 0\n             AND m.state = 'unrecognised' AND m.is_chosen = 0 AND m.own IS NULL\n           GROUP BY g.family_id ORDER BY 2 COLLATE NOCASE LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "family_id!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "family_id"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "platform!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "id!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "2d493467634d533feaffbc3ba6ed3af44ee2be26f6bf59eaa1c14a7cbed071d1"
+}

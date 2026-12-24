@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO game_metadata (family_id, title, platform, state, own) VALUES (?, '', '', ?, ?)\n         ON CONFLICT (family_id) DO UPDATE SET own = excluded.own",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "a3a3d621da3b86e8b65b4dfe65160604249a50550be80d8e40f9be4d64668119"
+}

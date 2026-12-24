@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_items SET read_shape = NULL, matched_by = NULL\n         WHERE disk = ? AND answer IS NULL AND is_left_by_owner = 0\n           AND status IN ('needs_answer', 'left_alone', 'duplicate')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "f4e7c1514d61ef478d05bf5d83cf3ca70488c42938ee6d520c306d5632ea61ca"
+}

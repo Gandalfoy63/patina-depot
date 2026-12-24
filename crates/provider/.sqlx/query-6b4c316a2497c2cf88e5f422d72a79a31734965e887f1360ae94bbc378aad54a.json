@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!\" FROM disk_items\n           WHERE disk = ? AND status = ? AND id > ?\n             AND (? = '' OR instr(lower(title), lower(?)) > 0 OR instr(lower(path), lower(?)) > 0)\n           ORDER BY id LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "disk_items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6b4c316a2497c2cf88e5f422d72a79a31734965e887f1360ae94bbc378aad54a"
+}

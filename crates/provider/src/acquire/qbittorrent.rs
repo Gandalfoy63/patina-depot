@@ -40,6 +40,9 @@ pub struct TorrentInfo {
     /// The file or folder, as qBittorrent sees the disk.
     #[serde(default)]
     pub content_path: String,
+    /// Of the files chosen in it.
+    #[serde(default)]
+    pub size: u64,
     /// Separated by commas.
     #[serde(default)]
     pub tags: String,

@@ -33,9 +33,10 @@ import { useI18n } from "../i18n/I18n";
 import { api, gameArtUrl } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { keys, useErrorMessage } from "../lib/queries";
+import { GameAbout, MetadataPanel, useMetadata, WrongGameDialog } from "./GameMetadata";
 
-type Filter = "all" | "review" | "ready" | "missing";
-const FILTERS: Filter[] = ["all", "review", "ready", "missing"];
+type Filter = "all" | "review" | "ready" | "missing" | "unrecognised";
+const FILTERS: Filter[] = ["all", "review", "ready", "missing", "unrecognised"];
 const SKELETON_CARDS = 12;
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-6";
 
@@ -47,7 +48,12 @@ const COMPARE: Record<Sort, (left: AdminGame, right: AdminGame) => number> = {
   size: (left, right) => right.size_bytes - left.size_bytes,
 };
 
-function matchesFilter(game: AdminGame, filter: Filter): boolean {
+function matchesFilter(
+  game: AdminGame,
+  filter: Filter,
+  unrecognised: ReadonlySet<string>,
+): boolean {
+  if (filter === "unrecognised") return unrecognised.has(game.id);
   if (filter === "missing") return game.is_missing;
   if (filter === "all") return true;
   return game.status === filter && !game.is_missing;
@@ -63,6 +69,9 @@ export function Games() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const games = useQuery({ queryKey: keys.games, queryFn: api.games });
+  const metadata = useMetadata();
+  const unrecognisedGames = metadata.data?.unrecognised_games ?? [];
+  const unrecognised = new Set(unrecognisedGames.map((game) => game.id));
 
   // Kept in the address, so a reload or a shared link shows the same games.
   const setParam = (name: string, value: string) =>
@@ -85,7 +94,7 @@ export function Games() {
   const visible = (games.data ?? [])
     .filter(
       (game) =>
-        matchesFilter(game, filter) &&
+        matchesFilter(game, filter, unrecognised) &&
         (platform === "" || game.platform === platform) &&
         game.title.toLocaleLowerCase().includes(needle),
     )
@@ -97,8 +106,10 @@ export function Games() {
     <>
       <header className="flex flex-col gap-4">
         <h1 className="text-2xl font-semibold">{t("nav-games")}</h1>
+        <MetadataPanel />
         <div className="flex flex-wrap items-center gap-4">
           <Tabs
+            className="max-w-full overflow-x-auto overflow-y-hidden"
             label={t("games-filter-label")}
             selected={filter}
             onSelect={setFilter}
@@ -119,7 +130,7 @@ export function Games() {
             value={sort}
             onChange={(value) => setParam("sort", value === "title" ? "" : value)}
           />
-          <div className="relative ml-auto w-72">
+          <div className="relative w-full sm:ml-auto sm:w-72">
             <Search
               size={16}
               className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-subtle"
@@ -156,8 +167,25 @@ export function Games() {
         <EmptyState icon={Gamepad2} title={t("games-empty")} description={t("games-empty-help")} />
       )}
       {games.isSuccess && games.data.length > 0 && visible.length === 0 && (
-        <EmptyState icon={Search} title={t("games-no-match")} />
+        <EmptyState
+          icon={filter === "unrecognised" && !needle ? CircleCheck : Search}
+          title={t(
+            filter === "unrecognised" && !needle && platform === ""
+              ? metadata.isPending
+                ? "metadata-loading"
+                : metadata.isError
+                  ? "metadata-error"
+                  : "games-all-recognised"
+              : "games-no-match",
+          )}
+        />
       )}
+      {filter === "unrecognised" &&
+        (metadata.data?.unrecognised ?? 0) > unrecognisedGames.length && (
+          <p className="text-fg-muted">
+            {t("games-unrecognised-first", { count: unrecognisedGames.length })}
+          </p>
+        )}
       {visible.length > 0 && (
         // A new grid per filter, which fades in; typing only narrows it, in place.
         <ul key={`${filter} ${platform} ${sort}`} className={`fade-in ${GRID}`}>
@@ -442,6 +470,7 @@ function GameEditor({
   const [version, setVersion] = useState(game.version ?? "");
   const [executable, setExecutable] = useState(game.executable ?? "");
   const [argumentText, setArgumentText] = useState(joinArguments(game.arguments));
+  const [isCorrecting, setIsCorrecting] = useState(false);
   const isPc = game.platform === "pc";
   const candidates = useQuery({
     queryKey: keys.executables(game.id),
@@ -469,120 +498,124 @@ function GameEditor({
   const canApprove = !isPc || executable !== "";
 
   return (
-    <Dialog
-      isOpen
-      size="lg"
-      title={t("game-edit-title")}
-      closeLabel={t("action-close")}
-      onClose={onClose}
-      footer={
-        <>
-          {game.build_count > 1 && !game.is_current_build && (
-            <Button variant="danger" icon={Trash2} className="mr-auto" onClick={onDelete}>
-              {t("action-delete")}
-            </Button>
-          )}
-          <Button variant="ghost" onClick={onClose}>
-            {t("action-cancel")}
-          </Button>
-          <Button isLoading={save.isPending} onClick={() => save.mutate(change())}>
-            {t("action-save")}
-          </Button>
-          {game.status === "review" && (
-            <Button
-              icon={CircleCheck}
-              data-autofocus
-              disabled={!canApprove}
-              isLoading={save.isPending}
-              onClick={() => save.mutate({ ...change(), status: "ready" })}
-            >
-              {t("action-approve")}
-            </Button>
-          )}
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {game.art.has_hero && (
-          <img
-            src={gameArtUrl(game, "hero")}
-            alt=""
-            className="fade-in aspect-3/1 w-full rounded-md object-cover"
-          />
-        )}
-        <p className="font-mono text-xs text-fg-muted">{game.location}</p>
-        <Field label={t("field-title")}>
-          {(id) => (
-            <Input id={id} value={title} onChange={(event) => setTitle(event.target.value)} />
-          )}
-        </Field>
-        <Field label={t("field-version")}>
-          {(id) => (
-            <Input id={id} value={version} onChange={(event) => setVersion(event.target.value)} />
-          )}
-        </Field>
-        {isPc && (
+    <>
+      <Dialog
+        isOpen
+        size="lg"
+        title={t("game-edit-title")}
+        closeLabel={t("action-close")}
+        onClose={onClose}
+        footer={
           <>
-            <Field label={t("field-executable")} description={t("field-executable-help")}>
-              {(id) => (
-                <ExecutablePicker
-                  id={id}
-                  value={executable}
-                  onChange={setExecutable}
-                  candidates={candidates.data}
-                  isLoading={candidates.isPending}
-                  error={candidates.isError ? errorMessage(candidates.error) : null}
-                  formatSize={(bytes) => formatBytes(bytes, locale)}
-                />
-              )}
-            </Field>
-            <Field label={t("field-arguments")} description={t("field-arguments-help")}>
-              {(id) => (
-                <Input
-                  id={id}
-                  value={argumentText}
-                  onChange={(event) => setArgumentText(event.target.value)}
-                />
-              )}
-            </Field>
-            <div className="flex flex-col gap-2">
-              <span className="font-semibold">{t("field-setup")}</span>
-              {game.setup && game.setup.steps.length > 0 ? (
-                <>
-                  <ol className="flex flex-col gap-1 text-fg-muted">
-                    {game.setup.steps.map((step, index) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: steps have no id; order is the identity
-                      <li key={index}>
-                        {index + 1}.{" "}
-                        {step.kind === "winetricks"
-                          ? t("setup-winetricks", { verbs: step.verbs.join(" ") })
-                          : step.label}
-                      </li>
-                    ))}
-                  </ol>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    className="self-start"
-                    isLoading={clearSetup.isPending}
-                    onClick={() => clearSetup.mutate()}
-                  >
-                    {t("action-clear-setup")}
-                  </Button>
-                </>
-              ) : (
-                <p className="fade-in text-fg-muted">{t("setup-none")}</p>
-              )}
-            </div>
+            {game.build_count > 1 && !game.is_current_build && (
+              <Button variant="danger" icon={Trash2} className="mr-auto" onClick={onDelete}>
+                {t("action-delete")}
+              </Button>
+            )}
+            <Button variant="ghost" onClick={onClose}>
+              {t("action-cancel")}
+            </Button>
+            <Button isLoading={save.isPending} onClick={() => save.mutate(change())}>
+              {t("action-save")}
+            </Button>
+            {game.status === "review" && (
+              <Button
+                icon={CircleCheck}
+                data-autofocus
+                disabled={!canApprove}
+                isLoading={save.isPending}
+                onClick={() => save.mutate({ ...change(), status: "ready" })}
+              >
+                {t("action-approve")}
+              </Button>
+            )}
           </>
-        )}
-        {(save.isError || clearSetup.isError) && (
-          <p role="alert" className="reveal-in text-danger">
-            {errorMessage(save.error ?? clearSetup.error)}
-          </p>
-        )}
-      </div>
-    </Dialog>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {game.art.has_hero && (
+            <img
+              src={gameArtUrl(game, "hero")}
+              alt=""
+              className="fade-in aspect-3/1 w-full rounded-md object-cover"
+            />
+          )}
+          <GameAbout game={game} onCorrect={() => setIsCorrecting(true)} />
+          <p className="break-all font-mono text-xs text-fg-muted">{game.location}</p>
+          <Field label={t("field-title")}>
+            {(id) => (
+              <Input id={id} value={title} onChange={(event) => setTitle(event.target.value)} />
+            )}
+          </Field>
+          <Field label={t("field-version")}>
+            {(id) => (
+              <Input id={id} value={version} onChange={(event) => setVersion(event.target.value)} />
+            )}
+          </Field>
+          {isPc && (
+            <>
+              <Field label={t("field-executable")} description={t("field-executable-help")}>
+                {(id) => (
+                  <ExecutablePicker
+                    id={id}
+                    value={executable}
+                    onChange={setExecutable}
+                    candidates={candidates.data}
+                    isLoading={candidates.isPending}
+                    error={candidates.isError ? errorMessage(candidates.error) : null}
+                    formatSize={(bytes) => formatBytes(bytes, locale)}
+                  />
+                )}
+              </Field>
+              <Field label={t("field-arguments")} description={t("field-arguments-help")}>
+                {(id) => (
+                  <Input
+                    id={id}
+                    value={argumentText}
+                    onChange={(event) => setArgumentText(event.target.value)}
+                  />
+                )}
+              </Field>
+              <div className="flex flex-col gap-2">
+                <span className="font-semibold">{t("field-setup")}</span>
+                {game.setup && game.setup.steps.length > 0 ? (
+                  <>
+                    <ol className="flex flex-col gap-1 text-fg-muted">
+                      {game.setup.steps.map((step, index) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: steps have no id; order is the identity
+                        <li key={index}>
+                          {index + 1}.{" "}
+                          {step.kind === "winetricks"
+                            ? t("setup-winetricks", { verbs: step.verbs.join(" ") })
+                            : step.label}
+                        </li>
+                      ))}
+                    </ol>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      className="self-start"
+                      isLoading={clearSetup.isPending}
+                      onClick={() => clearSetup.mutate()}
+                    >
+                      {t("action-clear-setup")}
+                    </Button>
+                  </>
+                ) : (
+                  <p className="fade-in text-fg-muted">{t("setup-none")}</p>
+                )}
+              </div>
+            </>
+          )}
+          {(save.isError || clearSetup.isError) && (
+            <p role="alert" className="reveal-in text-danger">
+              {errorMessage(save.error ?? clearSetup.error)}
+            </p>
+          )}
+        </div>
+      </Dialog>
+      {isCorrecting && <WrongGameDialog game={game} onClose={() => setIsCorrecting(false)} />}
+    </>
   );
 }
 

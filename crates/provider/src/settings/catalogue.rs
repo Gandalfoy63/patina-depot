@@ -12,6 +12,7 @@ pub enum Feature {
     PublicAddress,
     Proxy,
     Storage,
+    Shares,
     SharedUploads,
     Imports,
     /// Searching and downloading requests.
@@ -59,6 +60,7 @@ impl Definition {
 pub const PUBLIC_URL: &str = "public_url";
 pub const TRUSTED_PROXY: &str = "trusted_proxy";
 pub const STORAGE_PATHS: &str = "storage_paths";
+pub const SHARES_DIR: &str = "shares_dir";
 pub const IMPORT_DIR: &str = "import_dir";
 pub const RELEASED_DIR: &str = "released_dir";
 pub const TOOLS_DIR: &str = "tools_dir";
@@ -138,7 +140,7 @@ pub const SENT_TO: [(&str, &[&str]); 3] = [
 ];
 
 /// In the order the page shows them.
-pub static CATALOGUE: [Definition; 39] = {
+pub static CATALOGUE: [Definition; 40] = {
     use SettingGroup as Group;
     use SettingKind as Kind;
     use SettingService as Service;
@@ -163,6 +165,13 @@ pub static CATALOGUE: [Definition; 39] = {
             Group::Library,
             Feature::Storage,
             Kind::FolderList,
+        ),
+        plain(
+            SHARES_DIR,
+            config::SHARES_DIR,
+            Group::Library,
+            Feature::Shares,
+            Kind::Folder,
         ),
         plain(
             "shared_upload_gb",

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE import_disks SET is_scan_requested = 0, next_scan_at = ?, failure = ?,\n             scanned_at = COALESCE(?, scanned_at) WHERE name = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "db9518f15916e5f0e2ed281a719c3e154541cf0067f52a605712a616dc291252"
+}

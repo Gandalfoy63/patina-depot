@@ -28,6 +28,7 @@ The dashboard then lists what is left to do:
 
 1. **Public address**: in Settings, type the address other devices use, such as `https://192.168.1.20:8787`. It goes into every invite link.
 2. **Games**: put them in the platform and format folders the launcher uses (`pc/native/<game>`, `ps2/iso/<game>`), or upload them on the Imports screen, which unpacks zip, 7z and RAR archives. Settings, Imports and downloads can also name a folder for released games, one for tools, and the folder where qBittorrent puts finished downloads: games the Depot recognises there go into the library by themselves.
+   To bring in a whole disk or share, mount the folder that holds your shares once (see `/shares` in `compose.yaml`), then add folders of it on the Import from a disk screen. The Depot looks through each one by itself, moves every game it knows for certain to the right folder, and keeps doing so for what is added later. What it is not sure of waits as a short list of questions. Console backups, memory card folders, keys, saves, films and unfinished files are left alone. Every move is in a history and can be undone.
 3. **Backups**: mount another disk in `compose.yaml`, then choose the folder in Settings.
 4. **People**: add each person and send them their key link.
 5. **Services**, all optional: metadata, artwork, achievements, mods, prices, downloads and Discord.

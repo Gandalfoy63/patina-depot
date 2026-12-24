@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"count!: i64\" FROM (\n               SELECT g.family_id\n               FROM games g LEFT JOIN game_metadata m ON m.family_id = g.family_id\n               WHERE g.kind = 'game' AND g.is_missing = 0\n               GROUP BY g.family_id\n               HAVING m.family_id IS NULL\n                   OR m.next_try_at <= ?1\n                   OR (m.is_chosen = 0 AND (m.title != MAX(g.title) OR m.platform != MAX(g.platform)\n                                            OR (m.state IN ('unrecognised', 'failed') AND m.services != '' AND m.services != ?2))))",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d99392f867c10f8f0810bab8f985b49d8f48cce6c7de6f014fa75abbcb2a8b03"
+}

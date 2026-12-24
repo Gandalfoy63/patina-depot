@@ -1,0 +1,43 @@
+[
+ {
+  "id": 974,
+  "name": "Resident Evil 4",
+  "summary": "Leon S. Kennedy is sent to rescue the president's daughter.",
+  "first_release_date": 1105401600,
+  "game_type": 0,
+  "genres": [{ "id": 5, "name": "Shooter" }, { "id": 31, "name": "Adventure" }],
+  "involved_companies": [
+   { "id": 1, "company": { "id": 37, "name": "Capcom" }, "developer": false, "publisher": true },
+   { "id": 2, "company": { "id": 38, "name": "Capcom Production Studio 4" }, "developer": true, "publisher": false }
+  ],
+  "aggregated_rating": 95.6,
+  "age_ratings": [
+   { "id": 1, "organization": 1, "rating_category": { "id": 6, "rating": "M" } },
+   { "id": 2, "organization": 2, "rating_category": { "id": 12, "rating": "Eighteen" } },
+   { "id": 3, "organization": 3, "rating_category": { "id": 16, "rating": "D" } }
+  ],
+  "release_dates": [{ "id": 1, "platform": 21, "y": 2005 }, { "id": 2, "platform": 6, "y": 2007 }],
+  "external_games": [
+   { "id": 1, "uid": "0045496", "external_game_source": 20 },
+   { "id": 2, "uid": "254700", "external_game_source": 1 }
+  ],
+  "cover": { "id": 1, "image_id": "co6bo0" },
+  "artworks": [{ "id": 1, "image_id": "../x" }]
+ },
+ {
+  "id": 132181,
+  "name": "Resident Evil 4",
+  "first_release_date": 1679616000,
+  "game_type": 8,
+  "release_dates": [{ "id": 3, "platform": 6, "y": 2023 }],
+  "external_games": [{ "id": 3, "uid": "2050650", "external_game_source": 1 }],
+  "cover": { "id": 2, "image_id": "co6bo1" }
+ },
+ {
+  "id": 200000,
+  "name": "Resident Evil 4",
+  "first_release_date": 1679616000,
+  "game_type": 0,
+  "version_parent": 132181
+ }
+]

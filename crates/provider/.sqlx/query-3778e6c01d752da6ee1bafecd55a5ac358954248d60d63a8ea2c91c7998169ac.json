@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_items SET answer = ?, is_left_by_owner = ?, is_requested = ?, status = 'found', reason = NULL\n         WHERE id = ? AND status NOT IN ('importing', 'imported')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "3778e6c01d752da6ee1bafecd55a5ac358954248d60d63a8ea2c91c7998169ac"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE games SET storage_path = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "1734e3efa429871e5b5b2d3f2ec1fcd1588b50d0c8e9a36e1932e390d9fe626b"
+}

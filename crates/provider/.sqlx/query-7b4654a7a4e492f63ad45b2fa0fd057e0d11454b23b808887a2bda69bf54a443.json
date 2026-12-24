@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT cover, hero, logo FROM game_art WHERE family_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "cover",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_art",
+            "name": "cover"
+          }
+        }
+      },
+      {
+        "name": "hero",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_art",
+            "name": "hero"
+          }
+        }
+      },
+      {
+        "name": "logo",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_art",
+            "name": "logo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "7b4654a7a4e492f63ad45b2fa0fd057e0d11454b23b808887a2bda69bf54a443"
+}

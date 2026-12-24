@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO known_mounts (path, depth) VALUES (?, ?)\n         ON CONFLICT (path) DO UPDATE SET depth = excluded.depth",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "105dda0bf831820ad1531c9b5d4fdf5c36269e8dac581274672bb49dfcf181dc"
+}

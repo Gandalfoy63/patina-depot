@@ -1,6 +1,8 @@
 import type { AcquisitionStatus } from "@patina/bindings/AcquisitionStatus";
+import type { AddDisk } from "@patina/bindings/AddDisk";
 import type { AddMagnet } from "@patina/bindings/AddMagnet";
 import type { AdminGame } from "@patina/bindings/AdminGame";
+import type { AdminGameMetadata } from "@patina/bindings/AdminGameMetadata";
 import type { AdminRequest } from "@patina/bindings/AdminRequest";
 import type { AdminSession } from "@patina/bindings/AdminSession";
 import type { AdminSystemFile } from "@patina/bindings/AdminSystemFile";
@@ -20,7 +22,17 @@ import type { DiagnosticsText } from "@patina/bindings/DiagnosticsText";
 import type { DiscordAdmin } from "@patina/bindings/DiscordAdmin";
 import type { DiscordBotSettings } from "@patina/bindings/DiscordBotSettings";
 import type { DiscordBotStatus } from "@patina/bindings/DiscordBotStatus";
+import type { DiskAnswer } from "@patina/bindings/DiskAnswer";
+import type { DiskAnswers } from "@patina/bindings/DiskAnswers";
+import type { DiskAnswersResult } from "@patina/bindings/DiskAnswersResult";
+import type { DiskChanges } from "@patina/bindings/DiskChanges";
+import type { DiskImport } from "@patina/bindings/DiskImport";
+import type { DiskItemAnswer } from "@patina/bindings/DiskItemAnswer";
+import type { DiskItems } from "@patina/bindings/DiskItems";
+import type { DiskMoves } from "@patina/bindings/DiskMoves";
 import type { ExecutableCandidate } from "@patina/bindings/ExecutableCandidate";
+import type { FolderListing } from "@patina/bindings/FolderListing";
+import type { ImportDisks } from "@patina/bindings/ImportDisks";
 import type { ImportInbox } from "@patina/bindings/ImportInbox";
 import type { ImportOrigin } from "@patina/bindings/ImportOrigin";
 import type { ImportRequest } from "@patina/bindings/ImportRequest";
@@ -28,6 +40,9 @@ import type { KeyQuota } from "@patina/bindings/KeyQuota";
 import type { LibraryStatus } from "@patina/bindings/LibraryStatus";
 import type { LogLevel } from "@patina/bindings/LogLevel";
 import type { LogLine } from "@patina/bindings/LogLine";
+import type { MetadataMatch } from "@patina/bindings/MetadataMatch";
+import type { MetadataScan } from "@patina/bindings/MetadataScan";
+import type { MetadataStatus } from "@patina/bindings/MetadataStatus";
 import type { NewChallenge } from "@patina/bindings/NewChallenge";
 import type { OwnerStatus } from "@patina/bindings/OwnerStatus";
 import type { PresenceGame } from "@patina/bindings/PresenceGame";
@@ -44,6 +59,7 @@ import type { SetupChecklist } from "@patina/bindings/SetupChecklist";
 import type { SetupReport } from "@patina/bindings/SetupReport";
 import type { StorageReport } from "@patina/bindings/StorageReport";
 import type { TestServiceRequest } from "@patina/bindings/TestServiceRequest";
+import type { UpdateGameMetadata } from "@patina/bindings/UpdateGameMetadata";
 import type { UpdateGameRequest } from "@patina/bindings/UpdateGameRequest";
 import type { UpdateKeyRequest } from "@patina/bindings/UpdateKeyRequest";
 import type { UpdateSettingsRequest } from "@patina/bindings/UpdateSettingsRequest";
@@ -56,6 +72,8 @@ const BASE = "/api/v1/admin";
 const REQUEST_TIMEOUT_MS = 15_000;
 /** Service tests and diagnostics ask outside services, which have their own shorter limits. */
 const CHECK_TIMEOUT_MS = 60_000;
+/** A share that is asleep takes a while to wake up. */
+const SHARE_TIMEOUT_MS = 40_000;
 /** While the Depot restarts, a question it cannot answer must end soon. */
 const POLL_TIMEOUT_MS = 3_000;
 const CSRF_HEADER = "X-CSRF-Token";
@@ -207,6 +225,10 @@ export function gameArtUrl(game: AdminGame, kind: "cover" | "hero" | "logo"): st
   return `${BASE}/games/${encodeURIComponent(game.id)}/art/${kind}?v=${game.art.changed_at}`;
 }
 
+function diskPath(name: string): string {
+  return `/disks/${encodeURIComponent(name)}`;
+}
+
 export const api = {
   session: () => request<AdminSession>("GET", "/session"),
   signIn: (username: string, password: string) =>
@@ -329,4 +351,79 @@ export const api = {
     ),
   deleteImport: (name: string) =>
     request<void>("DELETE", `/imports/files/${encodeURIComponent(name)}`),
+  disks: () => request<ImportDisks>("GET", "/disks"),
+  /** Relative to the shares tree; empty for its top. */
+  folders: (path: string) =>
+    request<FolderListing>(
+      "GET",
+      `/folders?${new URLSearchParams({ path })}`,
+      undefined,
+      SHARE_TIMEOUT_MS,
+    ),
+  addDisk: (path: string, name: string | null) =>
+    request<void>("POST", "/disks", { path, name } satisfies AddDisk, SHARE_TIMEOUT_MS),
+  /** Forgets the disk. No file is touched. */
+  removeDisk: (name: string) => request<void>("DELETE", diskPath(name)),
+  updateDisk: (name: string, changes: Partial<DiskChanges>) =>
+    request<void>("PATCH", diskPath(name), {
+      mode: null,
+      is_automatic: null,
+      skipped_folders: null,
+      ...changes,
+    } satisfies DiskChanges),
+  scanDisk: (name: string) => request<void>("POST", `${diskPath(name)}/scan`),
+  stopDisk: (name: string) => request<void>("POST", `${diskPath(name)}/stop`),
+  diskItems: (name: string, status: string, search: string, cursor: number | null) => {
+    const query = new URLSearchParams();
+    if (status) query.set("status", status);
+    if (search) query.set("search", search);
+    if (cursor !== null) query.set("cursor", String(cursor));
+    return request<DiskItems>("GET", `${diskPath(name)}/items?${query}`);
+  },
+  answerDiskItem: (name: string, itemId: number, answer: DiskAnswer) =>
+    request<void>("PATCH", `${diskPath(name)}/items/${itemId}`, answer),
+  /** Up to 500 at once. A refused one does not stop the others. */
+  answerDiskItems: (name: string, answers: DiskItemAnswer[]) =>
+    request<DiskAnswersResult>(
+      "POST",
+      `${diskPath(name)}/answers`,
+      { answers } satisfies DiskAnswers,
+      SHARE_TIMEOUT_MS,
+    ),
+  /** Every disk's when `disk` is empty, the latest first. */
+  diskHistory: (disk: string, search: string, cursor: number | null) => {
+    const query = new URLSearchParams();
+    if (disk) query.set("disk", disk);
+    if (search) query.set("search", search);
+    if (cursor !== null) query.set("cursor", String(cursor));
+    return request<DiskMoves>("GET", `/disk-history?${query}`);
+  },
+  undoDiskMove: (moveId: number) => request<void>("POST", `/disk-history/${moveId}/undo`),
+  /** No ids: everything that is ready. */
+  importDisk: (name: string, ids: number[]) =>
+    request<void>("POST", `${diskPath(name)}/import`, { ids } satisfies DiskImport),
+  metadata: () => request<MetadataStatus>("GET", "/metadata"),
+  /** Only what is missing, or every game again. */
+  scanMetadata: (isWhole: boolean) =>
+    request<void>("POST", "/metadata/scan", { is_whole: isWhole } satisfies MetadataScan),
+  gameMetadata: (gameId: string) =>
+    request<AdminGameMetadata>("GET", `/games/${encodeURIComponent(gameId)}/metadata`),
+  /** Games with a name like `title`, asked of the services now. */
+  findMetadata: async (gameId: string, title: string): Promise<MetadataMatch[]> => {
+    const query = new URLSearchParams({ search: title });
+    const answer = await request<AdminGameMetadata>(
+      "GET",
+      `/games/${encodeURIComponent(gameId)}/metadata?${query}`,
+      undefined,
+      CHECK_TIMEOUT_MS,
+    );
+    return answer.matches;
+  },
+  updateGameMetadata: (gameId: string, change: Partial<UpdateGameMetadata>) =>
+    request<AdminGameMetadata>(
+      "PUT",
+      `/games/${encodeURIComponent(gameId)}/metadata`,
+      { choice: null, own: null, ...change } satisfies UpdateGameMetadata,
+      CHECK_TIMEOUT_MS,
+    ),
 };

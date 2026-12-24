@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT name AS \"name!\", path, mode, is_automatic AS \"is_automatic: bool\", skipped_folders,\n                  scanned_at, next_scan_at, is_scan_requested AS \"is_scan_requested: bool\",\n                  stopped_until, failure\n           FROM import_disks ORDER BY name",
+  "describe": {
+    "columns": [
+      {
+        "name": "name!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_disks",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "path",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_disks",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "mode",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_disks",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "name": "is_automatic: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "import_disks",
+            "name": "is_automatic"
+          }
+        }
+      },
+      {
+        "name": "skipped_folders",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_disks",
+            "name": "skipped_folders"
+          }
+        }
+      },
+      {
+        "name": "scanned_at",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "import_disks",
+            "name": "scanned_at"
+          }
+        }
+      },
+      {
+        "name": "next_scan_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "import_disks",
+            "name": "next_scan_at"
+          }
+        }
+      },
+      {
+        "name": "is_scan_requested: bool",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "import_disks",
+            "name": "is_scan_requested"
+          }
+        }
+      },
+      {
+        "name": "stopped_until",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "import_disks",
+            "name": "stopped_until"
+          }
+        }
+      },
+      {
+        "name": "failure",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_disks",
+            "name": "failure"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "66d24f841753b8e7d779a168a88d8324fb542039eea4ed70d6ab1e86bb184067"
+}

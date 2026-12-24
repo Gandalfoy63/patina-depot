@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM disk_items WHERE disk = ? AND status NOT IN ('importing', 'imported')\n               AND (path = ? OR substr(path, 1, length(?)) = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "972ecad03ec662952cbfc9e074fbe7dfdfbf863a0f6c99b4540d50559d4c8cd8"
+}

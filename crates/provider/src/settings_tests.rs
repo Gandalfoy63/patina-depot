@@ -1438,3 +1438,42 @@ async fn a_broken_environment_is_named_whole() {
         assert!(error.contains(variable), "{error}");
     }
 }
+
+#[tokio::test]
+async fn games_in_the_old_folder_stay_when_imports_go_elsewhere() {
+    let environment = [
+        (config::STORAGE_PATHS, "/games"),
+        (config::IMPORT_DIR, "/import"),
+    ];
+    let (depot, session) = depot(&environment, None).await;
+    let new = tempfile::tempdir().unwrap();
+    let change = |folder: &str| {
+        let folder = new.path().join(folder).display().to_string();
+        json!({ "changes": [{ "name": "released_dir", "value": folder }] })
+    };
+    let saved = |view: SettingsView| {
+        let mut fields = view.settings.into_iter();
+        fields
+            .find(|field| field.name == "storage_paths")
+            .unwrap()
+            .value
+    };
+    // Nothing is in it: nothing to keep.
+    let request = admin_request(Method::PUT, VALUES, &session, Some(&change("one")));
+    let view = body::<SettingsView>(depot.send(request).await).await;
+    assert_eq!(saved(view).as_deref(), Some("/games"));
+
+    let old = new.path().join("one").display().to_string();
+    sqlx::query!(
+        "INSERT INTO games (id, title, platform, format, storage_path, folder, source_key, status,
+             match_kind, added_at, updated_at)
+         VALUES ('a', 'Patina Quest', 'pc', 'native', ?, 'pc/native/a', 'a', 'ready', 'manual', 1, 1)",
+        old
+    )
+    .execute(&depot.state.pool)
+    .await
+    .unwrap();
+    let request = admin_request(Method::PUT, VALUES, &session, Some(&change("two")));
+    let view = body::<SettingsView>(depot.send(request).await).await;
+    assert_eq!(saved(view), Some(format!("/games\n{old}")));
+}

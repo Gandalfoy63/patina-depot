@@ -39,6 +39,15 @@ services:
       - ${PATINA_DEPOT_GAMES:?set PATINA_DEPOT_GAMES to the folder holding your games}:/games:ro
       # Uploads and imported games: the only folder the Depot writes games to.
       - depot-import:/import
+      # Your shares, mounted once: folders to import from, and the library's own
+      # folders, are then chosen in the page. User 10001 needs write access.
+      # Put the folder that holds your mounts as the source; rslave lets shares
+      # that are mounted later, or on demand, show up without a restart.
+      # - type: bind
+      #   source: /smb
+      #   target: /shares
+      #   bind:
+      #     propagation: rslave
       # For backups, mount another disk that user 10001 can write to, then
       # choose /backups in Settings.
       # - /mnt/nas/depot-backups:/backups

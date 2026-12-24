@@ -45,20 +45,29 @@ impl Depot {
         storage_paths: Vec<std::path::PathBuf>,
         discord: Option<crate::config::DiscordConfig>,
     ) -> Self {
+        Self::with_config(mode, |config| {
+            config.storage_paths = storage_paths;
+            config.discord = discord;
+        })
+        .await
+    }
+
+    pub async fn with_config(mode: AccessMode, change: impl FnOnce(&mut Config)) -> Self {
         let pool = db::test_pool().await;
         let data = tempfile::tempdir().unwrap();
-        let config = Config {
+        let mut config = Config {
             bind_addr: "127.0.0.1:8787".parse().unwrap(),
             log_filter: "info".to_owned(),
             data_dir: data.path().to_path_buf(),
-            storage_paths,
+            storage_paths: Vec::new(),
             public_url: Some("https://depot.test:8787".to_owned()),
             tls: TlsSource::SelfSigned,
             admin_dir: None,
             backup: None,
             import: None,
+            shares_dir: None,
             acquisition: None,
-            discord,
+            discord: None,
             discord_bot_token: None,
             shared_upload_bytes: None,
             screenscraper: None,
@@ -66,6 +75,7 @@ impl Depot {
             itad: None,
             sources: crate::config::SourcesConfig::default(),
         };
+        change(&mut config);
         Self {
             state: AppState::new(pool, config, mode, Some(FINGERPRINT.to_owned())),
             peer: LAN_PEER.parse().unwrap(),

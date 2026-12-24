@@ -50,6 +50,7 @@ import {
   isGroupEdited,
   useDrafts,
 } from "./drafts";
+import { leftFolder, STORAGE_PATHS, withStorageFolder } from "./FolderChoice";
 import { Row, Rows } from "./Row";
 import { HowTo, ServiceBody, ServiceList, ServiceState } from "./ServiceSettings";
 import { SettingRow } from "./SettingRow";
@@ -521,10 +522,19 @@ function ShowChecklist() {
   );
 }
 
+/** The folder, when the library still has games in it. */
+async function gamesLeftIn(folder: string | null): Promise<string | null> {
+  if (folder === null) return null;
+  const { paths } = await api.storage();
+  return paths.some(({ health, game_count }) => health.path === folder && game_count > 0)
+    ? folder
+    : null;
+}
+
 function useSave({ id, view, depot }: SectionProps, formRef: RefObject<HTMLFormElement | null>) {
   const client = useQueryClient();
   const settingsChanged = useSettingsChanged();
-  const { drafts, forget, forgetSent, setProblems } = useDrafts();
+  const { drafts, setDraft, forget, forgetSent, setProblems } = useDrafts();
   const fields = view.settings.filter((field) => field.group === id);
   const changes = changesOf(fields, drafts);
   const depotField = DEPOT_FIELDS[id];
@@ -535,7 +545,14 @@ function useSave({ id, view, depot }: SectionProps, formRef: RefObject<HTMLFormE
       setProblems([]);
       // The server's list first: public mode can need the proxy saved with it.
       if (changes.length > 0) {
-        client.setQueryData(keys.settingValues, await api.updateSettingValues(changes));
+        const left = id === "imports" ? await gamesLeftIn(leftFolder(view, drafts)) : null;
+        const sent = left
+          ? [...changes, { name: STORAGE_PATHS, value: withStorageFolder(view, left) }]
+          : changes;
+        client.setQueryData(keys.settingValues, await api.updateSettingValues(sent));
+        // Storage folders being edited in the other section must keep it too.
+        const typed = drafts[STORAGE_PATHS];
+        if (left && typeof typed === "string") setDraft(STORAGE_PATHS, `${typed}\n${left}`);
         // These drafts are the ones of the moment it was sent.
         forgetSent(
           fields.map((field) => field.name),

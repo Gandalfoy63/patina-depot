@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT depth FROM known_mounts WHERE path = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "depth",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "known_mounts",
+            "name": "depth"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f89667418a78ce2569e9383e9e64642f25964308648e4a229c3c254250d1c1b0"
+}

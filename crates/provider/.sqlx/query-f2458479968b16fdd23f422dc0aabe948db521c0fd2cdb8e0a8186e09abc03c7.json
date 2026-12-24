@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_items SET status = ?, reason = ?, goes_with = ?, destination = ?, same_as = ?\n         WHERE id = ? AND status = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "f2458479968b16fdd23f422dc0aabe948db521c0fd2cdb8e0a8186e09abc03c7"
+}

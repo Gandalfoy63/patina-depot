@@ -161,7 +161,6 @@ pub async fn run(state: AppState) {
         for origin in [ImportOrigin::Inbox, ImportOrigin::Finished] {
             pass(&state, &config, origin).await;
         }
-        crate::art::fill_missing(&state).await;
         tokio::select! {
             () = tokio::time::sleep(INTERVAL) => {}
             () = state.intake.wake.notified() => {}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_items SET is_requested = 1, reason = NULL,\n             status = CASE status WHEN 'failed' THEN 'found' ELSE status END\n         WHERE disk = ? AND (status = 'ready' OR (status = 'failed' AND ? IS NOT NULL))\n           AND (? IS NULL OR id = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "4b2103a16376a6947b89ee38f82631b253fd44de4ef66c1b59d986275d46b69b"
+}

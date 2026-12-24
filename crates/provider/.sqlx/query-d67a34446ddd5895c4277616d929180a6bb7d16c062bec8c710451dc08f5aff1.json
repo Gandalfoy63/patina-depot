@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_items SET is_requested = 0 WHERE disk = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "d67a34446ddd5895c4277616d929180a6bb7d16c062bec8c710451dc08f5aff1"
+}

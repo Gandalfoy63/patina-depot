@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM import_disks WHERE name = ? AND NOT EXISTS (\n             SELECT 1 FROM disk_moves\n             WHERE disk = import_disks.name AND state IN ('staging', 'placing', 'clearing', 'undoing'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "8654dec525f5e3fb1f1b6c0147ca032735ad91ec6ad1be1d302bf5c7e7cac4e8"
+}

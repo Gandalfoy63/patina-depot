@@ -8,6 +8,7 @@ import { ChatReports } from "./screens/ChatReports";
 import { Dashboard } from "./screens/Dashboard";
 import { Diagnostics } from "./screens/Diagnostics";
 import { DiscordAccess } from "./screens/DiscordAccess";
+import { Disks } from "./screens/disks/Disks";
 import { Games } from "./screens/Games";
 import { Imports } from "./screens/Imports";
 import { Requests } from "./screens/Requests";
@@ -56,6 +57,7 @@ function Gate() {
         <Route index element={<Dashboard />} />
         <Route path="games" element={<Games />} />
         <Route path="imports" element={<Imports />} />
+        <Route path="disks" element={<Disks />} />
         <Route path="users" element={<Users />} />
         <Route path="requests" element={<Requests />} />
         <Route path="setup-reports" element={<SetupReports />} />

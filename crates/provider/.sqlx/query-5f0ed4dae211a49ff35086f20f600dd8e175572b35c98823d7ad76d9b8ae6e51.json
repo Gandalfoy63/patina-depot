@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT status, COUNT(*) AS \"count!: i64\", COALESCE(SUM(size_bytes), 0) AS \"bytes!: i64\"\n           FROM disk_items WHERE disk = ? GROUP BY status",
+  "describe": {
+    "columns": [
+      {
+        "name": "status",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disk_items",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "count!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "bytes!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5f0ed4dae211a49ff35086f20f600dd8e175572b35c98823d7ad76d9b8ae6e51"
+}

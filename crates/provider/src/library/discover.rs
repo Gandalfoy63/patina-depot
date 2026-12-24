@@ -199,6 +199,14 @@ fn manifest_games(root: &Path, discovery: &mut Discovery) -> Vec<PathBuf> {
         let Some(folder) = relative(root, &game_dir) else {
             continue;
         };
+        // A hidden folder is a game that is still being copied.
+        if folder
+            .rsplit('/')
+            .next()
+            .is_some_and(|name| name.starts_with('.'))
+        {
+            continue;
+        }
         claimed.push(game_dir.clone());
         let files = folder_files(&game_dir, &mut discovery.failures);
         discovery.games.push(FoundGame {

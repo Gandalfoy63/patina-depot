@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR REPLACE INTO disk_lookups (platform, title, services, matches, looked_up_at)\n         VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "29120294f3c13944f8a1027c199fba1b6c6ff1d34b316f2aaab4ae6f5f5b432f"
+}

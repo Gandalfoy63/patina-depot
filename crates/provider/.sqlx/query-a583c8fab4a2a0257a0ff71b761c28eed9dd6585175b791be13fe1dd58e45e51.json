@@ -1,0 +1,182 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT title, platform, state, is_chosen AS \"is_chosen: bool\", chosen_service, chosen_id, chosen_title,\n                  revision, found, matches, own, attempts, looked_up_at, next_try_at\n           FROM game_metadata WHERE family_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "title",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "platform",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "is_chosen: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "is_chosen"
+          }
+        }
+      },
+      {
+        "name": "chosen_service",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "chosen_service"
+          }
+        }
+      },
+      {
+        "name": "chosen_id",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "chosen_id"
+          }
+        }
+      },
+      {
+        "name": "chosen_title",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "chosen_title"
+          }
+        }
+      },
+      {
+        "name": "revision",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "name": "found",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "found"
+          }
+        }
+      },
+      {
+        "name": "matches",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "matches"
+          }
+        }
+      },
+      {
+        "name": "own",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "own"
+          }
+        }
+      },
+      {
+        "name": "attempts",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "name": "looked_up_at",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "looked_up_at"
+          }
+        }
+      },
+      {
+        "name": "next_try_at",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_metadata",
+            "name": "next_try_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "a583c8fab4a2a0257a0ff71b761c28eed9dd6585175b791be13fe1dd58e45e51"
+}

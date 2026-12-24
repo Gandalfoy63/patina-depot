@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE import_disks SET stopped_until = ? WHERE name = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "09dc7fb34ffde38d4cba2eb7571c7f3eb6f1b59a1148d88a7ff5a1d4cd3fda27"
+}

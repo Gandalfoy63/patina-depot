@@ -227,7 +227,11 @@ pub async fn merge(pool: &SqlitePool, root: &Path, games: &[FoundGame]) -> Resul
     let mut new_games = Vec::new();
     // Known folders first, so new ones compare against fresh versions and keys.
     for game in games {
-        let Some(id) = by_key.remove(&game.source_key) else {
+        let known = match by_key.remove(&game.source_key) {
+            Some(id) => Some(id),
+            None => adopt(&mut transaction, &root_text, game).await?,
+        };
+        let Some(id) = known else {
             new_games.push(game);
             continue;
         };
@@ -264,6 +268,56 @@ pub async fn merge(pool: &SqlitePool, root: &Path, games: &[FoundGame]) -> Resul
         .await?;
     }
     transaction.commit().await
+}
+
+/// The same library reached by another path, after its folder was mounted
+/// somewhere else: a missing game with the same place in it and the very same
+/// files keeps its id, its settings and the installs of linked launchers.
+async fn adopt(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    root_text: &str,
+    game: &FoundGame,
+) -> Result<Option<String>, sqlx::Error> {
+    let missing = sqlx::query_scalar!(
+        r#"SELECT id AS "id!" FROM games
+           WHERE is_missing = 1 AND source_key = ? AND storage_path != ? ORDER BY updated_at DESC"#,
+        game.source_key,
+        root_text
+    )
+    .fetch_all(&mut **transaction)
+    .await?;
+    let found: HashSet<(&str, i64)> = game
+        .files
+        .iter()
+        .map(|file| {
+            let size = i64::try_from(file.size_bytes).unwrap_or(i64::MAX);
+            (file.path.as_str(), size)
+        })
+        .collect();
+    for id in missing {
+        let files = sqlx::query!(
+            "SELECT path, size_bytes FROM game_files WHERE game_id = ?",
+            id
+        )
+        .fetch_all(&mut **transaction)
+        .await?;
+        let known: HashSet<(&str, i64)> = files
+            .iter()
+            .map(|file| (file.path.as_str(), file.size_bytes))
+            .collect();
+        if !known.is_empty() && known == found {
+            sqlx::query!(
+                "UPDATE games SET storage_path = ? WHERE id = ?",
+                root_text,
+                id
+            )
+            .execute(&mut **transaction)
+            .await?;
+            tracing::info!(folder = %game.folder, "a game is in the library again under another path");
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
 }
 
 /// What a new build takes from the game it belongs to.
@@ -818,6 +872,43 @@ mod tests {
         assert_eq!(second[0].0, first[0].0);
         assert!(!second[0].1, "the ROM is still there");
         assert!(second[1].1, "the PC game is marked missing");
+    }
+
+    #[tokio::test]
+    async fn a_library_mounted_elsewhere_keeps_its_games() {
+        let pool = test_pool().await;
+        let base = tempfile::tempdir().unwrap();
+        let (old, new) = (base.path().join("nas"), base.path().join("shares/nas"));
+        let manifest = br#"{"schema_version":1,"id":"6f0f3d1e-8f43-4d0a-9c65-0d9a4a3a7c11","title":"Quest","platform":"pc","format":"native","launch":{"executable":"quest.exe"}}"#;
+        write(&old.join("pc/native/Quest/quest.exe"), b"MZ");
+        write(&old.join("pc/native/Quest/.patina/game.json"), manifest);
+        scan_root(&pool, &old).await;
+        let before: (String, String) = sqlx::query_as("SELECT id, status FROM games")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(before.0, "6f0f3d1e-8f43-4d0a-9c65-0d9a4a3a7c11");
+        sqlx::query("UPDATE games SET title = 'My Quest'")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        std::fs::create_dir_all(new.parent().unwrap()).unwrap();
+        std::fs::rename(&old, &new).unwrap();
+        mark_removed_folders(&pool, std::slice::from_ref(&new))
+            .await
+            .unwrap();
+        scan_root(&pool, &new).await;
+        let after: Vec<(String, String, String, bool, String)> =
+            sqlx::query_as("SELECT id, status, title, is_missing, storage_path FROM games")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        let path = new.display().to_string();
+        assert_eq!(
+            after,
+            [(before.0, before.1, "My Quest".to_owned(), false, path)]
+        );
     }
 
     #[tokio::test]

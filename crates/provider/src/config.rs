@@ -29,6 +29,10 @@ pub(crate) const IMPORT_DIR: &str = "PATINA_DEPOT_IMPORT_DIR";
 pub(crate) const RELEASED_DIR: &str = "PATINA_DEPOT_RELEASED_DIR";
 pub(crate) const TOOLS_DIR: &str = "PATINA_DEPOT_TOOLS_DIR";
 pub(crate) const FINISHED_DIR: &str = "PATINA_DEPOT_FINISHED_DIR";
+/// The one tree of shares the owner lets the Depot browse.
+pub(crate) const SHARES_DIR: &str = "PATINA_DEPOT_SHARES_DIR";
+/// Used when nothing is set and the container has it.
+const DEFAULT_SHARES_DIR: &str = "/shares";
 pub(crate) const MAX_IMPORT_GB: &str = "PATINA_DEPOT_MAX_IMPORT_GB";
 pub(crate) const DEFAULT_MAX_IMPORT_GB: u64 = 256;
 pub(crate) const MAX_MAX_IMPORT_GB: u64 = 16 * 1024;
@@ -126,6 +130,9 @@ pub struct Config {
     /// Uploads and imports; off when no folder is set. Its `library`
     /// folder is also in `storage_paths`.
     pub import: Option<ImportConfig>,
+    /// The owner's shares, mounted once as one tree. Folders are chosen in it
+    /// from the page; only the ones added as disks are ever scanned.
+    pub shares_dir: Option<PathBuf>,
     /// Searching and downloading approved requests; off unless a search
     /// source, qBittorrent and the import folder are all set.
     pub acquisition: Option<AcquisitionConfig>,
@@ -432,7 +439,7 @@ fn absolute_path(value: &str) -> Option<PathBuf> {
 
 /// Folders one per line, as the admin page sends them, or separated like
 /// `PATH`, as the environment gives them.
-pub(crate) fn split_folders(value: &str) -> Vec<PathBuf> {
+pub fn split_folders(value: &str) -> Vec<PathBuf> {
     if value.trim().contains('\n') {
         value
             .lines()
@@ -1052,6 +1059,12 @@ impl Config {
             paths
         });
 
+        let shares_value = reader.optional(SHARES_DIR);
+        let shares_dir = match shares_value {
+            None => Some(PathBuf::from(DEFAULT_SHARES_DIR)).filter(|path| path.is_dir()),
+            value => reader.parsed(SHARES_DIR, value, absolute_path),
+        };
+
         let shared_upload_value = reader.optional(SHARED_UPLOAD_GB);
         let shared_upload_gb =
             reader.parsed(SHARED_UPLOAD_GB, shared_upload_value.clone(), |text| {
@@ -1125,6 +1138,7 @@ impl Config {
                     admin_dir,
                     backup,
                     import,
+                    shares_dir,
                     acquisition,
                     discord,
                     discord_bot_token,

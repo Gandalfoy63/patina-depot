@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE import_disks SET is_scan_requested = 1 WHERE EXISTS (\n             SELECT 1 FROM disk_items i\n             WHERE i.disk = import_disks.name AND i.status = 'needs_answer' AND i.answer IS NULL\n               AND i.is_left_by_owner = 0 AND i.matched_by IS NOT NULL AND i.matched_by != ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "230e76bb0939a14267242ba9aaa070e9818aca5a10fdac00d25488b272b9f3f1"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_items SET status = 'importing', reason = NULL\n         WHERE id = ? AND disk = ? AND shape = ? AND status = 'ready' AND is_left_by_owner = 0\n           AND answer IS ?\n           AND EXISTS (SELECT 1 FROM import_disks d\n                       WHERE d.name = disk_items.disk AND d.path = ? AND d.mode = ? AND d.skipped_folders = ?\n                         AND (disk_items.is_requested = 1\n                              OR (d.is_automatic = 1 AND COALESCE(d.stopped_until, 0) <= ?)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "eb82f5fb146b8c6d646a73edc982b422b53e0d177bca4cf69ef3d500d856f54e"
+}

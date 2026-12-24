@@ -256,6 +256,8 @@ pub async fn request_changed(state: &AppState, request_id: i64) {
 
 /// Tells every launcher to sync: games, builds or access changed.
 pub fn library_changed(state: &AppState) {
+    // New and renamed games are described without waiting.
+    state.metadata.wake();
     state
         .live
         .publish(Audience::Everyone, LiveEvent::LibraryChanged);

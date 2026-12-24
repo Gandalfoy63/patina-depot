@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT item_path, state, finished_at FROM disk_moves WHERE disk_path = ? ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "item_path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disk_moves",
+            "name": "item_path"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disk_moves",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "finished_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "disk_moves",
+            "name": "finished_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "5b1dba19f7f8f3929e333e934b165acf27e26860c89a75e0a61071263f344f7e"
+}

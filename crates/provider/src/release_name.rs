@@ -28,6 +28,29 @@ const END_WORDS: &[&str] = &[
     "win64",
     "windows",
 ];
+/// Who made a release, after a dash at its end: `Celeste-GOG`.
+const GROUPS: &[&str] = &[
+    "gog",
+    "flt",
+    "codex",
+    "rune",
+    "tenoke",
+    "plaza",
+    "skidrow",
+    "reloaded",
+    "razor1911",
+    "empress",
+    "hoodlum",
+    "tinyiso",
+    "simplex",
+    "darksiders",
+    "doge",
+    "elamigos",
+    "fitgirl",
+    "dodi",
+    "venom",
+    "suxxors",
+];
 const VIDEO_EXTENSIONS: &[&str] = &["mkv", "mp4", "avi", "m4v", "ts", "wmv", "mov", "m2ts"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +65,18 @@ pub fn is_video(path: &Path) -> bool {
         .is_some_and(|extension| {
             VIDEO_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
         })
+}
+
+/// `Wilds-GOG` is `Wilds`. Only known groups: `Spider-Man` stays.
+fn without_group(word: &str) -> &str {
+    match word.rsplit_once('-') {
+        Some((name, group))
+            if !name.is_empty() && GROUPS.contains(&group.to_ascii_lowercase().as_str()) =>
+        {
+            name
+        }
+        _ => word,
+    }
 }
 
 /// `v1.2`, `v17d4`, `1.19.1.0`. A lone number is part of the title.
@@ -111,7 +146,17 @@ pub fn read(name: &str) -> ReleaseName {
         (title, Some(last)) if plain.ends_with(&format!("-v{last}")) => format!("{title} v{last}"),
         _ => plain,
     };
-    let words: Vec<&str> = plain.split_whitespace().collect();
+    let mut words: Vec<&str> = plain.split_whitespace().collect();
+    if let Some(last) = words.last_mut() {
+        *last = without_group(last);
+        // Any group can follow a version: "Quest.v1.2-SOMEONE".
+        if let Some((number, _)) = last.split_once('-')
+            && number.starts_with(['v', 'V'])
+            && version_of(number).is_some()
+        {
+            *last = number;
+        }
+    }
     let mut kept: Vec<&str> = Vec::new();
     for (index, word) in words.iter().enumerate() {
         // The first word is always the title's: "7.62 High Calibre".
@@ -167,6 +212,14 @@ mod tests {
             ),
             ("It Takes Two [NSP]", "It Takes Two", None),
             ("Portal 2", "Portal 2", None),
+            (
+                "Hollow.Knight.v1.5.78.11833-GOG",
+                "Hollow Knight",
+                Some("1.5.78.11833"),
+            ),
+            ("Patina.Quest.v1.2-SOMEONE", "Patina Quest", Some("1.2")),
+            ("Outer.Wilds-GOG", "Outer Wilds", None),
+            ("Spider-Man", "Spider-Man", None),
             ("Celeste Build 1234", "Celeste", Some("1234")),
             ("Hades.II.MULTi12-GROUP", "Hades II", None),
             ("Hades II MULTi12", "Hades II", None),

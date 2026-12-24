@@ -1,0 +1,35 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"count!: i64\", COALESCE(SUM(i.size_bytes), 0) AS \"bytes!: i64\",\n                  MIN(i.id) AS \"first: i64\"\n           FROM disk_items i JOIN import_disks d ON d.name = i.disk\n           WHERE i.disk = ? AND i.status = 'ready' AND i.destination IS NOT NULL\n             AND (i.is_requested = 1\n                  OR (d.is_automatic = 1 AND COALESCE(d.stopped_until, 0) <= ?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "bytes!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "first: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a9de4bd0d9136025784dc6066264948750668289740325964be166d76bfce2c6"
+}

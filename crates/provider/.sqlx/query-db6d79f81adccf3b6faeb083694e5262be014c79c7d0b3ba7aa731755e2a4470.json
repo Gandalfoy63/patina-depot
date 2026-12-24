@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE import_disks SET next_scan_at = min(COALESCE(next_scan_at, ?), ?) WHERE name = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "db6d79f81adccf3b6faeb083694e5262be014c79c7d0b3ba7aa731755e2a4470"
+}

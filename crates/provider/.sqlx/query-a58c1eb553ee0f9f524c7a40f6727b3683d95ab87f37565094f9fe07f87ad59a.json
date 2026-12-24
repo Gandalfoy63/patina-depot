@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE disk_items SET read_shape = NULL, shape = '', status = 'left_alone',\n             reason = 'not_finished', destination = NULL WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "a58c1eb553ee0f9f524c7a40f6727b3683d95ab87f37565094f9fe07f87ad59a"
+}

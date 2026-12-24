@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE game_metadata SET next_try_at = ?1, attempts = 0\n         WHERE NOT (is_chosen = 1 AND chosen_service IS NULL)\n           AND (?2 OR state != 'recognised'\n                OR NOT EXISTS (SELECT 1 FROM game_art a\n                               WHERE a.family_id = game_metadata.family_id AND a.cover IS NOT NULL))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "b2f9c1b6114c7782fbf378290c979751cccc6560417c501690a080c39c889d09"
+}

@@ -11,12 +11,15 @@ import {
   TriangleAlert,
   Users as UsersIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useI18n } from "../i18n/I18n";
 import { api } from "../lib/api";
 import { formatBytes, formatDate } from "../lib/format";
 import { keys, useErrorMessage } from "../lib/queries";
+import { useDiskSentence } from "./disks/DiskCard";
+import { useDisks } from "./disks/disk";
+import { useMetadata } from "./GameMetadata";
 import { SetupChecklist } from "./SetupChecklist";
 
 const SCANNING_REFRESH_MS = 2_000;
@@ -33,6 +36,8 @@ export function Dashboard() {
     refetchInterval: (query) =>
       query.state.data?.library.is_scanning ? SCANNING_REFRESH_MS : ALERT_REFRESH_MS,
   });
+  const disks = useDisks();
+  const metadata = useMetadata();
   const scan = useMutation({
     mutationFn: api.scan,
     onSuccess: () => void client.invalidateQueries({ queryKey: keys.dashboard }),
@@ -55,7 +60,7 @@ export function Dashboard() {
     return (
       <>
         {header}
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid gap-4 sm:grid-cols-3">
           {[0, 1, 2].map((index) => (
             <Skeleton key={index} className="h-24" />
           ))}
@@ -79,7 +84,21 @@ export function Dashboard() {
 
   const { users, popular, pending, library, game_count, library_bytes, alerts, backup } =
     dashboard.data;
+  const unrecognised = metadata.data?.unrecognised ?? 0;
+  const waiting = (disks.data?.disks ?? []).flatMap(({ name, counts }) => [
+    {
+      count: counts.to_answer,
+      label: t("pending-disk-questions", { name, count: counts.to_answer }),
+      to: "/disks#disk-questions",
+    },
+    {
+      count: counts.failed,
+      label: t("pending-disk-failures", { name, count: counts.failed }),
+      to: "/disks#disk-failures",
+    },
+  ]);
   const todo = [
+    ...waiting,
     {
       count: pending.requests_to_approve,
       label: t("pending-requests", { count: pending.requests_to_approve }),
@@ -100,6 +119,11 @@ export function Dashboard() {
       label: t("pending-setup-reports", { count: pending.setup_reports }),
       to: "/setup-reports",
     },
+    {
+      count: unrecognised,
+      label: t("pending-unrecognised", { count: unrecognised }),
+      to: "/games?status=unrecognised",
+    },
   ].filter((item) => item.count > 0);
 
   return (
@@ -111,7 +135,7 @@ export function Dashboard() {
         </p>
       )}
       <SetupChecklist />
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Stat label={t("stat-games")} value={game_count.toLocaleString(locale)} />
         <Stat label={t("stat-library-size")} value={formatBytes(library_bytes, locale)} />
         <Stat
@@ -149,6 +173,8 @@ export function Dashboard() {
           </ul>
         )}
       </Panel>
+
+      <DiskNews />
 
       <Panel title={t("panel-storage")}>
         {library.storage.length === 0 ? (
@@ -216,7 +242,7 @@ export function Dashboard() {
         )}
       </Panel>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Panel title={t("panel-activity")}>
           {users.length === 0 ? (
             <EmptyState
@@ -275,6 +301,37 @@ export function Dashboard() {
   );
 }
 
+/** What each import disk is doing, and what it brought. */
+function DiskNews() {
+  const { t } = useI18n();
+  const sentence = useDiskSentence();
+  const disks = useDisks();
+  if (!disks.data || disks.data.disks.length === 0) return null;
+  return (
+    <Panel title={t("nav-disks")}>
+      <ul className="flex flex-col gap-3">
+        {disks.data.disks.map((disk) => (
+          <li key={disk.name} className="flex items-start gap-3">
+            <HardDrive size={18} className="mt-0.5 shrink-0 text-fg-muted" aria-hidden />
+            <div className="flex min-w-0 flex-col">
+              <Link
+                to="/disks"
+                className="self-start break-all rounded-sm font-semibold text-accent hover:underline"
+              >
+                {disk.name}
+              </Link>
+              <span className="break-words">{sentence(disk)}</span>
+              <span className="text-fg-muted tabular-nums">
+                {t("disk-count-imported", { count: disk.counts.imported })}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
     <div className="flex flex-col gap-1 rounded-lg border border-border bg-surface p-4">
@@ -297,13 +354,23 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-function alertText(alert: HealthAlert, t: ReturnType<typeof useI18n>["t"]): string {
+/** `diskNames`: an import that failed is about a whole disk when it has the name of one. */
+function alertText(
+  alert: HealthAlert,
+  diskNames: readonly string[],
+  t: ReturnType<typeof useI18n>["t"],
+): string {
+  if (alert.kind === "import_failed" && diskNames.includes(alert.subject)) {
+    return t("alert-disk-import_failed", { subject: alert.subject });
+  }
   return t(`alert-${alert.kind}`, { subject: alert.subject });
 }
 
 /** Open alerts, and browser notifications for new ones while the page is open. */
 function Alerts({ alerts }: { alerts: HealthAlert[] }) {
   const { t } = useI18n();
+  const disks = useDisks();
+  const diskNames = useMemo(() => disks.data?.disks.map(({ name }) => name) ?? [], [disks.data]);
   const canNotify = typeof Notification !== "undefined";
   const [permission, setPermission] = useState(canNotify ? Notification.permission : "denied");
   const seen = useRef<Set<number> | null>(null);
@@ -317,9 +384,10 @@ function Alerts({ alerts }: { alerts: HealthAlert[] }) {
     for (const alert of alerts) {
       if (seen.current.has(alert.id)) continue;
       seen.current.add(alert.id);
-      if (permission === "granted") new Notification(t("app-title"), { body: alertText(alert, t) });
+      if (permission === "granted")
+        new Notification(t("app-title"), { body: alertText(alert, diskNames, t) });
     }
-  }, [alerts, permission, t]);
+  }, [alerts, diskNames, permission, t]);
 
   return (
     <section
@@ -350,7 +418,7 @@ function Alerts({ alerts }: { alerts: HealthAlert[] }) {
         {(alert) => (
           <li className="flex items-start gap-2">
             <CircleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
-            <span className="break-all">{alertText(alert, t)}</span>
+            <span className="break-all">{alertText(alert, diskNames, t)}</span>
           </li>
         )}
       </MotionList>

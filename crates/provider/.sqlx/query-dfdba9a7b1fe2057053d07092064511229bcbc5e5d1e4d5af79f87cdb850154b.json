@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.title_id AS \"title_id!\", m.title, m.destination, m.version FROM disk_moves m\n           WHERE m.title_id IS NOT NULL AND m.state IN ('clearing', 'done')",
+  "describe": {
+    "columns": [
+      {
+        "name": "title_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disk_moves",
+            "name": "title_id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disk_moves",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "destination",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disk_moves",
+            "name": "destination"
+          }
+        }
+      },
+      {
+        "name": "version",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disk_moves",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "dfdba9a7b1fe2057053d07092064511229bcbc5e5d1e4d5af79f87cdb850154b"
+}

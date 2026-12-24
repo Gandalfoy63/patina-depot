@@ -671,7 +671,7 @@ setup-step-public_address = Régler l'adresse publique
 setup-step-public_address-help = L'adresse que les autres appareils utilisent. Elle est dans chaque lien que vous envoyez.
 setup-step-games = Ajouter vos jeux
 setup-step-games-help = Choisissez le dossier qui les contient. Avec Docker, montez-le dans compose.yaml et utilisez le chemin à l'intérieur du conteneur.
-setup-step-games-layout = Votre dossier est choisi. Sur le serveur, rangez-y les jeux par plateforme et format, comme pc/native/Mon jeu ou ps2/iso/Mon jeu, puis appuyez sur Analyser la bibliothèque en haut de cette page.
+setup-step-games-layout = Votre dossier est choisi. Sur le serveur, rangez-y les jeux par plateforme et format, comme pc/native/Mon jeu ou ps2/iso/Mon jeu, puis appuyez sur Analyser la bibliothèque en haut de cette page. Les jeux d'un autre disque ou partage entrent tout seuls : ajoutez leur dossier dans Import d'un disque.
 setup-step-backups = Activer les sauvegardes
 setup-step-backups-help = Choisissez un dossier sur un autre disque pour les copies de la base.
 setup-step-people = Inviter quelqu'un
@@ -729,3 +729,400 @@ releases-sort-best = Meilleur choix
 releases-sort-seeders = Plus de sources
 releases-sort-newest = Plus récentes
 releases-sort-smallest = Plus légères
+
+# Navigation on a phone
+action-open-menu = Ouvrir le menu
+action-close-menu = Fermer le menu
+
+# Import from a disk
+nav-disks = Import d'un disque
+disks-description = Ajoutez un dossier plein de jeux. Le Depot le parcourt, range chaque jeu qu'il connaît à sa place dans la bibliothèque et trouve ses images et sa description, tout seul. Il continue avec ce que vous ajoutez plus tard.
+disks-error = Impossible de charger les disques
+disks-empty = Aucun disque
+disks-empty-help = Choisissez un dossier de vos partages. L'importation démarre toute seule.
+disks-promises = Comment ça marche
+disks-promise-automatic = Les jeux reconnus avec certitude sont déplacés tout seuls. Seuls les autres attendent votre réponse.
+disks-promise-checked = Un jeu ne quitte le disque qu'une fois sa copie dans la bibliothèque vérifiée. Annuler le remet à sa place.
+disks-promise-saves = Les sauvegardes, les cartes mémoire et les copies de consoles ne sont jamais touchées.
+disks-promise-pause = Mettez un disque en pause quand vous voulez. Ce qui est déjà importé reste dans la bibliothèque.
+action-add-disk = Ajouter un dossier
+action-notify-disk = M'avertir quand c'est fini
+
+# Import from a disk: first start
+disk-start-title = Montrez vos partages au Depot, une seule fois
+disk-start-why = Le Depot tourne dans un conteneur et ne voit que ce que vous lui donnez. Ajoutez une fois à compose.yaml le dossier qui contient tous vos partages. Ensuite, chaque dossier se choisit dans cette page.
+disk-start-folder = Dossier du serveur qui contient vos partages
+disk-start-folder-help = Le Depot ne lit que les dossiers que vous ajoutez ensuite. Le reste n'est jamais ouvert : cette page montre des noms de dossiers, aucun nom de fichier.
+disk-start-volume = Ajoutez ceci sous volumes dans compose.yaml
+disk-start-volume-help = Avec rslave, les partages montés plus tard ou à la demande apparaissent aussi.
+disk-start-apply = Appliquez-le
+disk-start-apply-help = Lancez ceci dans le dossier de compose.yaml, puis rechargez cette page.
+disk-start-rights = Pour déplacer des jeux, l'utilisateur dont l'ID est 10001 doit pouvoir écrire dans les dossiers. Avec un accès en lecture seule, les jeux sont copiés.
+disk-start-imports-off = Il faut d'abord un dossier où ranger les jeux importés.
+
+# Choosing a folder
+folders-top = Partages
+folders-place = Où vous êtes
+folders-search = Chercher dans ce dossier
+folders-loading = Ouverture du dossier. Un partage en veille peut prendre un moment.
+folders-count = { $count ->
+    [one] { $count } dossier.
+   *[other] { $count } dossiers.
+}
+folders-count-matching = { $count ->
+    [one] { $count } dossier correspond.
+   *[other] { $count } dossiers correspondent.
+}
+folders-free = { $size } libres.
+folders-error = Impossible d'ouvrir ce dossier
+folders-empty = Aucun dossier ici
+folders-no-match = Aucun dossier ne correspond
+folders-truncated = Il y a plus de dossiers que cette liste ne peut en montrer.
+folders-unreadable = Illisible
+folder-use-library = Bibliothèque
+folder-use-tools = Outils
+folder-use-import = Dossier d'importation
+folder-use-finished = Téléchargements terminés
+folder-use-backup = Sauvegardes
+folder-use-data = Données du Depot
+folder-use-disk = Ajouté sous le nom { $name }
+action-folder-up = Remonter
+action-browse = Parcourir
+action-browse-add = Parcourir et ajouter
+action-browse-named = Parcourir : { $name }
+action-use-this-folder = Utiliser ce dossier
+folder-not-writable = Le Depot ne peut pas écrire ici. Donnez l'accès en écriture à l'utilisateur dont l'ID est 10001, ou choisissez un autre dossier.
+folder-is-disk = Des jeux sont importés depuis ce dossier. Choisissez-en un autre, sinon le Depot importerait ses propres jeux.
+folder-change-storage_paths = Aucun fichier n'est déplacé. Les jeux d'un dossier retiré de cette liste restent sur le disque et apparaissent comme manquants jusqu'à ce que vous remettiez le dossier.
+folder-change-released_dir = Les nouveaux jeux vont dans le nouveau dossier. Ceux de l'ancien dossier y restent et restent dans la bibliothèque : l'enregistrement ajoute ce dossier aux dossiers de stockage.
+folder-change-import_dir = Ce qui attend dans l'ancien dossier d'arrivée y reste et n'est plus affiché. Les jeux déjà importés restent dans la bibliothèque : l'enregistrement ajoute leur dossier aux dossiers de stockage si nécessaire.
+folder-change-tools_dir = Les outils et fichiers système de l'ancien dossier y restent et ne sont plus affichés. Déplacez-les dans le nouveau dossier pour les garder.
+
+# Adding a disk
+add-disk-title = Ajouter un dossier plein de jeux
+add-disk-help = Ouvrez le dossier qui contient les jeux, puis ajoutez-le. L'importation démarre aussitôt.
+add-disk-open-first = Ouvrez d'abord un dossier.
+add-disk-used = Le Depot utilise déjà ce dossier.
+add-disk-refused = Ce dossier ne peut pas être ajouté. Le Depot ne peut pas le lire, ou il contient un dossier déjà utilisé, ou il se trouve dans l'un d'eux.
+add-disk-starts-move = Les jeux reconnus avec certitude sont déplacés tout seuls dans la bibliothèque, dès maintenant.
+add-disk-starts-copy = Les jeux reconnus avec certitude sont copiés tout seuls dans la bibliothèque, dès maintenant.
+add-disk-left-alone = Ce dossier contient des choses qui ne seront pas touchées :
+add-disk-name = Nom du disque
+add-disk-name-help = Si un autre disque porte déjà ce nom, donnez-lui le sien.
+action-add-this-folder = Ajouter ce dossier
+
+# One disk
+disk-unavailable = Inaccessible
+disk-paused = En pause
+disk-moves = Déplace les jeux
+disk-copies = Copie les jeux
+disk-read-only = Lecture seule
+disk-read-only-help = Le Depot peut lire ce dossier mais pas y écrire. Il ne peut pas en retirer les jeux : il les copie.
+disk-now-unavailable = Ce dossier est illisible pour le moment. L'importation reprend toute seule dès son retour.
+disk-now-scanning = { $count ->
+    [one] Parcours du dossier : { $count } fichier jusqu'ici
+   *[other] Parcours du dossier : { $count } fichiers jusqu'ici
+}
+disk-now-moving = Déplacement de { $title }
+disk-now-copying = Copie de { $title }
+disk-now-paused = En pause. Rien n'est déplacé tant que vous ne reprenez pas.
+disk-now-starting = Sur le point de démarrer
+disk-now-ready = { $count ->
+    [one] { $count } jeu est le prochain à entrer
+   *[other] { $count } jeux sont les prochains à entrer
+}
+disk-now-done = À jour. Dernier parcours : { $date }.
+disk-next-scan = Prochain parcours : { $date }.
+disk-progress = { $done } sur { $total }, { $size } sur { $all }
+disk-count-imported = { $count ->
+    [one] { $count } importé
+   *[other] { $count } importés
+}
+disk-count-questions = { $count ->
+    [one] { $count } question
+   *[other] { $count } questions
+}
+disk-count-failed = { $count ->
+    [one] { $count } échec
+   *[other] { $count } échecs
+}
+disk-count-duplicates = { $count ->
+    [one] { $count } copie en plus
+   *[other] { $count } copies en plus
+}
+disk-count-left-alone = { $count ->
+    [one] { $count } non touché
+   *[other] { $count } non touchés
+}
+action-pause = Pause
+action-continue = Reprendre
+action-stop = Arrêter
+action-look-again = Parcourir
+action-disk-options = Options
+
+# Options of a disk
+disk-options-title = Options de { $name }
+disk-mode = Ce que deviennent les jeux
+disk-mode-move = Les déplacer
+disk-mode-move-help = Un jeu quitte ce dossier une fois sa copie dans la bibliothèque vérifiée.
+disk-mode-copy = Les copier
+disk-mode-copy-help = Ce dossier reste tel quel. Les jeux prennent deux fois la place.
+disk-skipped = Dossiers à ignorer
+disk-skipped-help = Le Depot n'y regarde jamais.
+action-skip-folder = Choisir un dossier à ignorer
+action-stop-skipping = Ne plus ignorer { $folder }
+skip-folder-title = Ignorer un dossier
+skip-folder-help = Ouvrez le dossier de { $name } où le Depot ne doit pas regarder.
+skip-folder-open-first = Ouvrez d'abord le dossier à ignorer.
+action-skip-this-folder = Ignorer ce dossier
+disk-forget-help = Oublier le disque arrête son importation. Aucun fichier n'est touché, et les jeux importés restent dans la bibliothèque.
+action-forget-disk = Oublier ce disque
+action-forget-disk-confirm = Appuyer encore pour l'oublier
+
+# What was found on a disk
+disk-items-search = Chercher par nom
+disk-items-error = Impossible de charger cette liste
+disk-items-none = Rien ici.
+action-show-more = Afficher plus
+disk-kind-game = Jeu
+disk-kind-update = Mise à jour
+disk-kind-dlc = DLC
+disk-kind-system = Fichiers système
+disk-kind-tool = Outil
+disk-goes-with = pour { $title }
+disk-questions-title = { $count ->
+    [one] 1 élément attend une réponse
+   *[other] { $count } éléments attendent une réponse
+}
+disk-questions-help = Répondez quand vous voulez : rien d'autre n'attend. Ce que vous nommez est importé aussitôt.
+disk-question-folder = { $count ->
+    [one] { $folder }, { $count } élément
+   *[other] { $folder }, { $count } éléments
+}
+disk-question-select = Sélectionner { $name }
+action-it-is = C'est { $title }
+action-something-else = C'est autre chose
+action-say-what = Dire ce que c'est
+action-leave-alone = Ne pas toucher
+disk-answer-system-help = Les fichiers vont dans le dossier système de la plateforme. Les launchers peuvent les télécharger s'ils ont accès à cette plateforme. Des fichiers système déjà présents ne sont jamais remplacés.
+disk-answer-title = Qu'est-ce que c'est ?
+disk-answer-help = Dites ce qu'est { $name }. Il est ensuite importé aussitôt.
+format-folder = Dossier
+disk-selected = { $count ->
+    [one] { $count } sélectionné
+   *[other] { $count } sélectionnés
+}
+action-use-suggested = { $count ->
+    [one] Importer { $count } avec son nom suggéré
+   *[other] Importer { $count } avec leur nom suggéré
+}
+action-clear-selection = Vider la sélection
+disk-selected-unknown = { $count ->
+    [one] { $count } d'entre eux a besoin de sa propre réponse, ou d'une plateforme.
+   *[other] { $count } d'entre eux ont besoin de leur propre réponse, ou d'une plateforme.
+}
+disk-failures-title = { $count ->
+    [one] { $count } n'a pas pu être importé
+   *[other] { $count } n'ont pas pu être importés
+}
+disk-failures-help = Leurs fichiers sont toujours sur le disque, comme avant.
+disk-duplicates-title = { $count ->
+    [one] { $count } existe en plusieurs exemplaires
+   *[other] { $count } existent en plusieurs exemplaires
+}
+disk-duplicates-help = Déjà dans la bibliothèque, ou en plusieurs copies sur le disque. Aucune n'est supprimée.
+disk-already-there = La bibliothèque a déjà ce jeu. Si c'en est un autre, dites ce que c'est.
+disk-same-as = Autres copies sur le disque :
+action-import-this-copy = Importer cette copie
+disk-left-alone-title = { $count ->
+    [one] { $count } élément non touché
+   *[other] { $count } éléments non touchés
+}
+disk-left-alone-help = Ils restent sur le disque tels quels.
+action-ask-again = Me redemander
+action-it-is-a-game = C'est un jeu
+left-alone-console_backup = Copies de consoles, cartes mémoire, clés et sauvegardes
+left-alone-console_backup-help = Ils appartiennent à une console. Le Depot ne les déplace ni ne les ouvre jamais.
+left-alone-media = Films, séries et musique
+left-alone-media-help = Ce ne sont pas des jeux.
+left-alone-game_missing = Mises à jour, DLC et licences sans leur jeu
+left-alone-game_missing-help = Ils entrent tout seuls dès que leur jeu est là.
+left-alone-not_finished = Fichiers incomplets
+left-alone-not_finished-help = Encore en cours d'écriture, ou abîmés. Le Depot les regarde à nouveau tout seul.
+left-alone-program = Émulateurs et autres programmes
+left-alone-program-help = Ce ne sont pas des jeux.
+left-alone-in_parts = Jeux coupés en plusieurs fichiers
+left-alone-in_parts-help = Réunissez les morceaux en un seul fichier, et le jeu entre tout seul.
+left-alone-not_playable = Jeux qu'aucun émulateur ne peut lancer
+left-alone-not_playable-help = Chiffrés, par exemple. Une copie déchiffrée entre toute seule.
+left-alone-by_owner = Laissés de côté par vous
+left-alone-by_owner-help = Vous avez demandé de ne pas y toucher.
+
+# History of a disk
+disk-history-title = Ce qui a été importé
+disk-history-help = D'où vient chaque jeu et où il est maintenant. Annuler le remet à sa place.
+disk-history-empty = Rien n'a encore été importé
+disk-history-empty-help = Les jeux apparaissent ici à leur arrivée.
+disk-history-filter = Disque
+disk-history-all = Tous les disques
+disk-move-moving = En route
+disk-move-undoing = Retour en cours
+disk-move-undone = Remis à sa place
+disk-move-failed = Échec
+disk-move-copied = Original conservé
+disk-move-from = De
+disk-move-to = vers
+action-undo = Annuler
+action-undo-named = Annuler l'importation de { $title }
+
+# Disks elsewhere
+pending-disk-questions = { $count ->
+    [one] { $name } : { $count } jeu a besoin d'un nom
+   *[other] { $name } : { $count } jeux ont besoin d'un nom
+}
+pending-disk-failures = { $count ->
+    [one] { $name } : { $count } élément n'a pas pu être importé
+   *[other] { $name } : { $count } éléments n'ont pas pu être importés
+}
+disk-notice-title = { $name } est à jour
+disk-notice-imported = { $count ->
+    [one] { $count } de plus dans la bibliothèque.
+   *[other] { $count } de plus dans la bibliothèque.
+}
+disk-notice-questions = { $count ->
+    [one] { $count } question attend.
+   *[other] { $count } questions attendent.
+}
+
+# Metadata
+metadata-title = Images et descriptions
+metadata-help = Trouvées par le Depot lui-même pour chaque jeu qui arrive.
+metadata-error = Impossible de charger l'état des descriptions.
+metadata-loading = Chargement
+metadata-running = Recherche des jeux
+metadata-described = { $count ->
+    [one] { $count } décrit sur { $total }
+   *[other] { $count } décrits sur { $total }
+}
+metadata-pictures = { $count } avec images sur { $total }
+metadata-unrecognised = { $count ->
+    [one] { $count } non reconnu
+   *[other] { $count } non reconnus
+}
+metadata-failed = { $count ->
+    [one] Un service n'a pas répondu pour { $count } jeu. Le Depot redemande tout seul.
+   *[other] Un service n'a pas répondu pour { $count } jeux. Le Depot redemande tout seul.
+}
+metadata-finished = Dernière recherche : { $date }.
+action-scan-metadata = Chercher ce qui manque
+action-scan-metadata-whole = Rechercher tous les jeux
+games-filter-unrecognised = Non reconnus
+games-all-recognised = Tous les jeux sont reconnus
+games-unrecognised-first = { $count ->
+    [one] Seul le premier est affiché.
+   *[other] Seuls les { $count } premiers sont affichés.
+}
+pending-unrecognised = { $count ->
+    [one] { $count } jeu n'a pas été reconnu
+   *[other] { $count } jeux n'ont pas été reconnus
+}
+metadata-about = À propos du jeu
+metadata-state-waiting = En attente de recherche
+metadata-state-recognised = Reconnu
+metadata-state-chosen = Choisi par vous
+metadata-state-unrecognised = Non reconnu
+metadata-state-failed = Un service n'a pas répondu
+metadata-next-try = Le Depot redemande le { $date }.
+metadata-nothing = Pas encore de description.
+metadata-release-date = Sortie
+metadata-genres = Genres
+metadata-genres-en = Genres en anglais
+metadata-genres-fr = Genres en français
+metadata-developers = Développeurs
+metadata-publishers = Éditeurs
+metadata-rating = Critiques
+metadata-age-ratings = Classification par âge
+metadata-description-en = Description en anglais
+metadata-description-fr = Description en français
+metadata-own-help = Ce que vous écrivez remplace ce qui a été trouvé. Un champ vide montre ce qui a été trouvé, et aucune recherche ne change vos mots.
+metadata-lists-help = Séparez les genres et les noms par des virgules.
+metadata-game-error = Impossible de charger ce que l'on sait de ce jeu
+metadata-service-steam = Steam
+metadata-service-igdb = IGDB
+metadata-service-steamgriddb = SteamGridDB, images seulement
+action-wrong-game = Mauvais jeu ?
+wrong-game-title = Quel jeu est { $title } ?
+wrong-game-tabs = Comment corriger
+wrong-game-tab-match = Choisir le jeu
+wrong-game-tab-edit = Modifier à la main
+wrong-game-help = Choisissez le bon. Ses images et sa description remplacent les actuelles, et les fichiers restent où ils sont.
+wrong-game-search = Nom à chercher
+wrong-game-no-match = Aucun jeu avec un nom proche. Essayez une autre orthographe, ou modifiez à la main.
+wrong-game-current = Actuel
+action-search = Chercher
+action-choose = Choisir
+action-choose-named = Choisir { $title }
+action-no-match = Aucun de ceux-ci
+action-automatic-match = Laisser le Depot choisir
+disk-conflict = Le Depot ne peut pas faire cela maintenant : le disque est peut-être absent, ou un jeu est en route. Réessayez dans un instant.
+folders-conflict = Ce dossier est absent pour le moment, ou le Depot ne peut pas le lire. Son partage est peut-être en veille : réessayez dans un instant.
+add-disk-conflict = Ce dossier ne peut pas être utilisé. Un autre disque porte peut-être le même nom, ou le Depot utilise déjà ce dossier ou ne peut plus y accéder.
+disk-pausing = En pause. Le jeu en route est terminé d'abord.
+alert-disk-import_failed = Certains jeux de { $subject } n'ont pas pu être importés. La page Import d'un disque dit pourquoi.
+disk-undo-conflict = Impossible de le remettre à sa place pour le moment : son disque est absent, autre chose a pris sa place, ou le jeu a reçu des mises à jour ou des DLC depuis. Annulez d'abord ceux-ci.
+metadata-needs-igdb = Sans clé IGDB, les jeux de Nintendo et ceux des consoles plus anciennes sont rarement reconnus. La clé est gratuite.
+action-add-igdb-key = Ajouter la clé
+
+# Why a disk or one of its games waits, and what to do
+disk-problem-no_space = Le disque de la bibliothèque est plein. Libérez de la place, et l'import reprend tout seul.
+disk-problem-library_away = Le dossier de la bibliothèque est absent, ou son partage n'est pas monté. Rien n'est déplacé avant son retour. Ce dossier-ci va bien.
+disk-problem-torrent_client_away = qBittorrent ne répond pas, et il écrit peut-être encore dans ces fichiers. L'import reprend à son retour.
+disk-problem-torrent_paths = Le Depot ne sait pas quels fichiers qBittorrent utilise ici. Les jeux en cours de téléchargement attendent, et les jeux partagés sont copiés. Vérifiez les dossiers de qBittorrent dans les réglages.
+disk-problem-destination_taken = La bibliothèque contient déjà quelque chose sous ce nom. Donnez un autre nom à ce jeu, ou laissez-le.
+disk-problem-source_changed = Les fichiers ont changé en route. Le Depot les regarde à nouveau tout seul.
+disk-problem-source_taken = Autre chose se trouve maintenant à la place des fichiers sur le disque. Déplacez-le, puis réessayez.
+disk-problem-file_missing = Un fichier n'est plus là. Parcourez à nouveau le dossier.
+disk-problem-copy_differs = La copie n'était pas identique à l'original, donc rien n'a été déplacé. L'un des disques est peut-être en panne.
+disk-problem-not_writable = Le Depot ne peut pas écrire dans la bibliothèque ou sur ce disque. Donnez l'accès en écriture à l'utilisateur d'ID 10001.
+disk-problem-protected = L'archive contient la sauvegarde ou les clés d'une console. Le Depot n'y touche jamais.
+disk-problem-archive_damaged = L'archive est abîmée, ou ne peut pas être décompressée sans risque.
+disk-problem-library_changed = Les fichiers de la bibliothèque ne sont plus ceux qui y ont été mis. Rien n'a été supprimé.
+disk-problem-has_more = Ce jeu a reçu des mises à jour ou des DLC depuis. Annulez-les d'abord.
+disk-problem-files_kept = Certains fichiers n'ont pas pu revenir sur le disque. Ils sont à l'abri dans un dossier caché de la bibliothèque, indiqué sur cette page.
+disk-problem-interrupted = Le Depot a été arrêté en route. Les fichiers sont revenus, et repartent tout seuls.
+disk-problem-disk_silent = Le disque a cessé de répondre. Le Depot réessaie tout seul.
+disk-problem-unreadable = Le Depot ne peut pas lire ce dossier. Donnez l'accès en lecture à l'utilisateur d'ID 10001.
+disk-problem-folder_taken = Le Depot utilise maintenant ce dossier pour autre chose. Oubliez ce disque, ou changez ce dossier dans les réglages.
+disk-problem-other = Un disque n'a pas répondu comme prévu. Le journal de Diagnostic en dit plus.
+disk-now-asked = { $count ->
+    [one] 1 élément choisi par vous part ensuite
+   *[other] { $count } éléments choisis par vous partent ensuite
+}
+disk-options-away = Ce dossier est injoignable pour le moment. Vos choix sont enregistrés, et comptent dès son retour.
+disk-history-search = Chercher un jeu ou un dossier
+disk-question-shown = { $count } sur { $total } affichés. Sélectionner le dossier sélectionne les { $total }.
+disk-question-loading = Chargement du reste : { $count } sur { $total }
+action-import-as = Importer : { $kind }
+disk-bulk-progress = Enregistrement des réponses
+disk-bulk-answered = { $count ->
+    [one] 1 réponse enregistrée.
+   *[other] { $count } réponses enregistrées.
+}
+disk-bulk-refused = { $count ->
+    [one] 1 élément n'a pas pu recevoir de réponse : il est en route, ou n'est plus là.
+   *[other] { $count } éléments n'ont pas pu recevoir de réponse : ils sont en route, ou ne sont plus là.
+}
+disk-bulk-more = et { $count } de plus
+disk-leftovers = { $count ->
+    [one] 1 dossier caché d'un déplacement interrompu est dans la bibliothèque
+   *[other] { $count } dossiers cachés de déplacements interrompus sont dans la bibliothèque
+}
+disk-leftovers-help = Le Depot ne sait pas à quoi ils appartiennent, et ne les supprime jamais. Ils contiennent peut-être la seule copie d'un fichier : regardez dedans avant de supprimer quoi que ce soit.
+metadata-starting = Démarrage
+metadata-progress = { $done } sur { $total } recherchés
+metadata-paused = Un service ne répond pas. Prochain essai : { $date }.
+metadata-key-refused = { $service } refuse votre clé : les jeux qu'il est seul à connaître ne sont pas reconnus.
+action-correct-key = Corriger la clé
+metadata-service-name-steam = Steam
+metadata-service-name-igdb = IGDB
+metadata-service-name-steamgriddb = SteamGridDB

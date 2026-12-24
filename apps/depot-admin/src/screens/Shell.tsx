@@ -1,4 +1,4 @@
-import { Button, CountBadge, cx, DepotLogo, SelectionMark } from "@patina/ui";
+import { Button, CountBadge, cx, DepotLogo, IconButton, SelectionMark } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ClipboardCheck,
@@ -6,20 +6,26 @@ import {
   FolderInput,
   Gamepad2,
   HardDrive,
+  HardDriveDownload,
   Inbox,
   LayoutDashboard,
   LogIn,
   LogOut,
   type LucideIcon,
+  Menu,
   Settings,
   Stethoscope,
   Trophy,
   Users,
+  X,
 } from "lucide-react";
+import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { useI18n } from "../i18n/I18n";
 import { api, setCsrfToken } from "../lib/api";
 import { keys } from "../lib/queries";
+import { useDisks } from "./disks/disk";
+import { useDiskNotices } from "./disks/notices";
 import { RestartProvider } from "./Restart";
 import { DraftsProvider } from "./settings/drafts";
 
@@ -30,6 +36,10 @@ export function Shell({ username }: { username: string }) {
   const client = useQueryClient();
   const dashboard = useQuery({ queryKey: keys.dashboard, queryFn: api.dashboard });
   const pending = dashboard.data?.pending;
+  const disks = useDisks();
+  useDiskNotices();
+  // On a phone the sections are behind a button.
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const signOut = useMutation({
     mutationFn: api.signOut,
     onSettled: () => {
@@ -47,6 +57,12 @@ export function Shell({ username }: { username: string }) {
       count: pending ? pending.games_to_review : undefined,
     },
     { to: "/imports", label: t("nav-imports"), icon: FolderInput },
+    {
+      to: "/disks",
+      label: t("nav-disks"),
+      icon: HardDriveDownload,
+      count: disks.data?.disks.reduce((sum, disk) => sum + disk.counts.to_answer, 0),
+    },
     { to: "/storage", label: t("nav-storage"), icon: HardDrive },
     { to: "/users", label: t("nav-users"), icon: Users },
     {
@@ -79,12 +95,26 @@ export function Shell({ username }: { username: string }) {
   ];
 
   return (
-    <div className="grid h-full grid-cols-[16rem_1fr]">
+    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[16rem_minmax(0,1fr)] md:grid-rows-1">
+      <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-2 md:hidden">
+        <DepotLogo size={28} />
+        <IconButton
+          icon={isMenuOpen ? X : Menu}
+          label={t(isMenuOpen ? "action-close-menu" : "action-open-menu")}
+          aria-expanded={isMenuOpen}
+          aria-controls="sections"
+          onClick={() => setIsMenuOpen(!isMenuOpen)}
+        />
+      </header>
       <nav
+        id="sections"
         aria-label={t("nav-label")}
-        className="fade-in flex flex-col border-r border-border bg-surface p-3"
+        className={cx(
+          "fade-in flex flex-col overflow-y-auto border-r border-border bg-surface p-3 max-md:row-start-2",
+          !isMenuOpen && "max-md:hidden",
+        )}
       >
-        <div className="mb-4 px-2 py-2">
+        <div className="mb-4 px-2 py-2 max-md:hidden">
           <DepotLogo size={32} />
         </div>
         <div data-selection-track className="relative isolate flex flex-col gap-1">
@@ -93,6 +123,7 @@ export function Shell({ username }: { username: string }) {
               key={to}
               to={to}
               end={to === "/"}
+              onClick={() => setIsMenuOpen(false)}
               className={({ isActive }) =>
                 cx(
                   "relative flex h-10 items-center gap-3 rounded-md px-3 font-semibold outline-none transition-colors duration-(--duration-fast) ease-standard focus-visible:ring-2 focus-visible:ring-accent",
@@ -130,11 +161,17 @@ export function Shell({ username }: { username: string }) {
         </div>
       </nav>
       {/* The padding keeps a focused field clear of the save bar of Settings. */}
-      <main data-page className="min-w-0 scroll-pb-32 overflow-y-auto">
+      <main
+        data-page
+        className={cx(
+          "relative min-w-0 scroll-pb-32 overflow-y-auto",
+          isMenuOpen && "max-md:hidden",
+        )}
+      >
         <DraftsProvider>
           <RestartProvider>
             {(banner) => (
-              <div className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
+              <div className="mx-auto flex max-w-6xl flex-col gap-6 p-4 md:p-8">
                 {banner}
                 <Outlet />
               </div>

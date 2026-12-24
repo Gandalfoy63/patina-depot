@@ -1,0 +1,30 @@
+{
+ "total": 10,
+ "items": [
+  {
+   "type": "app",
+   "name": "Hades II",
+   "id": 1145350
+  },
+  {
+   "type": "app",
+   "name": "Hades",
+   "id": 1145360
+  },
+  {
+   "type": "app",
+   "name": "Hades II Original Soundtrack",
+   "id": 2950840
+  },
+  {
+   "type": "app",
+   "name": "Hades Original Soundtrack",
+   "id": 1206340
+  },
+  {
+   "type": "app",
+   "name": "Hades' Star",
+   "id": 755800
+  }
+ ]
+}

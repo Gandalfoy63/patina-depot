@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO disk_items (disk, path, form, kind, size_bytes, files, shape, shape_since,\n                 status, title, is_left_by_owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'found', ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "d6dffe5a16e76291e36ca7fa9ebea5186ff101c05adefc004acad2956373dcbc"
+}

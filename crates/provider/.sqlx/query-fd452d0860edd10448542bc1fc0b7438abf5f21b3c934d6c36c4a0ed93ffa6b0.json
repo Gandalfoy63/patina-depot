@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO game_metadata (family_id, title, platform, state, is_chosen, chosen_service, chosen_id,\n                                    chosen_title, revision, next_try_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)\n         ON CONFLICT (family_id) DO UPDATE SET title = excluded.title, platform = excluded.platform,\n             state = excluded.state, is_chosen = excluded.is_chosen, chosen_service = excluded.chosen_service,\n             chosen_id = excluded.chosen_id, chosen_title = excluded.chosen_title, revision = revision + 1,\n             found = NULL, attempts = 0, next_try_at = excluded.next_try_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "fd452d0860edd10448542bc1fc0b7438abf5f21b3c934d6c36c4a0ed93ffa6b0"
+}

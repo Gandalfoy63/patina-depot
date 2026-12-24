@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT matches FROM disk_lookups\n         WHERE platform = ? AND title = ? AND services = ? AND looked_up_at > ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "matches",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "disk_lookups",
+            "name": "matches"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4610651657e77f654a3a57b939bdece4d7deb99c25982f841bd3986158573887"
+}
