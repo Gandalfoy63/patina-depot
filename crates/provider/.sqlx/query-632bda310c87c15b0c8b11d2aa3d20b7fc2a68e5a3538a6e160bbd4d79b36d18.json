@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT title_id, part, version, released, name FROM title_list WHERE base_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "title_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "title_list",
+            "name": "title_id"
+          }
+        }
+      },
+      {
+        "name": "part",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "title_list",
+            "name": "part"
+          }
+        }
+      },
+      {
+        "name": "version",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "title_list",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "name": "released",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "title_list",
+            "name": "released"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "title_list",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "632bda310c87c15b0c8b11d2aa3d20b7fc2a68e5a3538a6e160bbd4d79b36d18"
+}

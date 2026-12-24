@@ -32,6 +32,7 @@ import type { DiskItems } from "@patina/bindings/DiskItems";
 import type { DiskMoves } from "@patina/bindings/DiskMoves";
 import type { ExecutableCandidate } from "@patina/bindings/ExecutableCandidate";
 import type { FolderListing } from "@patina/bindings/FolderListing";
+import type { GameContents } from "@patina/bindings/GameContents";
 import type { ImportDisks } from "@patina/bindings/ImportDisks";
 import type { ImportInbox } from "@patina/bindings/ImportInbox";
 import type { ImportOrigin } from "@patina/bindings/ImportOrigin";
@@ -238,6 +239,8 @@ export const api = {
   library: () => request<LibraryStatus>("GET", "/library"),
   scan: () => request<void>("POST", "/library/scan"),
   games: () => request<AdminGame[]>("GET", "/games"),
+  gameContents: (gameId: string) =>
+    request<GameContents>("GET", `/games/${encodeURIComponent(gameId)}/contents`),
   systemFiles: () => request<AdminSystemFile[]>("GET", "/system-files"),
   tools: () => request<DepotTool[]>("GET", "/tools"),
   deleteBuild: (gameId: string) => request<void>("DELETE", `/games/${gameId}`),

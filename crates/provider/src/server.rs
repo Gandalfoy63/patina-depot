@@ -551,6 +551,7 @@ fn spawn_workers(state: &AppState) {
     run.spawn_until_done(crate::health::run_backup_schedule(state.clone()));
     run.spawn(crate::live::watch_alerts(state.clone()));
     run.spawn(crate::metadata::run(state.clone()));
+    run.spawn(crate::title_list::run(state.clone()));
     run.spawn(crate::acquire::pipeline::run(state.clone()));
     // An import it started ends before a restart does.
     run.spawn_until_done(crate::intake::run(state.clone()));

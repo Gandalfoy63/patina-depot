@@ -713,6 +713,110 @@ async fn scanned_games_wait_for_review() {
 }
 
 #[tokio::test]
+async fn the_owner_hides_a_game_and_shows_it_again() {
+    let library = library().await;
+    let game_id = library.publish_pc_game().await;
+    let hidden = library
+        .patch_game(&game_id, json!({ "status": "hidden" }))
+        .await;
+    assert_eq!(hidden.status(), StatusCode::OK);
+    assert!(library.client_games().await.is_empty());
+    let detail = library
+        .depot
+        .send(client_request(
+            &format!("/api/v1/games/{game_id}"),
+            &library.key,
+        ))
+        .await;
+    assert_eq!(detail.status(), StatusCode::NOT_FOUND);
+    // The files stay, so a scan does not bring it back.
+    crate::library::scan(&library.depot.state).await;
+    assert!(library.client_games().await.is_empty());
+
+    let shown = library
+        .patch_game(&game_id, json!({ "status": "ready" }))
+        .await;
+    assert_eq!(shown.status(), StatusCode::OK);
+    assert_eq!(library.client_games().await.len(), 1);
+}
+
+#[tokio::test]
+async fn games_still_being_checked_are_announced() {
+    let library = library().await;
+    let game_id = library.publish_pc_game().await;
+    let pending = async || -> Vec<patina_core::api::PendingGame> {
+        let request = client_request("/api/v1/games/pending", &library.key);
+        body(library.depot.send(request).await).await
+    };
+    assert!(pending().await.is_empty());
+    sqlx::query("UPDATE game_files SET blake3 = NULL WHERE path = 'Patina Quest.exe'")
+        .execute(&library.depot.state.pool)
+        .await
+        .unwrap();
+    let waiting = pending().await;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].id, game_id);
+    assert!(waiting[0].checked_bytes < waiting[0].size_bytes);
+    // Nobody hears of a game they were not given.
+    sqlx::query("UPDATE users SET can_see_all_games = 0")
+        .execute(&library.depot.state.pool)
+        .await
+        .unwrap();
+    assert!(pending().await.is_empty());
+}
+
+#[tokio::test]
+async fn the_owner_sees_the_parts_of_a_game_and_what_is_missing() {
+    let library = library().await;
+    let pool = &library.depot.state.pool;
+    crate::title_list::tests::fill(pool).await;
+    let game_id = library.game_id("Homebrew Demo").await;
+    sqlx::query("UPDATE games SET platform = 'switch' WHERE id = ?")
+        .bind(&game_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    for name in [
+        "Builders [010042000A986000][v0].nsp",
+        "Builders [010042000A986800][v65536].nsp",
+    ] {
+        sqlx::query(
+            "INSERT INTO game_files (game_id, path, size_bytes, modified_at) VALUES (?, ?, 5, 0)",
+        )
+        .bind(&game_id)
+        .bind(name)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    let path = format!("/api/v1/admin/games/{game_id}/contents");
+    let request = || admin_request(Method::GET, &path, &library.session, None);
+    let contents: patina_core::api::GameContents = body(library.depot.send(request()).await).await;
+    assert!(contents.can_compare);
+    let released = contents.released.unwrap();
+    assert_eq!(
+        released.missing_update.unwrap().version.as_deref(),
+        Some("v393216")
+    );
+    assert_eq!(released.missing_dlc.len(), 1);
+    assert_eq!(released.unnamed_dlc, 1);
+    let games = library.admin_games().await;
+    let summary = games
+        .iter()
+        .find(|game| game.id == game_id)
+        .unwrap()
+        .contents;
+    assert!(summary.needs_update);
+    assert_eq!((summary.updates, summary.missing_dlc), (1, 1));
+    // Launchers' keys do not open the owner's pages.
+    let refused = library
+        .depot
+        .send(client_request(&path, &library.key))
+        .await;
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn a_pc_game_needs_an_executable_before_it_is_ready() {
     let library = library().await;
     let game_id = library.game_id("Patina Quest").await;

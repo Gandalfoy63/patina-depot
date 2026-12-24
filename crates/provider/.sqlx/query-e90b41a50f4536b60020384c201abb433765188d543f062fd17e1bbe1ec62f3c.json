@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT etags, checked_at FROM title_list_state WHERE id = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "etags",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "title_list_state",
+            "name": "etags"
+          }
+        }
+      },
+      {
+        "name": "checked_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "title_list_state",
+            "name": "checked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e90b41a50f4536b60020384c201abb433765188d543f062fd17e1bbe1ec62f3c"
+}

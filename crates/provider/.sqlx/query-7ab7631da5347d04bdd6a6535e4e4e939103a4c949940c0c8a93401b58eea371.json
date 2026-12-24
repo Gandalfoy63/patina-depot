@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE games SET status = CASE WHEN platform = 'pc' AND executable IS NULL\n                 THEN 'review' ELSE 'ready' END\n             WHERE family_id = ? AND kind = 'game' AND status = 'hidden'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "7ab7631da5347d04bdd6a6535e4e4e939103a4c949940c0c8a93401b58eea371"
+}

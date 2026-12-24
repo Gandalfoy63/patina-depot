@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO title_list (title_id, base_id, part, version, released, name)\n             VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "9a1a653f9c7efe973d1a5308f0ab58608417a80a908e7f82be0345227a54803f"
+}

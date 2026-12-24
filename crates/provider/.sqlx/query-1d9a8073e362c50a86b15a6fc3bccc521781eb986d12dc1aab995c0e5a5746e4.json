@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE games SET status = 'hidden' WHERE family_id = ? AND kind = 'game'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "1d9a8073e362c50a86b15a6fc3bccc521781eb986d12dc1aab995c0e5a5746e4"
+}

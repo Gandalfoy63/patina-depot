@@ -1,0 +1,64 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.family_id, g.title, g.platform,\n                  SUM(f.size_bytes) AS \"size_bytes!: i64\",\n                  SUM(CASE WHEN f.blake3 IS NULL THEN 0 ELSE f.size_bytes END) AS \"checked_bytes!: i64\"\n           FROM games g JOIN users u ON u.id = ?1\n           JOIN game_files f ON f.game_id = g.id\n           WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0\n             AND (u.can_see_all_games = 1\n                  OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.family_id))\n             AND NOT EXISTS (\n                 SELECT 1 FROM games o\n                 WHERE o.family_id = g.family_id AND o.status = 'ready' AND o.is_missing = 0\n                   AND EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = o.id)\n                   AND NOT EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = o.id AND h.blake3 IS NULL))\n           GROUP BY g.family_id\n           ORDER BY g.title COLLATE NOCASE",
+  "describe": {
+    "columns": [
+      {
+        "name": "family_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "family_id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "platform",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "name": "size_bytes!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "checked_bytes!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4b0e66a2f882c71b865a4fc67ecb9c9c67b89dd2503c4130ff34c0128124cdcd"
+}

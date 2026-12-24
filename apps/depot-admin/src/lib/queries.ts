@@ -35,6 +35,7 @@ export const keys = {
   diskHistory: ["disk-history"] as const,
   folders: (path: string) => ["folders", path] as const,
   metadata: ["metadata"] as const,
+  gameContents: (gameId: string) => ["games", gameId, "contents"] as const,
   gameMetadata: (gameId: string) => ["game-metadata", gameId] as const,
 };
 

@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use futures_util::StreamExt;
 use patina_core::api::{
     DepotBuild, DepotGame, DepotGameDetail, DepotGameFile, DepotSystemFile, DepotSystemFileDetail,
-    DepotTool, DepotToolDetail, MeResponse, SetupReportRequest,
+    DepotTool, DepotToolDetail, MeResponse, PendingGame, SetupReportRequest,
 };
 use patina_core::manifest::{LaunchManifest, SetupManifest};
 use patina_core::soundtrack::{self, DepotSoundtrack, DepotTrack};
@@ -34,6 +34,7 @@ pub fn router() -> Router<AppState> {
         .route("/me", get(me))
         .route("/events", get(crate::live::events))
         .route("/games", get(list_games))
+        .route("/games/pending", get(pending_games))
         .route("/games/{game_id}", get(game_detail))
         .route("/games/{game_id}/file", get(download_file))
         .route("/games/{game_id}/chunks", get(file_chunks))
@@ -187,6 +188,45 @@ async fn list_games(
     client: Client,
 ) -> ApiResult<Json<Vec<DepotGame>>> {
     Ok(Json(visible_games(&state.pool, client.user_id).await?))
+}
+
+/// Games the user may have once their files are checked. One with another
+/// build that is ready is not waiting.
+async fn pending_games(
+    State(state): State<AppState>,
+    client: Client,
+) -> ApiResult<Json<Vec<PendingGame>>> {
+    let rows = sqlx::query!(
+        r#"SELECT g.family_id, g.title, g.platform,
+                  SUM(f.size_bytes) AS "size_bytes!: i64",
+                  SUM(CASE WHEN f.blake3 IS NULL THEN 0 ELSE f.size_bytes END) AS "checked_bytes!: i64"
+           FROM games g JOIN users u ON u.id = ?1
+           JOIN game_files f ON f.game_id = g.id
+           WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0
+             AND (u.can_see_all_games = 1
+                  OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.family_id))
+             AND NOT EXISTS (
+                 SELECT 1 FROM games o
+                 WHERE o.family_id = g.family_id AND o.status = 'ready' AND o.is_missing = 0
+                   AND EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = o.id)
+                   AND NOT EXISTS (SELECT 1 FROM game_files h WHERE h.game_id = o.id AND h.blake3 IS NULL))
+           GROUP BY g.family_id
+           ORDER BY g.title COLLATE NOCASE"#,
+        client.user_id
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|row| PendingGame {
+                id: row.family_id,
+                title: row.title,
+                platform: library::parse_platform(&row.platform),
+                size_bytes: row.size_bytes,
+                checked_bytes: row.checked_bytes,
+            })
+            .collect(),
+    ))
 }
 
 #[derive(Debug, Deserialize)]

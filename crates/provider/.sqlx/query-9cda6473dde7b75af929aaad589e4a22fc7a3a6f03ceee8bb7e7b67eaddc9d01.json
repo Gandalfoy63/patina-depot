@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM games WHERE family_id = ? AND status = 'hidden') AS \"is_hidden!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "is_hidden!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9cda6473dde7b75af929aaad589e4a22fc7a3a6f03ceee8bb7e7b67eaddc9d01"
+}

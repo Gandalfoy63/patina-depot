@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.id AS \"id!\", g.platform, f.path, f.size_bytes\n           FROM games g JOIN game_files f ON f.game_id = g.id\n           WHERE g.kind = 'game'\n             AND (?1 IS NULL OR g.family_id = (SELECT family_id FROM games WHERE id = ?1))\n             AND (g.platform IN ('switch', 'wiiu')\n                  OR (g.platform = 'pc'\n                      AND (f.path LIKE '%onlinefix%' OR f.path LIKE '%unsteam%'\n                           OR f.path LIKE '%steam_settings%')))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "platform",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "name": "path",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "size_bytes",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "size_bytes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "45ce7ed7ec97f4ba81311b29df1991d08a1a3c8df398f855fbcf5012835c4d82"
+}

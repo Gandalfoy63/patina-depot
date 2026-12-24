@@ -10,8 +10,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use patina_core::api::{
-    AdminGame, AdminSystemFile, Dashboard, DepotTool, ExecutableCandidate, GameStatus,
-    LibraryStatus, MatchKind, PendingWork, PopularGame, SetupReport, UpdateGameRequest,
+    AdminGame, AdminSystemFile, Dashboard, DepotTool, ExecutableCandidate, GameContents,
+    GameStatus, LibraryStatus, MatchKind, PendingWork, PopularGame, SetupReport, UpdateGameRequest,
     UserActivity,
 };
 use patina_core::manifest::SetupManifest;
@@ -38,6 +38,7 @@ pub fn router() -> Router<AppState> {
         .route("/games", get(list_games))
         .route("/games/{game_id}", patch(update_game).delete(delete_build))
         .route("/games/{game_id}/executables", get(executable_candidates))
+        .route("/games/{game_id}/contents", get(game_contents))
         .route("/setup-reports", get(list_setup_reports))
         .route(
             "/setup-reports/{report_id}",
@@ -47,6 +48,18 @@ pub fn router() -> Router<AppState> {
         .route("/system-files", get(list_system_files))
         .route("/tools", get(list_tools))
         .route("/games/{game_id}/art/{kind}", get(game_art))
+}
+
+/// The parts of a game, and what was released for it that is not here.
+async fn game_contents(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Path(game_id): Path<String>,
+) -> ApiResult<Json<GameContents>> {
+    let game = find_game(&state.pool, &game_id).await?;
+    Ok(Json(
+        crate::contents::of_game(&state.pool, &game.id, game.platform).await?,
+    ))
 }
 
 /// A picture the Depot found for a game.
@@ -217,10 +230,13 @@ async fn load_games(pool: &sqlx::SqlitePool, only: Option<&str>) -> ApiResult<Ve
             build_count: 0,
             is_current_build: false,
             art: Default::default(),
+            contents: Default::default(),
         })
         .collect();
     let art = crate::art::all(pool).await?;
+    let mut contents = crate::contents::summaries(pool, only).await?;
     for game in &mut games {
+        game.contents = contents.remove(&game.id).unwrap_or_default();
         game.art = art.get(&game.family_id).copied().unwrap_or_default();
     }
     mark_current_builds(&mut games);
@@ -457,6 +473,24 @@ async fn update_game(
     )
     .execute(&mut *transaction)
     .await?;
+    // Hidden or shown, a game is so with all its builds.
+    if request.status == Some(GameStatus::Hidden) {
+        sqlx::query!(
+            "UPDATE games SET status = 'hidden' WHERE family_id = ? AND kind = 'game'",
+            current.family_id
+        )
+        .execute(&mut *transaction)
+        .await?;
+    } else if request.status.is_some() && current.status == GameStatus::Hidden {
+        sqlx::query!(
+            "UPDATE games SET status = CASE WHEN platform = 'pc' AND executable IS NULL
+                 THEN 'review' ELSE 'ready' END
+             WHERE family_id = ? AND kind = 'game' AND status = 'hidden'",
+            current.family_id
+        )
+        .execute(&mut *transaction)
+        .await?;
+    }
     transaction.commit().await?;
     crate::live::library_changed(&state);
     Ok(Json(find_game(&state.pool, &game_id).await?))

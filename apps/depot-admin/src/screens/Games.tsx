@@ -9,6 +9,7 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  IconButton,
   Input,
   Select,
   Skeleton,
@@ -16,12 +17,18 @@ import {
 } from "@patina/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowUpCircle,
   CircleCheck,
   Cpu,
+  Eye,
+  EyeOff,
   Gamepad2,
+  Globe,
   History,
+  Info,
   Layers,
   LoaderCircle,
+  Pencil,
   Search,
   Trash2,
   TriangleAlert,
@@ -31,12 +38,21 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useI18n } from "../i18n/I18n";
 import { api, gameArtUrl } from "../lib/api";
-import { formatBytes } from "../lib/format";
+import { formatBytes, formatDate } from "../lib/format";
 import { keys, useErrorMessage } from "../lib/queries";
+import { GameFiles } from "./GameContents";
 import { GameAbout, MetadataPanel, useMetadata, WrongGameDialog } from "./GameMetadata";
 
-type Filter = "all" | "review" | "ready" | "missing" | "unrecognised";
-const FILTERS: Filter[] = ["all", "review", "ready", "missing", "unrecognised"];
+type Filter = "all" | "review" | "ready" | "outdated" | "hidden" | "missing" | "unrecognised";
+const FILTERS: Filter[] = [
+  "all",
+  "review",
+  "ready",
+  "outdated",
+  "hidden",
+  "missing",
+  "unrecognised",
+];
 const SKELETON_CARDS = 12;
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-6";
 
@@ -56,6 +72,10 @@ function matchesFilter(
   if (filter === "unrecognised") return unrecognised.has(game.id);
   if (filter === "missing") return game.is_missing;
   if (filter === "all") return true;
+  if (filter === "outdated") {
+    const { needs_update, missing_dlc } = game.contents;
+    return !game.is_missing && (needs_update || missing_dlc > 0);
+  }
   return game.status === filter && !game.is_missing;
 }
 
@@ -66,7 +86,7 @@ export function Games() {
   const filterParam = params.get("status");
   const filter: Filter = FILTERS.includes(filterParam as Filter) ? (filterParam as Filter) : "all";
   const [query, setQuery] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const games = useQuery({ queryKey: keys.games, queryFn: api.games });
   const metadata = useMetadata();
@@ -99,7 +119,7 @@ export function Games() {
         game.title.toLocaleLowerCase().includes(needle),
     )
     .sort(COMPARE[sort]);
-  const editing = games.data?.find((game) => game.id === editingId) ?? null;
+  const open = games.data?.find((game) => game.id === openId) ?? null;
   const deleting = games.data?.find((game) => game.id === deletingId) ?? null;
 
   return (
@@ -190,18 +210,18 @@ export function Games() {
         // A new grid per filter, which fades in; typing only narrows it, in place.
         <ul key={`${filter} ${platform} ${sort}`} className={`fade-in ${GRID}`}>
           {visible.map((game) => (
-            <GameCard key={game.id} game={game} onEdit={() => setEditingId(game.id)} />
+            <GameCard key={game.id} game={game} onOpen={() => setOpenId(game.id)} />
           ))}
         </ul>
       )}
-      {editing && (
-        <GameEditor
-          key={editing.id}
-          game={editing}
-          onClose={() => setEditingId(null)}
+      {open && (
+        <GameDialog
+          key={open.id}
+          game={open}
+          onClose={() => setOpenId(null)}
           onDelete={() => {
-            setEditingId(null);
-            setDeletingId(editing.id);
+            setOpenId(null);
+            setDeletingId(open.id);
           }}
         />
       )}
@@ -318,8 +338,8 @@ function SystemFileRow({ file }: { file: AdminSystemFile }) {
   );
 }
 
-/** One build: its cover, or its name in place of one. Opens the editor. */
-function GameCard({ game, onEdit }: { game: AdminGame; onEdit: () => void }) {
+/** One build: its cover, or its name in place of one. Opens its page. */
+function GameCard({ game, onOpen }: { game: AdminGame; onOpen: () => void }) {
   const { t, locale } = useI18n();
   const [isBroken, setIsBroken] = useState(false);
   const isHashing = game.hashed_count < game.file_count;
@@ -328,8 +348,8 @@ function GameCard({ game, onEdit }: { game: AdminGame; onEdit: () => void }) {
     <li>
       <button
         type="button"
-        onClick={onEdit}
-        aria-label={t("game-edit-label", { title: game.title })}
+        onClick={onOpen}
+        aria-label={t("game-open-label", { title: game.title })}
         className="group flex w-full flex-col gap-2 rounded-lg text-left"
       >
         <span className="relative flex aspect-2/3 w-full items-center justify-center overflow-hidden rounded-lg border border-border bg-surface transition-colors group-hover:border-accent">
@@ -340,7 +360,7 @@ function GameCard({ game, onEdit }: { game: AdminGame; onEdit: () => void }) {
               loading="lazy"
               decoding="async"
               onError={() => setIsBroken(true)}
-              className={`size-full object-cover ${game.is_missing ? "opacity-40" : ""}`}
+              className={`size-full object-cover ${game.is_missing || game.status === "hidden" ? "opacity-40" : ""}`}
             />
           ) : (
             <span className="flex flex-col items-center gap-3 p-4 text-center text-fg-muted">
@@ -356,13 +376,21 @@ function GameCard({ game, onEdit }: { game: AdminGame; onEdit: () => void }) {
           <span className="truncate font-semibold">{game.title}</span>
           <span className="truncate text-fg-muted text-sm">
             {t(`platform-${game.platform}`)}
-            {game.version ? ` · ${game.version}` : ""}
+            {shownVersion(game) ? ` · ${shownVersion(game)}` : ""}
           </span>
           <span className="truncate text-fg-subtle text-sm tabular-nums">
             {isHashing
               ? t("game-hashing", { done: game.hashed_count, total: game.file_count })
               : formatBytes(game.size_bytes, locale)}
           </span>
+          {(game.contents.updates > 0 || game.contents.dlc > 0) && (
+            <span className="truncate text-fg-subtle text-sm tabular-nums">
+              {t("game-contents-count", {
+                updates: game.contents.updates,
+                dlc: game.contents.dlc,
+              })}
+            </span>
+          )}
         </span>
       </button>
     </li>
@@ -386,6 +414,17 @@ function CardBadges({ game }: { game: AdminGame }) {
               : t("game-review")}
           </Badge>
         )
+      )}
+      {game.status === "hidden" && <Badge icon={EyeOff}>{t("game-hidden")}</Badge>}
+      {!game.is_missing && game.contents.needs_update && (
+        <Badge tone="warning" icon={ArrowUpCircle}>
+          {t("game-needs-update")}
+        </Badge>
+      )}
+      {game.contents.online === "online_fix" && (
+        <Badge tone="info" icon={Globe}>
+          {t("game-online-fix")}
+        </Badge>
       )}
       {game.build_count > 1 &&
         (game.is_current_build ? (
@@ -454,7 +493,8 @@ function joinArguments(values: string[]): string {
   return values.map((value) => (/\s/.test(value) ? `"${value}"` : value)).join(" ");
 }
 
-function GameEditor({
+/** All there is to know about a game; the pencil at the top opens its editing. */
+function GameDialog({
   game,
   onClose,
   onDelete,
@@ -471,11 +511,13 @@ function GameEditor({
   const [executable, setExecutable] = useState(game.executable ?? "");
   const [argumentText, setArgumentText] = useState(joinArguments(game.arguments));
   const [isCorrecting, setIsCorrecting] = useState(false);
+  // A game to review is opened to be approved.
+  const [isEditing, setIsEditing] = useState(game.status === "review");
   const isPc = game.platform === "pc";
   const candidates = useQuery({
     queryKey: keys.executables(game.id),
     queryFn: () => api.executables(game.id),
-    enabled: isPc,
+    enabled: isPc && isEditing,
   });
   const save = useMutation({
     mutationFn: (change: Partial<UpdateGameRequest>) => api.updateGame(game.id, change),
@@ -488,6 +530,17 @@ function GameEditor({
   const clearSetup = useMutation({
     mutationFn: () => api.updateGame(game.id, { setup: { steps: [] } }),
     onSuccess: () => void client.invalidateQueries({ queryKey: keys.games }),
+  });
+  const isHidden = game.status === "hidden";
+  const setHidden = useMutation({
+    mutationFn: () =>
+      api.updateGame(game.id, {
+        status: !isHidden ? "hidden" : isPc && !game.executable ? "review" : "ready",
+      }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.games });
+      void client.invalidateQueries({ queryKey: keys.dashboard });
+    },
   });
 
   const change = (): Partial<UpdateGameRequest> => ({
@@ -502,120 +555,192 @@ function GameEditor({
       <Dialog
         isOpen
         size="lg"
-        title={t("game-edit-title")}
+        title={isEditing ? t("game-edit-label", { title: game.title }) : game.title}
         closeLabel={t("action-close")}
         onClose={onClose}
+        actions={
+          <IconButton
+            icon={isEditing ? Info : Pencil}
+            label={t(isEditing ? "action-show-information" : "action-edit")}
+            size="sm"
+            onClick={() => setIsEditing(!isEditing)}
+          />
+        }
         footer={
-          <>
-            {game.build_count > 1 && !game.is_current_build && (
-              <Button variant="danger" icon={Trash2} className="mr-auto" onClick={onDelete}>
-                {t("action-delete")}
+          !isEditing ? undefined : (
+            <>
+              {game.build_count > 1 && !game.is_current_build && (
+                <Button variant="danger" icon={Trash2} className="mr-auto" onClick={onDelete}>
+                  {t("action-delete")}
+                </Button>
+              )}
+              <Button variant="ghost" onClick={onClose}>
+                {t("action-cancel")}
               </Button>
-            )}
-            <Button variant="ghost" onClick={onClose}>
-              {t("action-cancel")}
-            </Button>
-            <Button isLoading={save.isPending} onClick={() => save.mutate(change())}>
-              {t("action-save")}
-            </Button>
-            {game.status === "review" && (
-              <Button
-                icon={CircleCheck}
-                data-autofocus
-                disabled={!canApprove}
-                isLoading={save.isPending}
-                onClick={() => save.mutate({ ...change(), status: "ready" })}
-              >
-                {t("action-approve")}
+              <Button isLoading={save.isPending} onClick={() => save.mutate(change())}>
+                {t("action-save")}
               </Button>
-            )}
-          </>
+              {game.status === "review" && (
+                <Button
+                  icon={CircleCheck}
+                  data-autofocus
+                  disabled={!canApprove}
+                  isLoading={save.isPending}
+                  onClick={() => save.mutate({ ...change(), status: "ready" })}
+                >
+                  {t("action-approve")}
+                </Button>
+              )}
+            </>
+          )
         }
       >
-        <div className="flex flex-col gap-4">
-          {game.art.has_hero && (
-            <img
-              src={gameArtUrl(game, "hero")}
-              alt=""
-              className="fade-in aspect-3/1 w-full rounded-md object-cover"
-            />
-          )}
-          <GameAbout game={game} onCorrect={() => setIsCorrecting(true)} />
-          <p className="break-all font-mono text-xs text-fg-muted">{game.location}</p>
-          <Field label={t("field-title")}>
-            {(id) => (
-              <Input id={id} value={title} onChange={(event) => setTitle(event.target.value)} />
+        {!isEditing ? (
+          <GameInformation game={game} onCorrect={() => setIsCorrecting(true)} />
+        ) : (
+          <div className="fade-in flex flex-col gap-4">
+            <Field label={t("field-title")}>
+              {(id) => (
+                <Input id={id} value={title} onChange={(event) => setTitle(event.target.value)} />
+              )}
+            </Field>
+            <Field label={t("field-version")}>
+              {(id) => (
+                <Input
+                  id={id}
+                  value={version}
+                  onChange={(event) => setVersion(event.target.value)}
+                />
+              )}
+            </Field>
+            {isPc && (
+              <>
+                <Field label={t("field-executable")} description={t("field-executable-help")}>
+                  {(id) => (
+                    <ExecutablePicker
+                      id={id}
+                      value={executable}
+                      onChange={setExecutable}
+                      candidates={candidates.data}
+                      isLoading={candidates.isPending}
+                      error={candidates.isError ? errorMessage(candidates.error) : null}
+                      formatSize={(bytes) => formatBytes(bytes, locale)}
+                    />
+                  )}
+                </Field>
+                <Field label={t("field-arguments")} description={t("field-arguments-help")}>
+                  {(id) => (
+                    <Input
+                      id={id}
+                      value={argumentText}
+                      onChange={(event) => setArgumentText(event.target.value)}
+                    />
+                  )}
+                </Field>
+                <div className="flex flex-col gap-2">
+                  <span className="font-semibold">{t("field-setup")}</span>
+                  {game.setup && game.setup.steps.length > 0 ? (
+                    <>
+                      <ol className="flex flex-col gap-1 text-fg-muted">
+                        {game.setup.steps.map((step, index) => (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: steps have no id; order is the identity
+                          <li key={index}>
+                            {index + 1}.{" "}
+                            {step.kind === "winetricks"
+                              ? t("setup-winetricks", { verbs: step.verbs.join(" ") })
+                              : step.label}
+                          </li>
+                        ))}
+                      </ol>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        className="self-start"
+                        isLoading={clearSetup.isPending}
+                        onClick={() => clearSetup.mutate()}
+                      >
+                        {t("action-clear-setup")}
+                      </Button>
+                    </>
+                  ) : (
+                    <p className="fade-in text-fg-muted">{t("setup-none")}</p>
+                  )}
+                </div>
+              </>
             )}
-          </Field>
-          <Field label={t("field-version")}>
-            {(id) => (
-              <Input id={id} value={version} onChange={(event) => setVersion(event.target.value)} />
-            )}
-          </Field>
-          {isPc && (
-            <>
-              <Field label={t("field-executable")} description={t("field-executable-help")}>
-                {(id) => (
-                  <ExecutablePicker
-                    id={id}
-                    value={executable}
-                    onChange={setExecutable}
-                    candidates={candidates.data}
-                    isLoading={candidates.isPending}
-                    error={candidates.isError ? errorMessage(candidates.error) : null}
-                    formatSize={(bytes) => formatBytes(bytes, locale)}
-                  />
-                )}
-              </Field>
-              <Field label={t("field-arguments")} description={t("field-arguments-help")}>
-                {(id) => (
-                  <Input
-                    id={id}
-                    value={argumentText}
-                    onChange={(event) => setArgumentText(event.target.value)}
-                  />
-                )}
-              </Field>
-              <div className="flex flex-col gap-2">
-                <span className="font-semibold">{t("field-setup")}</span>
-                {game.setup && game.setup.steps.length > 0 ? (
-                  <>
-                    <ol className="flex flex-col gap-1 text-fg-muted">
-                      {game.setup.steps.map((step, index) => (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: steps have no id; order is the identity
-                        <li key={index}>
-                          {index + 1}.{" "}
-                          {step.kind === "winetricks"
-                            ? t("setup-winetricks", { verbs: step.verbs.join(" ") })
-                            : step.label}
-                        </li>
-                      ))}
-                    </ol>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      className="self-start"
-                      isLoading={clearSetup.isPending}
-                      onClick={() => clearSetup.mutate()}
-                    >
-                      {t("action-clear-setup")}
-                    </Button>
-                  </>
-                ) : (
-                  <p className="fade-in text-fg-muted">{t("setup-none")}</p>
-                )}
+            <div className="flex flex-wrap items-center gap-4 border-t border-border pt-4">
+              <div className="flex min-w-0 flex-1 basis-56 flex-col">
+                <span className="font-semibold">
+                  {t(isHidden ? "game-hidden-title" : "game-hide-title")}
+                </span>
+                <span className="text-fg-muted">{t("game-hide-help")}</span>
               </div>
-            </>
-          )}
-          {(save.isError || clearSetup.isError) && (
-            <p role="alert" className="reveal-in text-danger">
-              {errorMessage(save.error ?? clearSetup.error)}
-            </p>
-          )}
-        </div>
+              <Button
+                icon={isHidden ? Eye : EyeOff}
+                isLoading={setHidden.isPending}
+                onClick={() => setHidden.mutate()}
+              >
+                {t(isHidden ? "action-show-game" : "action-hide-game")}
+              </Button>
+            </div>
+            {(save.isError || clearSetup.isError || setHidden.isError) && (
+              <p role="alert" className="reveal-in text-danger">
+                {errorMessage(save.error ?? clearSetup.error ?? setHidden.error)}
+              </p>
+            )}
+          </div>
+        )}
       </Dialog>
       {isCorrecting && <WrongGameDialog game={game} onClose={() => setIsCorrecting(false)} />}
     </>
+  );
+}
+
+/** The first release of a console game counts as version 0, which says nothing. */
+const shownVersion = (game: AdminGame): string | null =>
+  game.version === "0" ? null : game.version;
+
+function GameInformation({ game, onCorrect }: { game: AdminGame; onCorrect: () => void }) {
+  const { t, locale } = useI18n();
+  const facts = [
+    { label: t("field-platform"), value: t(`platform-${game.platform}`) },
+    { label: t("game-format"), value: game.format },
+    { label: t("field-version"), value: shownVersion(game) },
+    { label: t("game-size"), value: formatBytes(game.size_bytes, locale) },
+    { label: t("game-files"), value: game.file_count.toLocaleString(locale) },
+    { label: t("field-executable"), value: game.executable },
+    { label: t("game-added"), value: formatDate(game.added_at, locale) },
+    { label: t("game-location"), value: game.location },
+  ].filter((fact) => fact.value);
+  return (
+    <div className="fade-in flex flex-col gap-6">
+      {game.art.has_hero && (
+        <img
+          src={gameArtUrl(game, "hero")}
+          alt=""
+          className="fade-in aspect-3/1 w-full rounded-md object-cover"
+        />
+      )}
+      {game.status === "hidden" && (
+        <p className="flex items-start gap-2 text-fg-muted">
+          <EyeOff size={18} className="mt-0.5 shrink-0" aria-hidden />
+          {t("game-hidden-title")}
+        </p>
+      )}
+      <GameAbout game={game} onCorrect={onCorrect} />
+      <GameFiles game={game} />
+      <section className="flex flex-col gap-3">
+        <h3 className="font-semibold">{t("game-details")}</h3>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+          {facts.map(({ label, value }) => (
+            <div key={label} className="contents">
+              <dt className="text-fg-muted">{label}</dt>
+              <dd className="break-words">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </div>
   );
 }
 

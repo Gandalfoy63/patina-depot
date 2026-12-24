@@ -14,6 +14,7 @@ mod art;
 mod auth;
 mod backup;
 mod config;
+mod contents;
 mod db;
 mod diagnostics;
 mod discord_bot;
@@ -45,6 +46,7 @@ mod settings;
 mod settings_tests;
 mod sources;
 mod state;
+mod title_list;
 mod tls;
 mod validate;
 

@@ -111,7 +111,6 @@ game-missing = Missing
 game-review = To review
 game-needs-executable = Needs an executable
 game-ready = Available
-game-edit-title = Edit game
 field-title = Title
 field-version = Version
 field-executable = Executable
@@ -1111,3 +1110,76 @@ action-correct-key = Correct the key
 metadata-service-name-steam = Steam
 metadata-service-name-igdb = IGDB
 metadata-service-name-steamgriddb = SteamGridDB
+
+## A game's page
+game-open-label = { $title }, show its information
+game-format = Format
+game-size = Size
+game-files = Files
+game-added = Added
+game-location = Folder
+game-details = Details
+game-hidden = Hidden
+game-needs-update = Update missing
+game-online-fix = Online fix
+game-contents-count = { $updates ->
+    [0] No update
+    [one] 1 update
+   *[other] { $updates } updates
+}, { $dlc } DLC
+game-hide-title = Hide this game
+game-hidden-title = This game is hidden. Nobody can see or download it.
+game-hide-help = Its files stay on the disk. Copies people already installed keep working.
+action-hide-game = Hide
+action-show-game = Show again
+action-show-information = Back to the information
+games-filter-outdated = Something missing
+games-filter-hidden = Hidden
+contents-error = Cannot read what this game holds.
+contents-empty = This game has no files.
+contents-title = On your disk
+contents-newer = Compared with what was released
+contents-whole = You have the newest update and every known DLC.
+contents-missing-update = The newest update is missing: { $version }.
+contents-missing-update-dated = The newest update is missing: { $version }, released { $date }.
+contents-outdated = { $count ->
+    [one] 1 file here has a newer version.
+   *[other] { $count } files here have a newer version.
+}
+contents-missing-dlc = { $count ->
+    [one] 1 DLC is missing.
+   *[other] { $count } DLC are missing.
+} Some may be sold in another region only.
+contents-unnamed-dlc = { $count ->
+    [one] 1 more DLC is listed without a name. It is often for another region.
+   *[other] { $count } more DLC are listed without a name. They are often for another region.
+}
+contents-checked = List of releases from titledb, checked { $date }.
+contents-no-list = There is no list of releases for this console, so newer updates and DLC cannot be told.
+contents-not-listed = This game is not in the list of releases, or its files do not say which game they are.
+contents-list-pending = The list of Switch releases is not here yet. The Depot fetches it by itself.
+contents-online = Online play
+contents-online-fix = An online fix is included. People play together when they have the same one.
+contents-online-lan = No online fix, but it can play over a local network.
+contents-online-none = No online fix was found in its files.
+contents-part-base = { $count ->
+    [one] Game
+   *[other] Game, { $count } files
+}
+contents-part-update = { $count ->
+    [one] Update
+   *[other] { $count } updates
+}
+contents-part-dlc = { $count } DLC
+contents-part-licence = { $count ->
+    [one] Licence
+   *[other] { $count } licences
+}
+contents-part-other = Other files
+contents-whole-folder = The whole folder
+contents-version = Version { $version }
+contents-version-step = Version { $version }, update { $number }
+contents-files = { $count } files
+contents-checking = Being checked
+contents-superseded = Replaced by a newer one
+contents-item-outdated = Newer one exists

@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT path, size_bytes, blake3 IS NOT NULL AS \"is_checked!: bool\"\n           FROM game_files WHERE game_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "size_bytes",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_files",
+            "name": "size_bytes"
+          }
+        }
+      },
+      {
+        "name": "is_checked!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1910cabcaf7c503b27abd5345f00b5136c9945c95f011bc29fd61727291a8a07"
+}

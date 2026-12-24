@@ -38,14 +38,15 @@ pub fn status_text(status: GameStatus) -> &'static str {
     match status {
         GameStatus::Review => "review",
         GameStatus::Ready => "ready",
+        GameStatus::Hidden => "hidden",
     }
 }
 
 pub fn parse_status(text: &str) -> GameStatus {
-    if text == "ready" {
-        GameStatus::Ready
-    } else {
-        GameStatus::Review
+    match text {
+        "ready" => GameStatus::Ready,
+        "hidden" => GameStatus::Hidden,
+        _ => GameStatus::Review,
     }
 }
 
@@ -473,7 +474,18 @@ async fn insert_game(
     } else {
         status
     };
-    let status = status_text(status);
+    // A new build of a game the owner hid stays hidden with it.
+    let is_hidden = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM games WHERE family_id = ? AND status = 'hidden') AS "is_hidden!: bool""#,
+        family_id
+    )
+    .fetch_one(&mut **transaction)
+    .await?;
+    let status = status_text(if is_hidden {
+        GameStatus::Hidden
+    } else {
+        status
+    });
     let match_kind = match_text(game.match_kind);
     let kind = match game.system_kind {
         Some(kind) => kind.as_text(),
