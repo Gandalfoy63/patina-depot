@@ -602,6 +602,9 @@ fn a_library_that_is_away_gets_nothing_and_costs_nothing() {
     let places = Places::new(false);
     places.fill();
     let mut plan = places.plan(true);
+    // On one file system a rename takes the originals along; a copy leaves
+    // them on the disk until the end. The temp folder may be either.
+    let is_renamed = files::is_one_mount(&plan.disk, &plan.library);
     let depth = plan.library_depth;
     // One mount fewer than there was: an empty mount folder.
     plan.library_depth = depth + 1;
@@ -616,15 +619,18 @@ fn a_library_that_is_away_gets_nothing_and_costs_nothing() {
     mover::place(&plan).unwrap();
     plan.library_depth = depth + 1;
     assert!(away(mover::clear(&plan)));
-    assert!(is_whole(&plan.disk.join("Quest")));
+    assert!(is_whole(&plan.destination));
+    assert_ne!(is_whole(&plan.disk.join("Quest")), is_renamed);
     // The game is not where it was put: the originals stay.
     plan.library_depth = depth;
-    std::fs::rename(&plan.destination, places.library.path().join("elsewhere")).unwrap();
+    let elsewhere = places.library.path().join("elsewhere");
+    std::fs::rename(&plan.destination, &elsewhere).unwrap();
     assert!(matches!(
         mover::clear(&plan),
         Err(MoveError::LibraryChanged)
     ));
-    assert!(is_whole(&plan.disk.join("Quest")));
+    assert!(is_whole(&elsewhere));
+    assert_ne!(is_whole(&plan.disk.join("Quest")), is_renamed);
 }
 
 #[test]
