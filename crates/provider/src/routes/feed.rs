@@ -136,7 +136,7 @@ impl FeedView {
             .into_iter()
             .map(|user| (user.id, user.display_name))
             .collect();
-        let families = super::client::visible_builds(pool, viewer, None)
+        let families = super::client::allowed_builds(pool, viewer, None)
             .await?
             .into_iter()
             .map(|build| build.family_id)

@@ -1841,6 +1841,70 @@ async fn deleting_a_rom_spares_its_neighbours() {
     assert!(roms.join("Neighbour.gba").exists());
 }
 
+/// Every file request is authorized by the short lookup: it must allow what
+/// the full one lists, and nothing else.
+#[tokio::test]
+async fn the_short_build_lookup_allows_the_same_builds() {
+    use crate::routes::client::{allowed_builds, visible_builds};
+    let library = library().await;
+    let pool = &library.depot.state.pool;
+    let user: i64 = sqlx::query_scalar("SELECT id FROM users LIMIT 1")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let quest = library.publish_pc_game().await;
+    let demo = library.game_id("Homebrew Demo").await;
+    let steps = [
+        ("only the ready game", "", 1),
+        (
+            "both ready",
+            "UPDATE games SET status = 'ready' WHERE kind = 'game'",
+            2,
+        ),
+        ("one is given", "UPDATE users SET can_see_all_games = 0", 0),
+        (
+            "given one",
+            "INSERT INTO user_games (user_id, game_id) SELECT u.id, g.family_id FROM users u, games g WHERE g.title = 'Patina Quest'",
+            1,
+        ),
+        (
+            "given all, one file unchecked",
+            "UPDATE users SET can_see_all_games = 1;
+             UPDATE game_files SET blake3 = NULL WHERE path = 'data/level1.pak'",
+            1,
+        ),
+        ("missing", "UPDATE games SET is_missing = 1", 0),
+        (
+            "no files at all",
+            "UPDATE games SET is_missing = 0; DELETE FROM game_files",
+            0,
+        ),
+    ];
+    for (name, change, expected) in steps {
+        sqlx::raw_sql(change).execute(pool).await.unwrap();
+        for family in [None, Some(quest.as_str()), Some(demo.as_str())] {
+            let mut allowed: Vec<String> = allowed_builds(pool, user, family)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|build| build.id)
+                .collect();
+            let mut visible: Vec<String> = visible_builds(pool, user, family)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|build| build.id)
+                .collect();
+            allowed.sort();
+            visible.sort();
+            assert_eq!(allowed, visible, "{name}, {family:?}");
+            if family.is_none() {
+                assert_eq!(allowed.len(), expected, "{name}");
+            }
+        }
+    }
+}
+
 fn client_json(method: Method, uri: &str, key: &str, value: Option<&Value>) -> Request<Body> {
     Request::builder()
         .method(method)

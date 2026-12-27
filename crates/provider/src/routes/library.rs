@@ -191,8 +191,9 @@ async fn load_games(pool: &sqlx::SqlitePool, only: Option<&str>) -> ApiResult<Ve
                   g.is_missing AS "is_missing: bool", g.executable, g.arguments, g.setup,
                   g.storage_path, g.folder, g.added_at,
                   COALESCE(SUM(f.size_bytes), 0) AS "size_bytes!: i64",
-                  COUNT(f.path) AS "file_count!: i64",
-                  COUNT(f.blake3) AS "hashed_count!: i64"
+                  COUNT(f.size_bytes) AS "file_count!: i64",
+                  COUNT(f.size_bytes) - (SELECT COUNT(*) FROM game_files h
+                                         WHERE h.game_id = g.id AND h.blake3 IS NULL) AS "hashed_count!: i64"
            FROM games g LEFT JOIN game_files f ON f.game_id = g.id
            WHERE g.kind = 'game'
              AND (?1 IS NULL OR g.family_id = (SELECT family_id FROM games WHERE id = ?1))

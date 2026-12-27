@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.id AS \"id!\", g.family_id, g.version, g.added_at\n           FROM games g JOIN users u ON u.id = ?1\n           WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0\n             AND (?2 IS NULL OR g.family_id = ?2)\n             AND EXISTS (SELECT 1 FROM game_files f WHERE f.game_id = g.id)\n             AND NOT EXISTS (SELECT 1 FROM game_files h INDEXED BY game_files_unhashed_by_game\n                             WHERE h.game_id = g.id AND h.blake3 IS NULL)\n             AND (u.can_see_all_games = 1\n                  OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.family_id))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "family_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "family_id"
+          }
+        }
+      },
+      {
+        "name": "version",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "name": "added_at",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "added_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "b5f1b57b3711d5776653acc1b17c34e911c2ce2b22cf4ae9f991634b7652ad6c"
+}

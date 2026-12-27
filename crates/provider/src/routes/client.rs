@@ -110,7 +110,7 @@ pub(crate) async fn visible_builds(
     let rows = sqlx::query!(
         r#"SELECT g.id AS "id!", g.family_id, g.title, g.platform, g.format, g.version, g.setup,
                   g.added_at, g.updated_at,
-                  COALESCE(SUM(f.size_bytes), 0) AS "size_bytes!: i64", COUNT(f.path) AS "file_count!: i64"
+                  COALESCE(SUM(f.size_bytes), 0) AS "size_bytes!: i64", COUNT(*) AS "file_count!: i64"
            FROM games g JOIN users u ON u.id = ?1
            JOIN game_files f ON f.game_id = g.id
            WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0
@@ -140,6 +140,62 @@ pub(crate) async fn visible_builds(
             updated_at: row.updated_at,
         })
         .collect())
+}
+
+/// A build the user may download, without its size: cheap enough to look up
+/// for every file of a download.
+#[derive(Debug)]
+pub(crate) struct AllowedBuild {
+    pub(crate) id: String,
+    pub(crate) family_id: String,
+    version: Option<String>,
+    added_at: i64,
+}
+
+/// The same builds as [`visible_builds`]. This one never reads a game's files
+/// one by one, which made each file of a large game cost as much as the game.
+pub(crate) async fn allowed_builds(
+    pool: &sqlx::SqlitePool,
+    user_id: i64,
+    family_id: Option<&str>,
+) -> ApiResult<Vec<AllowedBuild>> {
+    Ok(sqlx::query_as!(
+        AllowedBuild,
+        r#"SELECT g.id AS "id!", g.family_id, g.version, g.added_at
+           FROM games g JOIN users u ON u.id = ?1
+           WHERE g.kind = 'game' AND g.status = 'ready' AND g.is_missing = 0
+             AND (?2 IS NULL OR g.family_id = ?2)
+             AND EXISTS (SELECT 1 FROM game_files f WHERE f.game_id = g.id)
+             AND NOT EXISTS (SELECT 1 FROM game_files h INDEXED BY game_files_unhashed_by_game
+                             WHERE h.game_id = g.id AND h.blake3 IS NULL)
+             AND (u.can_see_all_games = 1
+                  OR EXISTS (SELECT 1 FROM user_games ug WHERE ug.user_id = u.id AND ug.game_id = g.family_id))"#,
+        user_id,
+        family_id
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+/// The id of the build to serve: the one asked for, else the newest. Not
+/// found when the user may not see it.
+async fn allowed_build(
+    pool: &sqlx::SqlitePool,
+    user_id: i64,
+    family_id: &str,
+    build_id: Option<&str>,
+) -> ApiResult<String> {
+    let builds = allowed_builds(pool, user_id, Some(family_id)).await?;
+    let chosen = match build_id {
+        Some(build_id) => builds.into_iter().find(|build| build.id == build_id),
+        None => builds.into_iter().max_by(|left, right| {
+            versions::compare_builds(
+                (left.version.as_deref(), left.added_at),
+                (right.version.as_deref(), right.added_at),
+            )
+        }),
+    };
+    chosen.map(|build| build.id).ok_or(ApiError::NotFound)
 }
 
 /// Builds of one game, newest first.
@@ -308,14 +364,14 @@ async fn soundtrack(
     Path(game_id): Path<String>,
     Query(query): Query<BuildQuery>,
 ) -> ApiResult<Json<DepotSoundtrack>> {
-    let (build, _) = resolve_build(
+    let build_id = allowed_build(
         &state.pool,
         client.user_id,
         &game_id,
         query.build.as_deref(),
     )
     .await?;
-    let files = recorded_files(&state.pool, &build.id).await?;
+    let files = recorded_files(&state.pool, &build_id).await?;
     let sizes: HashMap<&str, i64> = files
         .iter()
         .map(|file| (file.path.as_str(), file.size_bytes))
@@ -332,10 +388,7 @@ async fn soundtrack(
             }
         })
         .collect();
-    Ok(Json(DepotSoundtrack {
-        build_id: build.id,
-        tracks,
-    }))
+    Ok(Json(DepotSoundtrack { build_id, tracks }))
 }
 
 /// A game's cover, hero or logo, for the people who can see the game.
@@ -344,8 +397,8 @@ async fn game_art(
     client: Client,
     Path((game_id, kind)): Path<(String, String)>,
 ) -> ApiResult<Response> {
-    let (build, _) = resolve_build(&state.pool, client.user_id, &game_id, None).await?;
-    super::library::art_response(&state, &build.id, &kind).await
+    let build_id = allowed_build(&state.pool, client.user_id, &game_id, None).await?;
+    super::library::art_response(&state, &build_id, &kind).await
 }
 
 #[derive(Debug, Deserialize)]
@@ -364,7 +417,7 @@ async fn file_chunks(
     Path(game_id): Path<String>,
     Query(query): Query<FileQuery>,
 ) -> ApiResult<Json<FileChunks>> {
-    let (build, _) = resolve_build(
+    let build_id = allowed_build(
         &state.pool,
         client.user_id,
         &game_id,
@@ -375,14 +428,14 @@ async fn file_chunks(
         r#"SELECT c.blake3, c.chunks FROM file_chunks c
            JOIN game_files f ON f.game_id = c.game_id AND f.path = c.path AND f.blake3 = c.blake3
            WHERE c.game_id = ? AND c.path = ?"#,
-        build.id,
+        build_id,
         query.path
     )
     .fetch_optional(&state.pool)
     .await?
     .ok_or(ApiError::NotFound)?;
     let chunks = patina_core::chunks::unpack(&row.chunks).ok_or_else(|| {
-        tracing::error!(game = %build.id, "stored chunks are damaged");
+        tracing::error!(game = %build_id, "stored chunks are damaged");
         ApiError::Internal
     })?;
     Ok(Json(FileChunks {
@@ -404,14 +457,14 @@ async fn download_file(
         .downloads
         .take(client.key_id, Instant::now())
         .map_err(ApiError::RateLimited)?;
-    let (build, _) = resolve_build(
+    let build_id = allowed_build(
         &state.pool,
         client.user_id,
         &game_id,
         query.build.as_deref(),
     )
     .await?;
-    serve_recorded_file(&state, &client, build.id, query.path, request).await
+    serve_recorded_file(&state, &client, build_id, query.path, request).await
 }
 
 /// Serves a file a scan recorded and hashed, for a game or system files the
@@ -633,7 +686,7 @@ async fn submit_setup_report(
     Json(request): Json<SetupReportRequest>,
 ) -> ApiResult<StatusCode> {
     // A report is about the build the player has: the newest one.
-    let (build, _) = resolve_build(&state.pool, client.user_id, &game_id, None).await?;
+    let build_id = allowed_build(&state.pool, client.user_id, &game_id, None).await?;
     request
         .setup
         .validate()
@@ -657,7 +710,7 @@ async fn submit_setup_report(
     let now = now_seconds();
     sqlx::query!(
         "INSERT INTO setup_reports (game_id, user_id, setup, created_at) VALUES (?, ?, ?, ?)",
-        build.id,
+        build_id,
         client.user_id,
         setup,
         now

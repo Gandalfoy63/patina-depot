@@ -20,7 +20,7 @@ use crate::auth::Client;
 use crate::auth::secrets::sha256_hex;
 use crate::db::now_seconds;
 use crate::error::{ApiError, ApiResult};
-use crate::routes::client::visible_builds;
+use crate::routes::client::allowed_builds;
 use crate::state::AppState;
 
 const MIN_PORT: u16 = 1024;
@@ -38,7 +38,7 @@ fn invalid(message: &str) -> ApiError {
 
 /// The ids of every build this person may download.
 async fn visible_build_ids(state: &AppState, user_id: i64) -> ApiResult<HashSet<String>> {
-    Ok(visible_builds(&state.pool, user_id, None)
+    Ok(allowed_builds(&state.pool, user_id, None)
         .await?
         .into_iter()
         .map(|build| build.id)

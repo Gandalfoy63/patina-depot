@@ -31,8 +31,7 @@ pub async fn used_bytes(pool: &SqlitePool, key_id: i64, window_seconds: i64) -> 
     .await?)
 }
 
-/// The key's allowance and what it used: the allowance's window, else 30 days.
-pub async fn usage(pool: &SqlitePool, key_id: i64) -> ApiResult<(Option<KeyQuota>, i64)> {
+async fn allowance(pool: &SqlitePool, key_id: i64) -> ApiResult<Option<KeyQuota>> {
     let row = sqlx::query!(
         "SELECT quota_bytes, quota_period FROM client_keys WHERE id = ?",
         key_id
@@ -40,7 +39,12 @@ pub async fn usage(pool: &SqlitePool, key_id: i64) -> ApiResult<(Option<KeyQuota
     .fetch_optional(pool)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let quota = from_columns(row.quota_bytes, row.quota_period.as_deref());
+    Ok(from_columns(row.quota_bytes, row.quota_period.as_deref()))
+}
+
+/// The key's allowance and what it used: the allowance's window, else 30 days.
+pub async fn usage(pool: &SqlitePool, key_id: i64) -> ApiResult<(Option<KeyQuota>, i64)> {
+    let quota = allowance(pool, key_id).await?;
     let window = quota.map_or(UNLIMITED_WINDOW_SECONDS, |quota| {
         quota.period.window_seconds()
     });
@@ -53,11 +57,15 @@ pub async fn quota_usage(pool: &SqlitePool, key_id: i64) -> ApiResult<Option<Quo
 }
 
 /// Refuses a new file request once the allowance is used up.
+/// Runs for every file: a key without an allowance costs no sum.
 pub async fn check(pool: &SqlitePool, key_id: i64) -> ApiResult<()> {
-    match quota_usage(pool, key_id).await? {
-        Some(usage) if usage.used_bytes >= usage.quota.bytes => Err(ApiError::QuotaReached),
-        _ => Ok(()),
+    let Some(quota) = allowance(pool, key_id).await? else {
+        return Ok(());
+    };
+    if used_bytes(pool, key_id, quota.period.window_seconds()).await? >= quota.bytes {
+        return Err(ApiError::QuotaReached);
     }
+    Ok(())
 }
 
 #[cfg(test)]

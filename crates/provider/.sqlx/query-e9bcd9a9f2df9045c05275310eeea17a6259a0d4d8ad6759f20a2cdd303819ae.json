@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.id AS \"id!\", g.family_id, g.title, g.platform, g.format, g.version, g.status, g.match_kind,\n                  g.is_missing AS \"is_missing: bool\", g.executable, g.arguments, g.setup,\n                  g.storage_path, g.folder, g.added_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\",\n                  COUNT(f.path) AS \"file_count!: i64\",\n                  COUNT(f.blake3) AS \"hashed_count!: i64\"\n           FROM games g LEFT JOIN game_files f ON f.game_id = g.id\n           WHERE g.kind = 'game'\n             AND (?1 IS NULL OR g.family_id = (SELECT family_id FROM games WHERE id = ?1))\n           GROUP BY g.id\n           ORDER BY g.status = 'ready', g.title COLLATE NOCASE, g.added_at DESC",
+  "query": "SELECT g.id AS \"id!\", g.family_id, g.title, g.platform, g.format, g.version, g.status, g.match_kind,\n                  g.is_missing AS \"is_missing: bool\", g.executable, g.arguments, g.setup,\n                  g.storage_path, g.folder, g.added_at,\n                  COALESCE(SUM(f.size_bytes), 0) AS \"size_bytes!: i64\",\n                  COUNT(f.size_bytes) AS \"file_count!: i64\",\n                  COUNT(f.size_bytes) - (SELECT COUNT(*) FROM game_files h\n                                         WHERE h.game_id = g.id AND h.blake3 IS NULL) AS \"hashed_count!: i64\"\n           FROM games g LEFT JOIN game_files f ON f.game_id = g.id\n           WHERE g.kind = 'game'\n             AND (?1 IS NULL OR g.family_id = (SELECT family_id FROM games WHERE id = ?1))\n           GROUP BY g.id\n           ORDER BY g.status = 'ready', g.title COLLATE NOCASE, g.added_at DESC",
   "describe": {
     "columns": [
       {
@@ -171,19 +171,19 @@
       {
         "name": "size_bytes!: i64",
         "ordinal": 15,
-        "type_info": "Integer",
+        "type_info": "Null",
         "origin": "Expression"
       },
       {
         "name": "file_count!: i64",
         "ordinal": 16,
-        "type_info": "Integer",
+        "type_info": "Null",
         "origin": "Expression"
       },
       {
         "name": "hashed_count!: i64",
         "ordinal": 17,
-        "type_info": "Integer",
+        "type_info": "Null",
         "origin": "Expression"
       }
     ],
@@ -206,10 +206,10 @@
       false,
       false,
       false,
-      false,
-      false,
-      false
+      null,
+      null,
+      null
     ]
   },
-  "hash": "94586d621b8727df7a0a84c392e648cc13e85b489c5a36c3707ed6067c980bad"
+  "hash": "e9bcd9a9f2df9045c05275310eeea17a6259a0d4d8ad6759f20a2cdd303819ae"
 }
