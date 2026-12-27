@@ -1744,6 +1744,103 @@ async fn a_new_build_becomes_the_update_and_the_previous_one_stays() {
     );
 }
 
+impl Library {
+    async fn delete_whole_game(&self, game_id: &str) -> StatusCode {
+        self.depot
+            .send(admin_request(
+                Method::DELETE,
+                &format!("/api/v1/admin/games/{game_id}?scope=game"),
+                &self.session,
+                None,
+            ))
+            .await
+            .status()
+    }
+}
+
+#[tokio::test]
+async fn deleting_a_game_removes_every_build_for_good() {
+    let library = library().await;
+    let quest = library.publish_pc_game().await;
+    library.limit_access_to(&[&quest]).await;
+    let native = library._storage.path().join("pc/native");
+    let new_dir = native.join("Patina Quest v2.0");
+    std::fs::create_dir_all(&new_dir).unwrap();
+    std::fs::write(new_dir.join("Patina Quest.exe"), b"MZ patina quest 2.0").unwrap();
+    assert!(crate::library::scan(&library.depot.state).await);
+    crate::library::hash_pending(&library.depot.state).await;
+    assert_eq!(library.admin_games().await.len(), 3);
+    // Not recorded by any scan yet.
+    std::fs::write(native.join("Patina Quest/new.pak"), b"added later").unwrap();
+    let art = crate::recognise::art_folder(&library.depot.state.config.data_dir, &quest).unwrap();
+    std::fs::create_dir_all(&art).unwrap();
+    std::fs::write(art.join("cover.png"), b"cover").unwrap();
+
+    assert_eq!(
+        library.delete_whole_game(&quest).await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(!native.join("Patina Quest").exists());
+    assert!(!new_dir.exists());
+    assert!(!art.exists());
+    let grants: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM user_games WHERE game_id = ?")
+        .bind(&quest)
+        .fetch_one(&library.depot.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(grants, 0);
+
+    assert!(
+        crate::library::scan(&library.depot.state).await,
+        "the library is free again"
+    );
+    let left = library.admin_games().await;
+    assert_eq!(left.len(), 1, "no scan brings it back");
+    assert_eq!(left[0].title, "Homebrew Demo");
+    assert_eq!(
+        library.delete_whole_game(&quest).await,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn a_game_on_an_absent_disk_is_not_reported_as_deleted() {
+    let library = library().await;
+    let quest = library.publish_pc_game().await;
+    let folder = library._storage.path().join("pc/native/Patina Quest");
+    let away = library._storage.path().join("away");
+    std::fs::rename(&folder, &away).unwrap();
+    assert_eq!(
+        library.delete_whole_game(&quest).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(library.admin_games().await.len(), 2, "its record stays");
+
+    // Once a scan marked it missing, the owner may clear it from the list.
+    assert!(crate::library::scan(&library.depot.state).await);
+    assert_eq!(
+        library.delete_whole_game(&quest).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(library.admin_games().await.len(), 1);
+    assert!(away.join("Patina Quest.exe").exists());
+}
+
+#[tokio::test]
+async fn deleting_a_rom_spares_its_neighbours() {
+    let library = library().await;
+    let roms = library._storage.path().join("gba/gba");
+    std::fs::write(roms.join("Neighbour.gba"), b"another rom").unwrap();
+    assert!(crate::library::scan(&library.depot.state).await);
+    let demo = library.game_id("Homebrew Demo").await;
+    assert_eq!(
+        library.delete_whole_game(&demo).await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(!roms.join("Homebrew Demo.gba").exists());
+    assert!(roms.join("Neighbour.gba").exists());
+}
+
 fn client_json(method: Method, uri: &str, key: &str, value: Option<&Value>) -> Request<Body> {
     Request::builder()
         .method(method)

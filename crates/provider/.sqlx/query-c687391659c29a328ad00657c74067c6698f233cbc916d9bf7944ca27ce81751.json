@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE remote_installs SET state = 'cancelled', updated_at = ? WHERE game_id = ? AND state = 'queued'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "c687391659c29a328ad00657c74067c6698f233cbc916d9bf7944ca27ce81751"
+}

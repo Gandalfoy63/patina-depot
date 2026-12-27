@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM activity WHERE depot_game_id = ? AND kind IN ('new_game', 'request_fulfilled')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "72c118e95c91186e109672402ad4c9e824e583b5af69c11d16b1f7d14fbdb2cb"
+}

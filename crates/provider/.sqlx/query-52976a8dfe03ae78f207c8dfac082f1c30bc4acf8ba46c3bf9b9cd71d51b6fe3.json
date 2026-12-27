@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM game_metadata WHERE family_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "52976a8dfe03ae78f207c8dfac082f1c30bc4acf8ba46c3bf9b9cd71d51b6fe3"
+}

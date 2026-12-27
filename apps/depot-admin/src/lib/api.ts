@@ -75,6 +75,8 @@ const REQUEST_TIMEOUT_MS = 15_000;
 const CHECK_TIMEOUT_MS = 60_000;
 /** A share that is asleep takes a while to wake up. */
 const SHARE_TIMEOUT_MS = 40_000;
+/** Many files on a slow share. The Depot goes on with it if the page stops waiting. */
+const DELETE_TIMEOUT_MS = 10 * 60_000;
 /** While the Depot restarts, a question it cannot answer must end soon. */
 const POLL_TIMEOUT_MS = 3_000;
 const CSRF_HEADER = "X-CSRF-Token";
@@ -243,7 +245,14 @@ export const api = {
     request<GameContents>("GET", `/games/${encodeURIComponent(gameId)}/contents`),
   systemFiles: () => request<AdminSystemFile[]>("GET", "/system-files"),
   tools: () => request<DepotTool[]>("GET", "/tools"),
-  deleteBuild: (gameId: string) => request<void>("DELETE", `/games/${gameId}`),
+  /** `build` for one previous build, `game` for the game with all its builds. */
+  deleteGame: (gameId: string, scope: "build" | "game") =>
+    request<void>(
+      "DELETE",
+      `/games/${encodeURIComponent(gameId)}?scope=${scope}`,
+      undefined,
+      DELETE_TIMEOUT_MS,
+    ),
   updateGame: (gameId: string, change: Partial<UpdateGameRequest>) =>
     request<AdminGame>("PATCH", `/games/${encodeURIComponent(gameId)}`, {
       title: null,

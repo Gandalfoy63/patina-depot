@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM games\n               WHERE id != ?1 AND storage_path = ?2\n                 AND (folder = ?3 OR substr(folder, 1, length(?3) + 1) = ?3 || '/')) AS \"is_shared!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "is_shared!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "af6ce9549936222ff95f4a045c88a862d7f67f9d4dd22a2c489d2ea3d1898e1d"
+}

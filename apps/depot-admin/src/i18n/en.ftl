@@ -243,6 +243,15 @@ build-current = Current build
 build-previous = Previous build
 delete-build-title = Delete { $title } { $version }?
 delete-build-description = The build's files are deleted from the Depot's storage. Launchers keep getting the current build, and people keep their access.
+action-delete-build = Delete this build
+action-delete-game = Delete the game
+delete-game-title = Delete { $title }?
+delete-game-description = { $builds ->
+    [one] Its files are deleted from the Depot's storage for good, and nobody can download it any more.
+   *[other] Its { $builds } builds and all their files are deleted from the Depot's storage for good, and nobody can download it any more.
+}
+delete-game-installed = Copies people already installed keep working. To keep the files, hide the game instead.
+delete-game-missing = Its files were not found, so it only leaves the list. If they are on a disk that is away, it comes back with the disk.
 field-import-what = What it is
 imports-what-game = A game
 imports-dialog-title-system = Import system files

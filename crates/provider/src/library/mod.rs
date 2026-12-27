@@ -587,6 +587,30 @@ pub fn resolve_file(storage_path: &str, folder: &str, path: &str) -> Option<Path
     (is_inside && full.is_file()).then_some(full)
 }
 
+/// `<platform>/<format>/<game>`: anything higher holds many games.
+const GAME_FOLDER_DEPTH: usize = 3;
+
+/// Blocking: removes a game's own folder and everything in it, recorded or
+/// not. The caller checked that no other game lives there. Links inside are
+/// removed, never followed. `NotFound` when the storage or folder is away.
+pub fn delete_game_folder(storage_path: &str, folder: &str) -> std::io::Result<()> {
+    let is_game_folder = patina_core::manifest::is_contained_relative_path(folder)
+        && folder.split('/').count() >= GAME_FOLDER_DEPTH;
+    let refused =
+        || std::io::Error::other("the folder is not a game's own folder inside its storage path");
+    if !is_game_folder {
+        return Err(refused());
+    }
+    let root = Path::new(storage_path).canonicalize()?;
+    let target = Path::new(storage_path).join(folder);
+    let is_plain = std::fs::symlink_metadata(&target)?.is_dir();
+    // The path spelled out: a link on the way could lead to another game.
+    if !is_plain || target.canonicalize()? != root.join(folder) {
+        return Err(refused());
+    }
+    std::fs::remove_dir_all(&target)
+}
+
 /// Blocking: removes a build's recorded files, then the folders this left
 /// empty inside its folder. Links are never followed and nothing outside the
 /// build's folder is touched, so other games sharing it keep their files.
@@ -1175,6 +1199,60 @@ mod tests {
         assert_eq!(revision.1, usa.0);
         assert_eq!(revision.2.as_deref(), Some("Rev 1"));
         assert_eq!(europe.1, europe.0);
+    }
+
+    #[test]
+    fn deleting_a_game_folder_takes_everything_and_nothing_else() {
+        let storage = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        write(&outside.path().join("keep.txt"), b"outside");
+        let quest = storage.path().join("pc/native/Quest");
+        write(&quest.join("quest.exe"), b"MZ");
+        write(&quest.join("added/since the scan.pak"), b"new");
+        write(&quest.join(".patina/game.json"), b"{}");
+        write(&storage.path().join("pc/native/Quest 2/quest2.exe"), b"MZ");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(outside.path(), quest.join("linked")).unwrap();
+            std::os::unix::fs::symlink(outside.path(), storage.path().join("pc/native/Away"))
+                .unwrap();
+            std::os::unix::fs::symlink(
+                storage.path().join("pc/native"),
+                storage.path().join("pc/alias"),
+            )
+            .unwrap();
+        }
+        let root = storage.path().to_str().unwrap();
+
+        for refused in [
+            "",
+            "pc",
+            "pc/native",
+            "../a/b",
+            "pc/native/..",
+            #[cfg(unix)]
+            "pc/native/Away",
+            #[cfg(unix)]
+            "pc/alias/Quest",
+        ] {
+            let error = delete_game_folder(root, refused).unwrap_err();
+            assert_ne!(error.kind(), std::io::ErrorKind::NotFound, "{refused}");
+        }
+        assert!(quest.join("quest.exe").exists());
+
+        delete_game_folder(root, "pc/native/Quest").unwrap();
+        assert!(!quest.exists());
+        assert!(storage.path().join("pc/native/Quest 2/quest2.exe").exists());
+        assert!(
+            outside.path().join("keep.txt").exists(),
+            "a link is never followed"
+        );
+        assert_eq!(
+            delete_game_folder(root, "pc/native/Quest")
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::NotFound
+        );
     }
 
     #[test]

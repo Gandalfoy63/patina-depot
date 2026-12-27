@@ -243,6 +243,15 @@ build-current = Version actuelle
 build-previous = Version précédente
 delete-build-title = Supprimer { $title } { $version } ?
 delete-build-description = Les fichiers de cette version sont supprimés du stockage du Depot. Les launchers continuent de recevoir la version actuelle et chacun garde son accès.
+action-delete-build = Supprimer cette version
+action-delete-game = Supprimer le jeu
+delete-game-title = Supprimer { $title } ?
+delete-game-description = { $builds ->
+    [one] Ses fichiers sont supprimés définitivement du stockage du Depot et plus personne ne peut le télécharger.
+   *[other] Ses { $builds } versions et tous leurs fichiers sont supprimés définitivement du stockage du Depot et plus personne ne peut le télécharger.
+}
+delete-game-installed = Les copies déjà installées continuent de fonctionner. Pour garder les fichiers, masquez plutôt le jeu.
+delete-game-missing = Ses fichiers sont introuvables : il quitte seulement la liste. S'ils sont sur un disque absent, il revient avec le disque.
 field-import-what = Ce que c'est
 imports-what-game = Un jeu
 imports-dialog-title-system = Importer des fichiers système

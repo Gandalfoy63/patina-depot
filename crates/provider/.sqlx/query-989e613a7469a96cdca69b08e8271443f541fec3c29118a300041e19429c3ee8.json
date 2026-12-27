@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT storage_path, folder, source_key, is_missing AS \"is_missing: bool\" FROM games WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "storage_path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "storage_path"
+          }
+        }
+      },
+      {
+        "name": "folder",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "folder"
+          }
+        }
+      },
+      {
+        "name": "source_key",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "source_key"
+          }
+        }
+      },
+      {
+        "name": "is_missing: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "is_missing"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "989e613a7469a96cdca69b08e8271443f541fec3c29118a300041e19429c3ee8"
+}

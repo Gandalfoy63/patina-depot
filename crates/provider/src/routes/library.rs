@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::Path as FsPath;
 use std::sync::atomic::Ordering;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
@@ -17,6 +17,7 @@ use patina_core::api::{
 use patina_core::manifest::SetupManifest;
 use patina_core::platform::Platform;
 use patina_core::system::SystemFileKind;
+use serde::Deserialize;
 
 use crate::auth::Owner;
 use crate::db::now_seconds;
@@ -36,7 +37,7 @@ pub fn router() -> Router<AppState> {
         .route("/library", get(library_status))
         .route("/library/scan", post(start_scan))
         .route("/games", get(list_games))
-        .route("/games/{game_id}", patch(update_game).delete(delete_build))
+        .route("/games/{game_id}", patch(update_game).delete(delete_game))
         .route("/games/{game_id}/executables", get(executable_candidates))
         .route("/games/{game_id}/contents", get(game_contents))
         .route("/setup-reports", get(list_setup_reports))
@@ -303,17 +304,36 @@ async fn find_game(pool: &sqlx::SqlitePool, game_id: &str) -> ApiResult<AdminGam
         .ok_or(ApiError::NotFound)
 }
 
-/// Deletes a previous build: its files on disk, then its record. The build
-/// launchers get, and a game's only build, stay.
-async fn delete_build(
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum DeleteScope {
+    /// One previous build.
+    #[default]
+    Build,
+    /// The game with all its builds.
+    Game,
+}
+
+#[derive(Debug, Deserialize)]
+struct DeleteQuery {
+    #[serde(default)]
+    scope: DeleteScope,
+}
+
+/// Deletes files from storage, then their records: a previous build, or with
+/// `scope=game` the whole game. The build launchers get, and a game's only
+/// build, go only with the game.
+async fn delete_game(
     State(state): State<AppState>,
     _owner: Owner,
     Path(game_id): Path<String>,
+    Query(query): Query<DeleteQuery>,
 ) -> ApiResult<StatusCode> {
     let build = find_game(&state.pool, &game_id).await?;
-    if build.is_current_build || build.build_count < 2 {
+    let is_whole_game = query.scope == DeleteScope::Game;
+    if !is_whole_game && (build.is_current_build || build.build_count < 2) {
         return Err(ApiError::Conflict(
-            "Only a previous build can be deleted.".to_owned(),
+            "Only a previous build can be deleted without its game.".to_owned(),
         ));
     }
     // A scan running now could record the files again while they go.
@@ -322,17 +342,57 @@ async fn delete_build(
             "The library is being scanned. Try again when it finishes.".to_owned(),
         ));
     }
-    let result = delete_build_now(&state, &game_id).await;
-    state.library.is_scanning.store(false, Ordering::SeqCst);
-    result?;
-    crate::live::library_changed(&state);
-    tracing::info!(title = %build.title, version = ?build.version, "deleted a previous build");
+    // Apart from the request: a page closed in the middle neither stops a long
+    // deletion halfway nor leaves the library marked as busy.
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let work_state = state.clone();
+    state.run.spawn_until_done(async move {
+        let result = if is_whole_game {
+            delete_whole_game(&work_state, &build.family_id).await
+        } else {
+            delete_build(&work_state, &build.id).await
+        };
+        work_state
+            .library
+            .is_scanning
+            .store(false, Ordering::SeqCst);
+        // Also after a failure: some builds may be gone.
+        crate::live::library_changed(&work_state);
+        match &result {
+            Ok(()) => {
+                tracing::info!(title = %build.title, version = ?build.version, is_whole_game, "deleted from the library");
+            }
+            Err(error) => {
+                tracing::warn!(title = %build.title, ?error, "a deletion did not finish");
+            }
+        }
+        // Nobody waits any more when the page was closed.
+        let _ = sender.send(result);
+    });
+    receiver
+        .await
+        .map_err(|_| ApiError::Conflict("The deletion was interrupted. Try again.".to_owned()))??;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn delete_build_now(state: &AppState, game_id: &str) -> ApiResult<()> {
+/// Every build, the one launchers get last: after a failure halfway, people
+/// still have it.
+async fn delete_whole_game(state: &AppState, family_id: &str) -> ApiResult<()> {
+    let mut builds: Vec<AdminGame> = load_games(&state.pool, None)
+        .await?
+        .into_iter()
+        .filter(|game| game.family_id == family_id)
+        .collect();
+    builds.sort_by_key(|build| build.is_current_build);
+    for build in builds {
+        delete_build(state, &build.id).await?;
+    }
+    forget_game(state, family_id).await
+}
+
+async fn delete_build(state: &AppState, game_id: &str) -> ApiResult<()> {
     let row = sqlx::query!(
-        "SELECT storage_path, folder FROM games WHERE id = ?",
+        r#"SELECT storage_path, folder, source_key, is_missing AS "is_missing: bool" FROM games WHERE id = ?"#,
         game_id
     )
     .fetch_one(&state.pool)
@@ -340,20 +400,89 @@ async fn delete_build_now(state: &AppState, game_id: &str) -> ApiResult<()> {
     let paths = sqlx::query_scalar!("SELECT path FROM game_files WHERE game_id = ?", game_id)
         .fetch_all(&state.pool)
         .await?;
+    let is_shared = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM games
+               WHERE id != ?1 AND storage_path = ?2
+                 AND (folder = ?3 OR substr(folder, 1, length(?3) + 1) = ?3 || '/')) AS "is_shared!: bool""#,
+        game_id,
+        row.storage_path,
+        row.folder
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    // A game that is a folder goes with everything in it: a file added since
+    // the last scan would bring it back at the next one.
+    let is_own_folder = row.source_key == row.folder && !is_shared;
     let deleted = tokio::task::spawn_blocking(move || {
-        library::delete_build_files(&row.storage_path, &row.folder, &paths)
+        if is_own_folder {
+            library::delete_game_folder(&row.storage_path, &row.folder)
+        } else {
+            library::delete_build_files(&row.storage_path, &row.folder, &paths)
+        }
     })
     .await?;
-    if let Err(error) = deleted {
-        tracing::error!(%error, "could not delete a previous build");
-        return Err(ApiError::Conflict(
-            "The build's files could not be deleted. Check that the storage is writable."
-                .to_owned(),
-        ));
+    match deleted {
+        Ok(()) => {}
+        // Deleted by hand before: only its record is left.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && row.is_missing => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(ApiError::Conflict(
+                "The game's folder was not found, so nothing was deleted. Check that its disk is connected, or scan the library if you removed it yourself."
+                    .to_owned(),
+            ));
+        }
+        Err(error) => {
+            tracing::error!(%error, "could not delete a build");
+            return Err(ApiError::Conflict(
+                "Some files could not be deleted. Check that the storage is writable.".to_owned(),
+            ));
+        }
     }
     sqlx::query!("DELETE FROM games WHERE id = ?", game_id)
         .execute(&state.pool)
         .await?;
+    Ok(())
+}
+
+/// Removes what is kept per game once its last build is gone.
+async fn forget_game(state: &AppState, family_id: &str) -> ApiResult<()> {
+    let now = now_seconds();
+    let mut transaction = state.pool.begin().await?;
+    sqlx::query!("DELETE FROM user_games WHERE game_id = ?", family_id)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query!("DELETE FROM game_metadata WHERE family_id = ?", family_id)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query!("DELETE FROM game_art WHERE family_id = ?", family_id)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query!(
+        "DELETE FROM activity WHERE depot_game_id = ? AND kind IN ('new_game', 'request_fulfilled')",
+        family_id
+    )
+    .execute(&mut *transaction)
+    .await?;
+    sqlx::query!(
+        "UPDATE requests SET game_id = NULL WHERE game_id = ?",
+        family_id
+    )
+    .execute(&mut *transaction)
+    .await?;
+    sqlx::query!(
+        "UPDATE remote_installs SET state = 'cancelled', updated_at = ? WHERE game_id = ? AND state = 'queued'",
+        now,
+        family_id
+    )
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    if let Some(folder) = crate::recognise::art_folder(&state.config.data_dir, family_id)
+        && let Err(error) = tokio::fs::remove_dir_all(&folder).await
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error, "could not delete a deleted game's pictures");
+    }
     Ok(())
 }
 

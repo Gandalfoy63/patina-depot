@@ -225,7 +225,9 @@ export function Games() {
           }}
         />
       )}
-      {deleting && <DeleteBuildDialog game={deleting} onClose={() => setDeletingId(null)} />}
+      {deleting && (
+        <DeleteGameDialog key={deleting.id} game={deleting} onClose={() => setDeletingId(null)} />
+      )}
       <Tools />
       <SystemFiles />
     </>
@@ -438,27 +440,39 @@ function CardBadges({ game }: { game: AdminGame }) {
   );
 }
 
-/** Deletes a previous build's files from the Depot's storage, after asking. */
-function DeleteBuildDialog({ game, onClose }: { game: AdminGame; onClose: () => void }) {
-  const { t } = useI18n();
+/**
+ * Deletes files from the Depot's storage, after asking: only a previous build,
+ * or from the current one the game with all its builds.
+ */
+function DeleteGameDialog({ game, onClose }: { game: AdminGame; onClose: () => void }) {
+  const { t, locale } = useI18n();
+  const isOneBuild = game.build_count > 1 && !game.is_current_build;
   const errorMessage = useErrorMessage();
   const client = useQueryClient();
   const remove = useMutation({
-    mutationFn: () => api.deleteBuild(game.id),
-    onSuccess: () => {
+    mutationFn: () => api.deleteGame(game.id, isOneBuild ? "build" : "game"),
+    onSuccess: onClose,
+    // Also after a failure: some builds may be gone.
+    onSettled: () => {
       void client.invalidateQueries({ queryKey: keys.games });
-      onClose();
+      void client.invalidateQueries({ queryKey: keys.dashboard });
+      void client.invalidateQueries({ queryKey: keys.storage });
     },
   });
   return (
     <Dialog
       isOpen
-      title={t("delete-build-title", { title: game.title, version: game.version ?? "" })}
+      title={
+        isOneBuild
+          ? t("delete-build-title", { title: game.title, version: game.version ?? "" })
+          : t("delete-game-title", { title: game.title })
+      }
       closeLabel={t("action-close")}
       onClose={onClose}
+      isLocked={remove.isPending}
       footer={
         <>
-          <Button variant="ghost" data-autofocus onClick={onClose}>
+          <Button variant="ghost" data-autofocus disabled={remove.isPending} onClick={onClose}>
             {t("action-cancel")}
           </Button>
           <Button
@@ -467,13 +481,24 @@ function DeleteBuildDialog({ game, onClose }: { game: AdminGame; onClose: () => 
             isLoading={remove.isPending}
             onClick={() => remove.mutate()}
           >
-            {t("action-delete")}
+            {t(isOneBuild ? "action-delete" : "action-delete-game")}
           </Button>
         </>
       }
     >
-      <p>{t("delete-build-description")}</p>
-      <p className="mt-2 truncate font-mono text-fg-subtle text-xs">{game.location}</p>
+      <p>
+        {isOneBuild
+          ? t("delete-build-description")
+          : game.is_missing
+            ? t("delete-game-missing")
+            : t("delete-game-description", { builds: game.build_count })}
+      </p>
+      {!isOneBuild && !game.is_missing && (
+        <p className="mt-2 text-fg-muted">{t("delete-game-installed")}</p>
+      )}
+      <p className="mt-2 break-all font-mono text-fg-subtle text-xs">
+        {game.location} · {formatBytes(game.size_bytes, locale)}
+      </p>
       {remove.isError && (
         <p role="alert" className="reveal-in mt-4 text-danger">
           {errorMessage(remove.error)}
@@ -559,21 +584,28 @@ function GameDialog({
         closeLabel={t("action-close")}
         onClose={onClose}
         actions={
-          <IconButton
-            icon={isEditing ? Info : Pencil}
-            label={t(isEditing ? "action-show-information" : "action-edit")}
-            size="sm"
-            onClick={() => setIsEditing(!isEditing)}
-          />
+          <>
+            <IconButton
+              icon={Trash2}
+              label={t(
+                game.build_count > 1 && !game.is_current_build
+                  ? "action-delete-build"
+                  : "action-delete-game",
+              )}
+              size="sm"
+              onClick={onDelete}
+            />
+            <IconButton
+              icon={isEditing ? Info : Pencil}
+              label={t(isEditing ? "action-show-information" : "action-edit")}
+              size="sm"
+              onClick={() => setIsEditing(!isEditing)}
+            />
+          </>
         }
         footer={
           !isEditing ? undefined : (
             <>
-              {game.build_count > 1 && !game.is_current_build && (
-                <Button variant="danger" icon={Trash2} className="mr-auto" onClick={onDelete}>
-                  {t("action-delete")}
-                </Button>
-              )}
               <Button variant="ghost" onClick={onClose}>
                 {t("action-cancel")}
               </Button>
